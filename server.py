@@ -355,8 +355,18 @@ async def handle_quick_ai(request):
 async def handle_delete_transaction(request):
     tx_id = request.match_info.get("id")
     conn = get_connection()
-    conn.execute("DELETE FROM transactions WHERE id = ?", (tx_id,))
-    conn.commit()
+    cursor = conn.cursor()
+    cursor.execute("SELECT account_id, type, amount FROM transactions WHERE id = ?", (tx_id,))
+    tx = cursor.fetchone()
+    if tx:
+        acc_id = tx["account_id"]
+        t_type = tx["type"]
+        amt = float(tx["amount"])
+        # Revertir saldo: si era gasto (-amt), sumamos +amt; si era ingreso (+amt), restamos -amt
+        delta = amt if t_type == "expense" else -amt
+        cursor.execute("UPDATE accounts SET balance = balance + ? WHERE id = ?", (delta, acc_id))
+        cursor.execute("DELETE FROM transactions WHERE id = ?", (tx_id,))
+        conn.commit()
     conn.close()
     return web.json_response({"success": True})
 

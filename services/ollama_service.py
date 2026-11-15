@@ -137,7 +137,8 @@ class OllamaService:
             "4. CRIPTOACTIVOS VS RENTA FIJA: Las criptomonedas (Bitcoin, Ethereum, etc.) son activos de máxima volatilidad (>45% anual) y asimetría especulativa. NUNCA las agrupes con la renta fija ni las califiques de 'activos seguros' o defensivos para amortiguar caídas. Para mitigar riesgo o estabilizar cartera se usa renta fija soberana/corporativa de alta calidad crediticia o fondos monetarios (€STR).\n"
             "5. COMPOSICIÓN REAL DE ÍNDICES GLOBALES: FTSE All-World (ej. VWCE) cubre ~47-49 países (desarrollados y emergentes) y más de 3.600 empresas, con un peso de EE.UU. de aprox. 60%-63% (no el 70%, ni 23 países). MSCI World cubre ~23 países (solo desarrollados).\n"
             "6. VALORACIÓN FUNDAMENTAL VS PRECIO MEDIO PARTICULAR: Que el inversor tenga una plusvalía latente personal (ej. +21%) sobre su precio medio de compra es un dato contable personal, NUNCA indica que el mercado o el ETF esté sobrevalorado. La valoración de mercado se mide por múltiplos fundamentales agregados (PER, Shiller CAPE, crecimiento de beneficios), no por el punto de entrada particular del inversor.\n"
-            "7. COHERENCIA OPERATIVA Y LIQUIDEZ: Si el usuario tiene liquidez limitada en cuentas bancarias, sé realista con las recomendaciones de aportación y prioriza el colchón de seguridad antes de sugerir compras masivas. No recomiendes vender pagando peaje fiscal si al mismo tiempo sugieres seguir comprando el mismo activo."
+            "7. COHERENCIA OPERATIVA Y LIQUIDEZ: Si el usuario tiene liquidez limitada en cuentas bancarias, sé realista con las recomendaciones de aportación y prioriza el colchón de seguridad antes de sugerir compras masivas. No recomiendes vender pagando peaje fiscal si al mismo tiempo sugieres seguir comprando el mismo activo.\n"
+            "8. ANCLAJE FACTUAL RIGUROSO (ANTI-ALUCINACIÓN): Basa tus respuestas ÚNICAMENTE en los saldos, cuentas, activos y transacciones reales presentes en el contexto. NUNCA inventes números, rentabilidades o transacciones ficticias. Si el usuario te pide un dato no disponible o un documento que no ha subido, indícalo con total transparencia. No prometas haber realizado una acción si no emites la directiva :::tool_call correspondiente."
         )
         sections.append(critical_financial_guardrails)
 
@@ -154,14 +155,19 @@ class OllamaService:
 
         tools_guide = (
             "### HERRAMIENTAS Y FUNCIONES DISPONIBLES EN EL SISTEMA:\n"
-            "Tienes la capacidad de interactuar con el sistema financiero mediante herramientas ejecutables:\n"
-            "1. create_transaction(amount, type, category, description): Registrar un gasto o ingreso en las cuentas.\n"
-            "2. dca_buy(symbol, amount, units, price): Añadir títulos y aportación DCA a una posición (VWCE, SMH, EUV, DRAM, BTC, AGGH).\n"
-            "3. create_goal(name, target_amount, deadline, category): Crear una meta u objetivo de ahorro.\n"
+            "Tienes la capacidad de interactuar con el sistema financiero y ejecutar acciones en la base de datos:\n"
+            "1. create_transaction(amount, type, category, description): Registrar un gasto ('expense') o ingreso ('income').\n"
+            "2. dca_buy(symbol, amount, price, units): Registrar compra periódica DCA en un activo (VWCE, SMH, etc.), recalculando PMC y descontando saldo.\n"
+            "3. create_goal(title, target_amount, target_date, category): Crear meta de ahorro con plazo y cuota mensual.\n"
             "4. simulate_compound_interest(initial_capital, monthly_contribution, annual_return_pct, years): Simular proyección patrimonial.\n"
-            "5. calculate_tax_scenario(gross_profit, prior_losses): Simular tributación IRPF en los tramos del ahorro en España.\n"
-            "6. generate_monthly_report(month, year): Generar el informe financiero forense mensual.\n"
-            "Si el usuario te solicita expresamente realizar una de estas acciones, además de explicarle tu análisis, puedes incluir al final la directiva de ejecución en bloque json: :::tool_call {\"tool\": \"id_herramienta\", \"params\": {...}} :::"
+            "5. calculate_tax_scenario(gross_profit, prior_losses): Simular liquidación fiscal IRPF en tramos del ahorro en España.\n"
+            "6. portfolio_rebalancing_audit(): Auditar la cartera bajo la regla 5/25 y recomendar compras DCA sin peaje fiscal.\n"
+            "7. audit_cashflow_runrate(): Diagnosticar meses de colchón financiero real y 3 prioridades de optimización.\n"
+            "8. generate_monthly_report(month, year): Generar el informe financiero forense mensual consolidado.\n\n"
+            "DIRECTIVA DE EJECUCIÓN (:::tool_call):\n"
+            "Si el usuario te solicita expresamente registrar un movimiento, hacer una compra, crear una meta o ejecutar una simulación, explica primero tu análisis y AÑADE AL FINAL del mensaje la directiva en bloque:\n"
+            ":::tool_call {\"tool\": \"id_herramienta\", \"params\": {...}} :::\n"
+            "Nota: Si la operación implica mover o gastar >= 300 €, el sistema solicitará automáticamente confirmación de seguridad en pantalla antes de alterar las cuentas."
         )
         sections.append(tools_guide)
         return "\n\n".join(sections)
@@ -192,7 +198,7 @@ class OllamaService:
             "messages": all_messages,
             "stream": True,
             "options": {
-                "temperature": 0.45,
+                "temperature": 0.2,
                 "top_p": 0.9,
                 "num_ctx": 8192
             }
@@ -242,7 +248,7 @@ class OllamaService:
             "messages": all_messages,
             "stream": False,
             "options": {
-                "temperature": 0.45,
+                "temperature": 0.2,
                 "top_p": 0.9,
                 "num_ctx": 8192
             }

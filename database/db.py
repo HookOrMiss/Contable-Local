@@ -335,14 +335,16 @@ def get_financial_context_for_ai():
     summary = get_net_worth_summary()
     accounts = get_accounts()
     investments = get_investments()
+    goals = get_goals()
+    cat_expenses = get_expenses_by_category()
 
     ctx = [
         "### CONTEXTO FINANCIERO PRIVADO DEL USUARIO (BASE DE DATOS LOCAL):",
         f"- Patrimonio Neto Total: €{summary['net_worth']:,.2f}",
         f"- Liquidez Disponible en Cuentas: €{summary['liquidity']:,.2f}",
         f"- Capital Invertido: €{summary['invested_value']:,.2f} (Coste inicial: €{summary['invested_cost']:,.2f}, Beneficio no realizado: +€{summary['unrealized_profit']:,.2f} / +{summary['profit_pct']}%)",
-        f"- Ingresos de este mes: €{summary['monthly_income']:,.2f}",
-        f"- Gastos de este mes: €{summary['monthly_expense']:,.2f}",
+        f"- Ingresos del mes: €{summary['monthly_income']:,.2f}",
+        f"- Gastos del mes: €{summary['monthly_expense']:,.2f}",
         f"- Capacidad de Ahorro este mes: €{summary['monthly_savings']:,.2f} (Tasa de ahorro: {summary['savings_rate']}%)",
         "\n#### Cuentas Bancarias y Depósitos:"
     ]
@@ -353,10 +355,24 @@ def get_financial_context_for_ai():
         ctx.append(f"  * {acc['name']} ({acc['type']}): €{acc['balance']:,.2f}{tae_str}{meta_str}")
 
     ctx.append("\n#### Cartera de Inversiones Actual:")
-    for inv in investments:
-        ctx.append(f"  * {inv['symbol']} ({inv['name']}): {inv['quantity']} uds @ €{inv['current_price']:,.2f} = €{inv['current_val']:,.2f} (Retorno: {inv['return_pct']:+.1f}%)")
+    if investments:
+        for inv in investments:
+            ctx.append(f"  * {inv['symbol']} ({inv['name']}): {inv['quantity']} uds @ €{inv['current_price']:,.2f} = €{inv['current_val']:,.2f} (Retorno: {inv['return_pct']:+.1f}%)")
+    else:
+        ctx.append("  * Sin posiciones activas actualmente.")
 
-    ctx.append("\nUtiliza esta información precisa y confidencial para fundamentar tus análisis, consejos y cálculos contables o de inversión.")
+    if goals:
+        ctx.append("\n#### Objetivos de Ahorro Activos:")
+        for g in goals:
+            ctx.append(f"  * {g['title']}: {g['current_amount']:,.2f} € / {g['target_amount']:,.2f} € (Meta: {g.get('target_date', 'Sin fecha')})")
+
+    if cat_expenses:
+        ctx.append("\n#### Principales Categorías de Gasto Recientes:")
+        for c in cat_expenses[:5]:
+            ctx.append(f"  * {c['category']}: €{c['total']:,.2f}")
+
+    ctx.append("\nREGLA DE VERACIDAD ESTRICTA (ANTI-ALUCINACIÓN):")
+    ctx.append("Utiliza ÚNICAMENTE estas cifras reales para fundamentar tus análisis, consejos y cálculos. NUNCA inventes números, cuentas o transacciones fuera de este registro.")
     return "\n".join(ctx)
 
 # --- Funciones de Gestión y Bóveda (Ajustes y Transferencias) ---

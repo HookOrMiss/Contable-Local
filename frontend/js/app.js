@@ -3287,20 +3287,11 @@ window.sendMessage = async function() {
         const match = fullText.match(/:::tool_call\s*(\{.*?\})\s*:::/s);
         if (match && match[1]) {
           const callObj = JSON.parse(match[1]);
-          fetch('/api/tools/execute', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              tool_id: callObj.tool,
-              parameters: callObj.params || {}
-            })
-          })
-          .then(r => r.json())
-          .then(res => {
-            if (res.success) {
-              loadAllData();
-            }
-          });
+          // 1. Limpiar el bloque crudo :::tool_call del texto del mensaje para una estética impecable
+          const cleanMarkdown = fullText.replace(/:::tool_call\s*(\{.*?\})\s*:::/s, '').trim();
+          if (contentBox) contentBox.innerHTML = marked.parse(cleanMarkdown);
+          // 2. Procesar la herramienta y renderizar la tarjeta interactiva
+          processChatToolCall(callObj, contentBox);
         }
       } catch(e) {
         console.warn("Tool call parse error:", e);
@@ -5208,67 +5199,328 @@ window.triggerToolAction = function(toolId) {
     const modal = document.getElementById('modal-goal');
     if (modal) modal.classList.remove('hidden');
   } else if (toolId === 'simulate_compound') {
-    const initial = prompt("Capital inicial (€):", "10000");
-    if (!initial) return;
-    const monthly = prompt("Aportación mensual (€):", "500");
-    if (!monthly) return;
-    const rate = prompt("Rentabilidad anual esperada (%):", "7");
-    if (!rate) return;
-    const years = prompt("Años de horizonte temporal:", "15");
-    if (!years) return;
-
-    fetch('/api/tools/execute', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        tool_id: 'simulate_compound_interest',
-        parameters: {
-          initial_capital: parseFloat(initial),
-          monthly_contribution: parseFloat(monthly),
-          annual_return_pct: parseFloat(rate),
-          years: parseInt(years)
-        }
-      })
-    })
-    .then(r => r.json())
-    .then(res => {
-      if (res.success) {
-        insertPrompt(`He ejecutado una simulación de interés compuesto:
-${res.message}
-¿Qué asignación de activos en renta variable y renta fija me sugiere la disciplina Bogleheads para maximizar la probabilidad de alcanzar esta rentabilidad esperada?`);
-      } else {
-        alert("Error en simulación: " + (res.error || 'Desconocido'));
-      }
-    });
+    insertPrompt("Simula una proyección cuantitativa de interés compuesto aportando 300 € al mes al 7% anual durante 15 años y desglosa los hitos en una tabla.");
   } else if (toolId === 'calculate_tax') {
-    const profit = prompt("Ganancia patrimonial bruta estimada (€):", "15000");
-    if (!profit) return;
-    const losses = prompt("Minusvalías de ejercicios anteriores a compensar (€, opcional):", "0") || "0";
-
-    fetch('/api/tools/execute', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        tool_id: 'calculate_tax_scenario',
-        parameters: {
-          gross_profit: parseFloat(profit),
-          prior_losses: parseFloat(losses)
-        }
-      })
-    })
-    .then(r => r.json())
-    .then(res => {
-      if (res.success) {
-        insertPrompt(`Calculé el escenario fiscal en el IRPF del ahorro:
-${res.message}
-Base liquidable: €${fmt(res.details.net_taxable_base)} • Cuota tributaria: €${fmt(res.details.tax_due)} (Tipo efectivo: ${res.details.effective_tax_rate}%).
-¿Cómo puedo optimizar legalmente este impacto fiscal con la regla de los 2 meses o fondos tradicionales?`);
-      } else {
-        alert("Error en cálculo fiscal: " + (res.error || 'Desconocido'));
-      }
-    });
+    insertPrompt("Calcula el escenario fiscal del IRPF para una plusvalía bruta de 10.000 € en inversiones y desglosa los tramos del ahorro en una tabla.");
+  } else if (toolId === 'rebalancing_audit') {
+    insertPrompt("Realiza una auditoría cuantitativa de rebalanceo de mi cartera con la regla 5/25 y calcula compras DCA recomendadas sin vender.");
+  } else if (toolId === 'cashflow_runrate') {
+    insertPrompt("Audita mi liquidez disponible y calcula cuántos meses de runway (colchón de emergencia) tengo frente a mi gasto medio real.");
   } else if (toolId === 'generate_report') {
     openMonthlyReportModal();
+  }
+};
+
+// ============================================================================
+// PROCESAMIENTO Y TARJETAS INTERACTIVAS DE TOOL CALLING EN EL CHAT
+// ============================================================================
+window.processChatToolCall = async function(callObj, contentBox) {
+  if (!callObj || !callObj.tool) return;
+
+  const cardContainer = document.createElement('div');
+  cardContainer.className = "chat-tool-result-container mt-3 flex flex-col gap-2";
+  cardContainer.innerHTML = `
+    <div class="p-3 rounded-2xl bg-surface-container border border-outline-variant/40 flex items-center gap-2.5 text-xs text-on-surface-variant font-mono animate-pulse">
+      <span class="material-symbols-outlined text-[18px] text-primary animate-spin">sync</span>
+      <span>Procesando acción automática: ${escapeHtml(callObj.tool)}...</span>
+    </div>
+  `;
+  contentBox.appendChild(cardContainer);
+
+  try {
+    const resp = await fetch('/api/tools/execute', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tool_id: callObj.tool,
+        parameters: callObj.params || {}
+      })
+    });
+    const res = await resp.json();
+    renderToolResultCard(res, cardContainer, callObj);
+    if (res.success) {
+      loadAllData();
+    }
+  } catch(err) {
+    cardContainer.innerHTML = `
+      <div class="p-3 rounded-2xl bg-error/10 border border-error/30 text-xs text-error flex items-center gap-2">
+        <span class="material-symbols-outlined text-[18px]">error</span>
+        <span>Error ejecutando acción: ${escapeHtml(err.message)}</span>
+      </div>
+    `;
+  }
+};
+
+window.renderToolResultCard = function(res, cardContainer, callObj) {
+  if (!cardContainer) return;
+
+  // CASO A: Requiere autorización explícita (Operación relevante > 300 €)
+  if (res.requires_confirmation) {
+    cardContainer.innerHTML = `
+      <div class="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/40 flex flex-col gap-2.5 shadow-md">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2 text-amber-400 font-semibold text-xs">
+            <span class="material-symbols-outlined text-[18px]">security</span>
+            <span>${escapeHtml(res.warning_title || 'Autorización de Operación')}</span>
+          </div>
+          <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30">
+            Importe: €${fmt(res.amount)}
+          </span>
+        </div>
+        <p class="text-xs text-on-surface leading-relaxed">${escapeHtml(res.message)}</p>
+        <div class="flex items-center gap-2.5 pt-1">
+          <button type="button" class="btn-confirm-tool flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-on-primary text-xs font-semibold shadow-sm transition-all cursor-pointer">
+            <span class="material-symbols-outlined text-[16px]">check_circle</span>
+            <span>Confirmar y Ejecutar</span>
+          </button>
+          <button type="button" class="btn-cancel-tool px-3 py-1.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface-variant hover:text-on-surface text-xs transition-colors cursor-pointer">
+            <span>Cancelar</span>
+          </button>
+        </div>
+      </div>
+    `;
+
+    const btnConfirm = cardContainer.querySelector('.btn-confirm-tool');
+    const btnCancel = cardContainer.querySelector('.btn-cancel-tool');
+
+    if (btnConfirm) {
+      btnConfirm.onclick = async () => {
+        btnConfirm.disabled = true;
+        btnConfirm.innerHTML = `<span class="material-symbols-outlined text-[16px] animate-spin">sync</span><span>Ejecutando...</span>`;
+        try {
+          const resp = await fetch('/api/tools/execute', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              tool_id: res.tool,
+              parameters: { ...(res.params || {}), confirmed: true }
+            })
+          });
+          const confRes = await resp.json();
+          renderToolResultCard(confRes, cardContainer, callObj);
+          if (confRes.success) loadAllData();
+        } catch(e) {
+          cardContainer.innerHTML = `<div class="p-3 text-xs text-error">Error al autorizar: ${e.message}</div>`;
+        }
+      };
+    }
+
+    if (btnCancel) {
+      btnCancel.onclick = () => {
+        cardContainer.innerHTML = `
+          <div class="p-3 rounded-xl bg-surface-container border border-outline-variant/30 text-xs text-on-surface-variant flex items-center gap-2">
+            <span class="material-symbols-outlined text-[16px]">cancel</span>
+            <span>Operación de €${fmt(res.amount)} cancelada por el usuario.</span>
+          </div>
+        `;
+      };
+    }
+    return;
+  }
+
+  // CASO B: Error
+  if (!res.success) {
+    cardContainer.innerHTML = `
+      <div class="p-3 rounded-2xl bg-error/10 border border-error/30 text-xs text-error flex items-center gap-2">
+        <span class="material-symbols-outlined text-[18px]">error</span>
+        <span>${escapeHtml(res.error || 'No se pudo completar la operación.')}</span>
+      </div>
+    `;
+    return;
+  }
+
+  // CASO C: Éxito específico por herramienta
+  const tid = res.tool || callObj?.tool;
+  const d = res.details || {};
+
+  if (tid === 'create_transaction') {
+    const isIncome = d.type === 'income';
+    const color = isIncome ? 'text-primary' : 'text-error';
+    const border = isIncome ? 'border-primary/40' : 'border-error/40';
+    const iconBg = isIncome ? 'bg-primary/20 text-primary' : 'bg-error/20 text-error';
+    const icon = isIncome ? 'south_west' : 'payments';
+
+    cardContainer.innerHTML = `
+      <div class="p-3.5 rounded-2xl bg-surface-container border ${border} flex flex-col gap-2.5 shadow-sm">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-lg ${iconBg} flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[16px]">${icon}</span>
+            </div>
+            <div class="flex flex-col">
+              <span class="text-xs font-bold text-on-surface">${isIncome ? 'Ingreso Registrado' : 'Gasto Contabilizado'}</span>
+              <span class="text-[10px] font-mono text-on-surface-variant">${d.date} • ${escapeHtml(d.account_name || 'Cuenta')}</span>
+            </div>
+          </div>
+          <span class="text-sm font-bold font-mono ${color}">${isIncome ? '+' : '-'}€${fmt(d.amount)}</span>
+        </div>
+        <div class="flex items-center justify-between pt-2 border-t border-outline-variant/30 text-xs">
+          <div class="flex items-center gap-2 flex-wrap min-w-0">
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant">${escapeHtml(d.category)}</span>
+            <span class="text-[10px] text-on-surface-variant truncate max-w-[200px]">${escapeHtml(d.description)}</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button onclick="switchTab('cuentas')" class="text-xs text-primary hover:underline font-medium cursor-pointer">Ver en Cuentas</button>
+            <button onclick="undoChatTransaction(${d.tx_id}, this)" class="text-xs text-error hover:underline flex items-center gap-0.5 cursor-pointer" title="Revertir este movimiento y reponer el saldo">
+              <span class="material-symbols-outlined text-[14px]">undo</span>
+              <span>Deshacer</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (tid === 'dca_buy') {
+    cardContainer.innerHTML = `
+      <div class="p-3.5 rounded-2xl bg-surface-container border border-secondary/40 flex flex-col gap-2.5 shadow-sm">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-lg bg-secondary/20 text-secondary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[16px]">add_shopping_cart</span>
+            </div>
+            <div class="flex flex-col">
+              <span class="text-xs font-bold text-on-surface">Aportación DCA Registrada</span>
+              <span class="text-[10px] font-mono text-secondary">${escapeHtml(d.symbol)} • ${escapeHtml(d.asset_name || '')}</span>
+            </div>
+          </div>
+          <span class="text-xs font-mono font-bold text-primary">+${d.units_added} uds (Total: ${d.new_total_units})</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs font-mono bg-surface-container-low p-2 rounded-xl border border-outline-variant/30">
+          <div><span class="text-[10px] text-on-surface-variant block">PMC Anterior:</span> €${fmt(d.old_avg_price)}</div>
+          <div><span class="text-[10px] text-secondary font-semibold block">Nuevo PMC Ponderado:</span> €${fmt(d.new_avg_price)}</div>
+        </div>
+        <div class="flex items-center justify-between text-[11px] text-on-surface-variant pt-1 border-t border-outline-variant/30">
+          <span>Debitado de: <strong>${escapeHtml(d.account_name)}</strong> (Saldo restante: €${fmt(d.account_balance_remaining)})</span>
+          <button onclick="switchTab('inversiones')" class="text-secondary hover:underline font-semibold flex items-center gap-1 cursor-pointer">
+            <span>Ver Cartera</span>
+            <span class="material-symbols-outlined text-[14px]">chevron_right</span>
+          </button>
+        </div>
+      </div>
+    `;
+  } else if (tid === 'create_goal') {
+    cardContainer.innerHTML = `
+      <div class="p-3.5 rounded-2xl bg-surface-container border border-tertiary/40 flex flex-col gap-2.5 shadow-sm">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-lg bg-tertiary/20 text-tertiary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[16px]">savings</span>
+            </div>
+            <div class="flex flex-col">
+              <span class="text-xs font-bold text-on-surface">Nuevo Objetivo de Ahorro</span>
+              <span class="text-[10px] font-mono text-on-surface-variant">${escapeHtml(d.title)}</span>
+            </div>
+          </div>
+          <span class="text-sm font-bold font-mono text-primary">€${fmt(d.target_amount)}</span>
+        </div>
+        <div class="flex items-center justify-between text-xs bg-surface-container-low p-2 rounded-xl border border-outline-variant/30 font-mono">
+          <span>Plazo: ${d.months_left} meses (${d.target_date})</span>
+          <span class="text-primary font-bold">Cuota: €${fmt(d.monthly_required)}/mes</span>
+        </div>
+        <p class="text-[11px] text-on-surface-variant leading-relaxed">${escapeHtml(d.feasibility_desc)}</p>
+        <div class="flex justify-end pt-1 border-t border-outline-variant/30">
+          <button onclick="switchTab('dashboard')" class="text-xs text-primary hover:underline font-medium cursor-pointer">Ver Metas en Dashboard →</button>
+        </div>
+      </div>
+    `;
+  } else if (tid === 'simulate_compound_interest') {
+    cardContainer.innerHTML = `
+      <div class="p-3.5 rounded-2xl bg-surface-container border border-sky-400/40 flex flex-col gap-2.5 shadow-sm">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-sky-400 text-[18px]">trending_up</span>
+            <span class="text-xs font-bold text-on-surface">Proyección Interés Compuesto (${d.years} años al ${d.annual_return_pct}%)</span>
+          </div>
+          <span class="text-xs font-mono font-bold text-sky-400 bg-sky-400/15 px-2 py-0.5 rounded-full">${d.multiplier}x Multiplicador</span>
+        </div>
+        <div class="overflow-x-auto text-xs">
+          ${marked.parse(d.markdown_table || '')}
+        </div>
+      </div>
+    `;
+  } else if (tid === 'calculate_tax_scenario') {
+    cardContainer.innerHTML = `
+      <div class="p-3.5 rounded-2xl bg-surface-container border border-amber-400/40 flex flex-col gap-2.5 shadow-sm">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-amber-400 text-[18px]">calculate</span>
+            <span class="text-xs font-bold text-on-surface">Liquidación Fiscal IRPF (Base del Ahorro)</span>
+          </div>
+          <span class="text-xs font-mono font-bold text-amber-400 bg-amber-400/15 px-2 py-0.5 rounded-full">Tipo Efectivo: ${d.effective_tax_rate}%</span>
+        </div>
+        <div class="overflow-x-auto text-xs">
+          ${marked.parse(d.markdown_table || '')}
+        </div>
+      </div>
+    `;
+  } else if (tid === 'portfolio_rebalancing_audit') {
+    cardContainer.innerHTML = `
+      <div class="p-3.5 rounded-2xl bg-surface-container border border-secondary/40 flex flex-col gap-2.5 shadow-sm">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-secondary text-[18px]">balance</span>
+            <span class="text-xs font-bold text-on-surface">Auditoría Cuantitativa de Rebalanceo (Regla 5/25)</span>
+          </div>
+          <span class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full ${d.rebalance_needed ? 'bg-amber-400/20 text-amber-300' : 'bg-primary/20 text-primary'}">
+            ${d.rebalance_needed ? 'Ajustes DCA Recomendados' : 'Cartera Equilibrada'}
+          </span>
+        </div>
+        <div class="overflow-x-auto text-xs">
+          ${marked.parse(d.markdown_table || '')}
+        </div>
+        <div class="flex justify-end pt-1">
+          <button onclick="switchTab('inversiones')" class="text-xs text-secondary hover:underline font-semibold cursor-pointer">Ir a Cartera de Inversiones →</button>
+        </div>
+      </div>
+    `;
+  } else if (tid === 'audit_cashflow_runrate') {
+    cardContainer.innerHTML = `
+      <div class="p-3.5 rounded-2xl bg-surface-container border border-primary/40 flex flex-col gap-2.5 shadow-sm">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-primary text-[18px]">shield</span>
+            <span class="text-xs font-bold text-on-surface">Auditoría de Liquidez & Runway</span>
+          </div>
+          <span class="text-xs font-mono font-bold text-primary bg-primary/15 px-2 py-0.5 rounded-full">${d.runway_months} meses de colchón</span>
+        </div>
+        <p class="text-xs text-on-surface-variant">Liquidez en cuentas: <strong class="text-on-surface">€${fmt(d.liquidity)}</strong> • Gasto medio mensual: <strong class="text-on-surface">€${fmt(d.avg_monthly_burn)}/mes</strong></p>
+        <ul class="text-xs text-on-surface space-y-1 list-disc list-inside">
+          ${(d.action_tips || []).map(tip => `<li>${escapeHtml(tip)}</li>`).join('')}
+        </ul>
+      </div>
+    `;
+  } else {
+    cardContainer.innerHTML = `
+      <div class="p-3 rounded-2xl bg-surface-container border border-primary/30 text-xs text-on-surface flex items-center gap-2">
+        <span class="material-symbols-outlined text-primary text-[18px]">done_all</span>
+        <span>${escapeHtml(res.message || 'Acción completada con éxito.')}</span>
+      </div>
+    `;
+  }
+};
+
+window.undoChatTransaction = async function(txId, btnElement) {
+  if (!confirm("¿Deseas revertir este movimiento y reponer el saldo en tu cuenta?")) return;
+  try {
+    const res = await fetch(`/api/transactions/${txId}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (data.success) {
+      if (btnElement) {
+        const card = btnElement.closest('.chat-tool-result-container');
+        if (card) {
+          card.innerHTML = `
+            <div class="p-3 rounded-xl bg-surface-container border border-outline-variant/30 text-xs text-on-surface-variant flex items-center gap-2">
+              <span class="material-symbols-outlined text-[16px] text-primary">undo</span>
+              <span>Movimiento revertido correctamente. Saldo restaurado en cuenta.</span>
+            </div>
+          `;
+        }
+      }
+      loadAllData();
+    } else {
+      alert("No se pudo revertir el movimiento: " + (data.error || 'Error'));
+    }
+  } catch(e) {
+    alert("Error al revertir: " + e.message);
   }
 };
 

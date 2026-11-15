@@ -2732,6 +2732,26 @@
             <span class="text-xs font-bold text-on-surface">Generar Reporte Forense</span>
             <span class="text-[11px] text-on-surface-variant leading-relaxed">Genera el reporte mensual consolidado y sus 3 consejos.</span>
           </div>
+
+          <!-- Herramienta 7: Auditoría Rebalanceo 5/25 -->
+          <div onclick="triggerToolAction('rebalancing_audit')" class="p-3.5 rounded-2xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/40 hover:border-secondary/50 transition-all cursor-pointer flex flex-col gap-2 group">
+            <div class="flex items-center justify-between">
+              <span class="material-symbols-outlined text-secondary text-[22px] group-hover:scale-110 transition-transform">balance</span>
+              <span class="text-[10px] font-mono text-secondary bg-secondary/10 px-2 py-0.5 rounded-full">Estrategia</span>
+            </div>
+            <span class="text-xs font-bold text-on-surface">Rebalanceo (Regla 5/25)</span>
+            <span class="text-[11px] text-on-surface-variant leading-relaxed">Comprueba desviaciones de cartera y calcula compras DCA sin venta.</span>
+          </div>
+
+          <!-- Herramienta 8: Auditoría Runway y Liquidez -->
+          <div onclick="triggerToolAction('cashflow_runrate')" class="p-3.5 rounded-2xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/40 hover:border-primary/50 transition-all cursor-pointer flex flex-col gap-2 group">
+            <div class="flex items-center justify-between">
+              <span class="material-symbols-outlined text-primary text-[22px] group-hover:scale-110 transition-transform">shield</span>
+              <span class="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 rounded-full">Tesorería</span>
+            </div>
+            <span class="text-xs font-bold text-on-surface">Auditoría Runway & Colchón</span>
+            <span class="text-[11px] text-on-surface-variant leading-relaxed">Calcula los meses de autonomía real frente al gasto histórico.</span>
+          </div>
         </div>
       </div>
     </div>
