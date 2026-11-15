@@ -4174,7 +4174,21 @@ function renderImportPreview(data) {
   const summaryText = document.getElementById('bank-ai-summary-text');
   if (banner && summaryText) {
     if (data.ai_summary) {
-      summaryText.innerText = data.ai_summary;
+      let text = data.ai_summary;
+      if (typeof text === 'object' && text !== null) {
+        if (typeof text.description === 'string') text = text.description;
+        else if (typeof text.overview === 'string') text = text.overview;
+        else if (typeof text.summary === 'string') text = text.summary;
+        else if (typeof text.analysis === 'string') text = text.analysis;
+        else if (typeof text.text === 'string') text = text.text;
+        else {
+          const parts = Object.entries(text)
+            .map(([k, v]) => typeof v === 'object' ? '' : `${k}: ${v}`)
+            .filter(Boolean);
+          text = parts.length > 0 ? parts.join(' • ') : JSON.stringify(text);
+        }
+      }
+      summaryText.innerText = String(text || '').trim();
       banner.classList.remove('hidden');
     } else {
       banner.classList.add('hidden');

@@ -825,7 +825,26 @@ class BankImportService:
                 content_str = resp_data.get("message", {}).get("content", "")
                 parsed = json.loads(content_str)
 
-                ai_summary = parsed.get("summary", "")
+                raw_summary = parsed.get("summary")
+                if isinstance(raw_summary, str):
+                    ai_summary = raw_summary.strip()
+                elif isinstance(raw_summary, dict):
+                    # Si la IA devolvió un objeto estructurado en lugar de un string, extraer el texto
+                    parts = []
+                    for k in ["description", "overview", "summary", "analisis", "analysis", "text", "mensaje", "message", "diagnostico", "detalle"]:
+                        v = raw_summary.get(k)
+                        if isinstance(v, str) and v.strip():
+                            parts.append(v.strip())
+                    if parts:
+                        ai_summary = " ".join(parts)
+                    else:
+                        str_vals = [f"{k}: {v}" for k, v in raw_summary.items() if isinstance(v, (str, int, float))]
+                        ai_summary = " • ".join(str_vals) if str_vals else ""
+                elif isinstance(raw_summary, list):
+                    ai_summary = " ".join(str(x) for x in raw_summary if x)
+                else:
+                    ai_summary = str(raw_summary).strip() if raw_summary else ""
+
                 for entry in parsed.get("merchants", []):
                     mid = entry.get("id")
                     if mid is not None and 0 <= int(mid) < len(prompt_merchants):
@@ -898,9 +917,12 @@ class BankImportService:
             else:
                 seen_keys.add(dup_fingerprint)
 
-        final_summary = ai_summary if ai_summary else (
-            f"Se han categorizado y enriquecido con éxito {len(items)} movimientos mediante deduplicación semántica ({len(unique_merchants)} conceptos únicos analizados), detectando {recurrent_count} gasto(s) e ingreso(s) recurrentes."
-        )
+        if not ai_summary or not isinstance(ai_summary, str) or not ai_summary.strip() or ai_summary.strip() in ("{}", "[]", "None"):
+            final_summary = (
+                f"Se han categorizado y enriquecido con éxito {len(items)} movimientos mediante deduplicación semántica ({len(unique_merchants)} conceptos únicos analizados), detectando {recurrent_count} gasto(s) e ingreso(s) recurrentes."
+            )
+        else:
+            final_summary = ai_summary.strip()
 
         return {
             "success": True,
