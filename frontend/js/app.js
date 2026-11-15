@@ -1226,19 +1226,19 @@ function initTradingViewWidget(symbol, containerId) {
 function getAccountCategoryBadge(acc) {
   const type = acc.type || 'checking';
   if (type === 'emergency') {
-    return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-tertiary/15 text-tertiary border border-tertiary/30 font-semibold flex items-center gap-1">🛡️ Colchón</span>`;
+    return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-tertiary/15 text-tertiary border border-tertiary/30 font-semibold">Colchón</span>`;
   }
   if (type === 'savings') {
     const taeStr = (acc.interest_rate && acc.interest_rate > 0) ? ` (${acc.interest_rate}% TAE)` : '';
-    return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-secondary/15 text-secondary border border-secondary/30 font-semibold flex items-center gap-1">🎯 Meta${taeStr}</span>`;
+    return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-secondary/15 text-secondary border border-secondary/30 font-semibold">Meta${taeStr}</span>`;
   }
   if (type === 'investment') {
-    return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-400/15 text-sky-400 border border-sky-400/30 font-semibold flex items-center gap-1">📈 Broker</span>`;
+    return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-400/15 text-sky-400 border border-sky-400/30 font-semibold">Broker</span>`;
   }
   if (type === 'crypto') {
-    return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-400 border border-amber-400/30 font-semibold flex items-center gap-1">🪙 Cripto</span>`;
+    return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-400 border border-amber-400/30 font-semibold">Cripto</span>`;
   }
-  return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 font-semibold flex items-center gap-1">🏦 Operativa</span>`;
+  return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 font-semibold">Operativa</span>`;
 }
 
 function renderAccounts(accounts) {
@@ -4574,25 +4574,25 @@ window.renderDynamicChatPromptChips = function() {
   // Prompts contextuales ejecutivos, claros y directos de consulta diaria
   const dynamicPrompts = [
     {
-      label: "💳 Liquidez y Ritmo de Gasto",
+      label: "Liquidez y Ritmo de Gasto",
       icon: "account_balance_wallet",
       color: "text-primary",
       prompt: "¿Cómo va mi liquidez y ritmo de gasto este mes? Haz una auditoría rápida de mi tesorería, balance disponible y ritmo de gasto frente a ingresos."
     },
     {
-      label: "📈 Rendimiento de Cartera",
+      label: "Rendimiento de Cartera",
       icon: "trending_up",
       color: "text-secondary",
       prompt: "¿Cómo rinde mi cartera de inversiones actualmente y qué peso tiene cada activo en mi patrimonio? Resume beneficios y distribución."
     },
     {
-      label: "🎯 Margen de Ahorro Previsto",
+      label: "Margen de Ahorro Previsto",
       icon: "track_changes",
       color: "text-tertiary",
       prompt: "¿Cuál es mi margen de ahorro previsto para el próximo mes según mis ingresos y gastos habituales? Dame un diagnóstico de mi colchón financiero."
     },
     {
-      label: "💡 3 Consejos de Optimización",
+      label: "3 Consejos de Optimización",
       icon: "lightbulb",
       color: "text-amber-400",
       prompt: "Analiza mi situación patrimonial consolidada y dame 3 consejos directos, claros y accionables para optimizar mis finanzas personales hoy."
