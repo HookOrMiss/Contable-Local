@@ -88,6 +88,17 @@ function switchTab(tabName) {
     }
   });
 
+  if (tabName === 'cuentas') {
+    setTimeout(() => {
+      if (categoryDonutChartInstance) {
+        categoryDonutChartInstance.resize();
+        categoryDonutChartInstance.update();
+      } else if (cachedCategoryExpenses) {
+        renderCategoryExpenses(cachedCategoryExpenses);
+      }
+    }, 50);
+  }
+
   if (tabName === 'recurrentes') {
     loadRecurrentView();
   }
@@ -146,6 +157,7 @@ async function loadAllData() {
     allTransactions = await txRes.json();
     const status = await statusRes.json();
     const catExpenses = await catRes.json();
+    cachedCategoryExpenses = catExpenses;
     allSettings = await settingsRes.json();
     allGoals = await goalsRes.json();
     allProjects = await projectsRes.json();
@@ -165,7 +177,10 @@ async function loadAllData() {
     loadChatSessions();
     loadProfileData();
     loadMonthlyReport();
-    renderDynamicChatPromptChips();
+    checkMonthlyClosingNotification();
+    if (typeof renderDynamicChatPromptChips === 'function') {
+      renderDynamicChatPromptChips();
+    }
   } catch (err) {
     console.error("Error cargando datos de la bóveda:", err);
   }
@@ -241,11 +256,11 @@ function renderDashboard(summary, accounts, investments, transactions) {
   document.getElementById('dash-kpi-profit').innerText = `+€${fmt(summary.unrealized_profit)}`;
   document.getElementById('dash-kpi-profit-pct').innerText = `+${summary.profit_pct}%`;
 
-  // Últimos Movimientos al lado de la gráfica
+  // Últimos Movimientos al lado de la gráfica (Exactamente 4 para encajar sin scroll)
   const recentContainer = document.getElementById('dash-recent-txs');
   if (recentContainer) {
     recentContainer.innerHTML = '';
-    const recents = transactions.slice(0, 5);
+    const recents = transactions.slice(0, 4);
     if (recents.length === 0) {
       recentContainer.innerHTML = `<div class="py-4 text-center text-xs text-on-surface-variant">Sin movimientos registrados.</div>`;
     } else {
@@ -253,23 +268,23 @@ function renderDashboard(summary, accounts, investments, transactions) {
         const isTransfer = tx.category === 'Transferencia';
         const isIncome = tx.type === 'income';
         const sign = isTransfer ? '⇄ ' : (isIncome ? '+' : '-');
-        const color = isTransfer ? 'text-secondary' : (isIncome ? 'text-primary' : 'text-on-surface');
-        const icon = isTransfer ? 'sync_alt' : (isIncome ? 'south_west' : 'shopping_bag');
-        const iconBg = isTransfer ? 'bg-secondary/15 text-secondary' : (isIncome ? 'bg-primary/15 text-primary' : 'bg-surface-container-high text-on-surface-variant');
+        const color = isTransfer ? 'text-secondary font-semibold' : (isIncome ? 'text-primary font-semibold' : 'text-error font-semibold');
+        const icon = isTransfer ? 'sync_alt' : (isIncome ? 'south_west' : 'payments');
+        const iconBg = isTransfer ? 'bg-secondary/15 text-secondary' : (isIncome ? 'bg-primary/15 text-primary' : 'bg-error/15 text-error');
 
         const row = document.createElement('div');
         row.className = "flex items-center justify-between py-2";
         row.innerHTML = `
-          <div class="flex items-center gap-2.5">
+          <div class="flex items-center gap-2.5 min-w-0">
             <div class="w-7 h-7 rounded-lg ${iconBg} flex items-center justify-center shrink-0">
               <span class="material-symbols-outlined text-[15px]">${icon}</span>
             </div>
-            <div class="flex flex-col">
-              <span class="text-xs font-medium text-on-surface truncate max-w-[140px]">${escapeHtml(tx.description || tx.category)}</span>
+            <div class="flex flex-col min-w-0">
+              <span class="text-xs font-medium text-on-surface truncate max-w-[150px] sm:max-w-[180px]">${escapeHtml(tx.description || tx.category)}</span>
               <span class="text-[10px] font-mono text-on-surface-variant">${tx.date}</span>
             </div>
           </div>
-          <span class="text-xs font-mono font-semibold ${color}">${sign}€${fmt(tx.amount)}</span>
+          <span class="text-xs font-mono font-semibold ${color} shrink-0">${sign}€${fmt(tx.amount)}</span>
         `;
         recentContainer.appendChild(row);
       });
@@ -288,6 +303,15 @@ function renderDashboardAccounts(accounts) {
     return;
   }
 
+  const categoryLabels = {
+    'checking': 'Operativa',
+    'savings': 'Colchón / Ahorro',
+    'goal': 'Metas / Proyectos',
+    'broker': 'Broker / Inversión',
+    'crypto': 'Criptoactivos',
+    'debt': 'Deuda / Crédito'
+  };
+
   accounts.forEach(acc => {
     const card = document.createElement('div');
     card.className = "p-3.5 rounded-xl bg-surface-container border border-outline-variant/40 flex items-center justify-between hover:border-primary/40 transition-all cursor-pointer group";
@@ -295,17 +319,20 @@ function renderDashboardAccounts(accounts) {
       switchTab('cuentas');
       openAccountDetail(acc.id);
     };
+    const accColor = acc.color || '#4edea3';
+    const accIcon = acc.icon || 'account_balance';
+    const catLabel = categoryLabels[acc.type] || (acc.type ? acc.type.toUpperCase() : 'CUENTA');
     card.innerHTML = `
-      <div class="flex items-center gap-3">
-        <div class="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center text-primary group-hover:scale-105 transition-transform">
-          <span class="material-symbols-outlined text-[18px]">${acc.icon || 'account_balance'}</span>
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform" style="background-color: ${accColor}22; color: ${accColor};">
+          <span class="material-symbols-outlined text-[18px]">${escapeHtml(accIcon)}</span>
         </div>
-        <div class="flex flex-col">
-          <span class="text-xs font-semibold text-on-surface">${escapeHtml(acc.name)}</span>
-          <span class="text-[10px] font-mono text-on-surface-variant uppercase">${acc.type}</span>
+        <div class="flex flex-col min-w-0">
+          <span class="text-xs font-semibold text-on-surface truncate">${escapeHtml(acc.name)}</span>
+          <span class="text-[10px] font-mono text-on-surface-variant truncate">${catLabel}</span>
         </div>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2 shrink-0">
         <span class="text-sm font-bold font-sans text-on-surface">€${fmt(acc.balance)}</span>
         <span class="material-symbols-outlined text-[16px] text-on-surface-variant group-hover:text-primary transition-colors">chevron_right</span>
       </div>
@@ -480,21 +507,21 @@ function renderGoals(goals) {
     const card = document.createElement('div');
     card.className = "bg-surface-container p-3.5 rounded-xl border border-outline-variant/40 flex flex-col justify-between gap-2.5 group hover:border-primary/40 transition-all";
     card.innerHTML = `
-      <div class="flex items-start justify-between">
-        <div class="flex items-center gap-2">
-          <div class="w-7 h-7 rounded-lg bg-surface-container-high flex items-center justify-center text-primary">
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="w-7 h-7 rounded-lg bg-surface-container-high flex items-center justify-center text-primary shrink-0">
             <span class="material-symbols-outlined text-[16px]">${escapeHtml(g.icon || 'flag')}</span>
           </div>
-          <div class="flex flex-col">
-            <h4 class="text-xs font-semibold text-on-surface">${escapeHtml(g.title)}</h4>
-            <span class="text-[9px] font-mono text-on-surface-variant">${escapeHtml(g.category)} • ${g.target_date || 'Sin fecha'}</span>
+          <div class="flex flex-col min-w-0">
+            <h4 class="text-xs font-semibold text-on-surface truncate">${escapeHtml(g.title)}</h4>
+            <span class="text-[9px] font-mono text-on-surface-variant truncate">${escapeHtml(g.category)} • ${g.target_date || 'Sin fecha'}</span>
           </div>
         </div>
-        <div class="flex items-center gap-0.5">
-          <button onclick="contributeGoalPrompt(${g.id})" class="p-1 text-on-surface-variant hover:text-primary transition-colors rounded" title="Aportar a esta meta">
+        <div class="flex items-center gap-0.5 shrink-0">
+          <button onclick="contributeGoalPrompt(${g.id})" class="p-1 text-on-surface-variant hover:text-primary transition-colors rounded cursor-pointer" title="Aportar a esta meta">
             <span class="material-symbols-outlined text-[15px]">add_circle</span>
           </button>
-          <button onclick="deleteGoalAction(${g.id})" class="opacity-0 group-hover:opacity-100 p-1 text-on-surface-variant hover:text-error transition-all rounded" title="Eliminar objetivo">
+          <button onclick="deleteGoalAction(${g.id})" class="opacity-0 group-hover:opacity-100 p-1 text-on-surface-variant hover:text-error transition-all rounded cursor-pointer" title="Eliminar objetivo">
             <span class="material-symbols-outlined text-[15px]">delete</span>
           </button>
         </div>
@@ -1304,6 +1331,7 @@ function renderAccounts(accounts) {
 
 // Render Desglose de Gastos por Categoría con Rosco (Chart.js)
 function renderCategoryExpenses(categories) {
+  if (categories) cachedCategoryExpenses = categories;
   const container = document.getElementById('category-expenses-container');
   if (!container) return;
   container.innerHTML = '';
@@ -1330,7 +1358,10 @@ function renderCategoryExpenses(categories) {
   const canvas = document.getElementById('categoryExpensesDonutChart');
   if (canvas && window.Chart) {
     const ctx = canvas.getContext('2d');
-    if (categoryDonutChartInstance) categoryDonutChartInstance.destroy();
+    if (categoryDonutChartInstance) {
+      categoryDonutChartInstance.destroy();
+      categoryDonutChartInstance = null;
+    }
 
     categoryDonutChartInstance = new Chart(ctx, {
       type: 'doughnut',
@@ -1347,6 +1378,7 @@ function renderCategoryExpenses(categories) {
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        animation: { duration: 250 },
         plugins: {
           legend: { display: false },
           tooltip: {
@@ -1370,11 +1402,11 @@ function renderCategoryExpenses(categories) {
     const row = document.createElement('div');
     row.className = "flex items-center justify-between text-xs py-1 border-b border-outline-variant/30";
     row.innerHTML = `
-      <div class="flex items-center gap-2">
-        <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${color}"></span>
-        <span class="font-medium text-on-surface">${escapeHtml(c.category)}</span>
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${color}"></span>
+        <span class="font-medium text-on-surface truncate">${escapeHtml(c.category)}</span>
       </div>
-      <div class="flex items-center gap-2 font-mono">
+      <div class="flex items-center gap-2 font-mono shrink-0">
         <span class="text-on-surface-variant text-[11px]">${pct}%</span>
         <span class="font-semibold text-on-surface">€${fmt(c.total)}</span>
       </div>
@@ -4562,7 +4594,7 @@ window.commitBankImportAction = async function() {
 // ============================================================================
 // 10. MENSAJES RÁPIDOS DINÁMICOS ACORDE AL USUARIO & PERSONALIZACIÓN DE PROMPTS
 // ============================================================================
-window.renderDynamicChatPromptChips = function() {
+function renderDynamicChatPromptChips() {
   const container = document.getElementById('chat-prompt-chips');
   if (!container) return;
   container.innerHTML = '';
@@ -4625,7 +4657,8 @@ window.renderDynamicChatPromptChips = function() {
     btn.onclick = () => insertPrompt(p.prompt);
     container.appendChild(btn);
   });
-};
+}
+window.renderDynamicChatPromptChips = renderDynamicChatPromptChips;
 
 window.openCustomPromptsModal = function() {
   const modal = document.getElementById('modal-custom-prompts');
@@ -5002,6 +5035,53 @@ window.closeMonthlyReportModal = function() {
 
 window.printMonthlyReport = function() {
   window.print();
+};
+
+// --- Notificación Inteligente de Cierre de Mes (Día 1 de cada mes) ---
+window.checkMonthlyClosingNotification = function() {
+  const banner = document.getElementById('banner-monthly-closing');
+  if (!banner) return;
+
+  const now = new Date();
+  const day = now.getDate();
+  const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+  // Se activa el día 1 (o primeros 2 días del mes si aún no ha sido revisado ni descartado)
+  const isDayOne = (day === 1 || day === 2);
+  const dismissedMonth = localStorage.getItem('auravault_monthly_closing_dismissed');
+
+  if (isDayOne && dismissedMonth !== currentMonthKey) {
+    banner.classList.remove('hidden');
+    const tag = document.getElementById('banner-monthly-closing-tag');
+    if (tag) {
+      const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+      const prevMonthIdx = (now.getMonth() + 11) % 12;
+      tag.innerText = `Día ${day} • Cierre de ${monthNames[prevMonthIdx]}`;
+    }
+  } else {
+    banner.classList.add('hidden');
+  }
+};
+
+window.dismissMonthlyClosingBanner = function() {
+  const now = new Date();
+  const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  localStorage.setItem('auravault_monthly_closing_dismissed', currentMonthKey);
+  const banner = document.getElementById('banner-monthly-closing');
+  if (banner) banner.classList.add('hidden');
+};
+
+// Función para testear y previsualizar la notificación del día 1 bajo demanda
+window.testMonthlyClosingBanner = function(forceShow = true) {
+  const banner = document.getElementById('banner-monthly-closing');
+  if (!banner) return;
+  if (forceShow) {
+    banner.classList.remove('hidden');
+    const tag = document.getElementById('banner-monthly-closing-tag');
+    if (tag) tag.innerText = "Simulación Día 1 • Cierre de Mes";
+  } else {
+    banner.classList.add('hidden');
+  }
 };
 
 // Obtener o crear una sesión de chat dedicada para el Reporte Mensual en la carpeta "Auditoría Mensual"

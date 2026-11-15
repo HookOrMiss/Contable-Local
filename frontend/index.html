@@ -187,6 +187,37 @@
       <!-- TAB 1: DASHBOARD DINÁMICO                  -->
       <!-- ========================================== -->
       <section id="tab-dashboard" class="tab-content flex flex-col gap-6">
+        <!-- BANNER DE CIERRE DE MES Y NOTIFICACIÓN DÍA 1 (NOTIFICACIÓN INTELIGENTE) -->
+        <div id="banner-monthly-closing" class="hidden relative overflow-hidden rounded-2xl bg-gradient-to-r from-amber-500/15 via-surface-container-low to-primary/10 border border-amber-500/40 p-4 sm:p-5 shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="flex items-start sm:items-center gap-3.5">
+            <div class="w-12 h-12 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+              <span class="material-symbols-outlined text-[26px]">event_upcoming</span>
+            </div>
+            <div class="flex flex-col">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-sm font-bold text-on-surface">¡Cierre de Mes en Curso!</span>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/40 uppercase font-semibold" id="banner-monthly-closing-tag">Día 1 • Actualización de Cuentas</span>
+              </div>
+              <p class="text-xs text-on-surface-variant mt-1 leading-relaxed max-w-2xl">
+                Es día 1 del mes. Antes de consultar tu <strong class="text-on-surface font-semibold">Reporte Mensual Forense</strong>, actualiza los saldos o importa los últimos extractos bancarios de tus cuentas para que la tasa de ahorro y rentabilidad reflejen fielmente tu cierre contable real.
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2.5 shrink-0 flex-wrap sm:flex-nowrap">
+            <button onclick="openImportBankModal()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary text-on-primary font-semibold text-xs shadow-md hover:bg-primary/90 transition-all cursor-pointer">
+              <span class="material-symbols-outlined text-[16px]">upload_file</span>
+              <span>Importar Extracto</span>
+            </button>
+            <button onclick="openMonthlyReportModal()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-amber-300 border border-amber-400/40 text-xs font-semibold transition-all cursor-pointer">
+              <span class="material-symbols-outlined text-[16px]">assessment</span>
+              <span>Ver Reporte</span>
+            </button>
+            <button onclick="dismissMonthlyClosingBanner()" class="p-2 text-on-surface-variant hover:text-on-surface rounded-xl hover:bg-surface-container transition-colors cursor-pointer" title="Descartar este aviso por este mes">
+              <span class="material-symbols-outlined text-[18px]">close</span>
+            </button>
+          </div>
+        </div>
+
         <!-- Hero Net Worth Banner -->
         <div class="relative overflow-hidden rounded-2xl bg-surface-container-low border border-outline-variant/60 p-6 shadow-xl">
           <div class="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-primary/10 blur-3xl"></div>
@@ -327,7 +358,7 @@
               </button>
             </div>
 
-            <div class="flex flex-col divide-y divide-outline-variant/40 flex-1 overflow-y-auto max-h-56" id="dash-recent-txs">
+            <div class="flex flex-col divide-y divide-outline-variant/40 flex-1 overflow-hidden" id="dash-recent-txs">
               <!-- Renderizado dinámicamente -->
             </div>
           </div>
@@ -548,7 +579,7 @@
               <span class="text-[10px] text-on-surface-variant" id="inv-detail-high-dist">Distancia máx.</span>
             </div>
 
-            <div class="p-4 rounded-xl bg-surface-container-low border border-outline-variant/40 flex flex-col justify-between">
+            <div class="p-3 rounded-xl bg-surface-container-low border border-outline-variant/40 flex flex-col justify-between">
               <span class="text-[10px] font-mono text-on-surface-variant uppercase">Soporte Clave / Mínimo</span>
               <span class="text-base font-bold text-on-surface mt-0.5" id="inv-detail-low">€0,00</span>
               <span class="text-[10px] text-on-surface-variant" id="inv-detail-low-dist">Margen soporte</span>
@@ -998,14 +1029,14 @@
           </div>
 
           <div class="overflow-x-auto max-h-52 overflow-y-auto">
-            <table class="w-full text-left text-xs border-collapse table-fixed">
+            <table class="w-full text-left text-xs border-collapse">
               <thead class="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant border-b border-outline-variant/60 bg-surface-container-lowest/80 sticky top-0 z-10 backdrop-blur-sm">
                 <tr>
-                  <th class="py-2 px-3 w-[36%] min-w-[180px]">Concepto & Comercio</th>
-                  <th class="py-2 px-3 w-[20%] whitespace-nowrap">Categoría</th>
-                  <th class="py-2 px-3 w-[14%] text-center whitespace-nowrap">Naturaleza</th>
-                  <th class="py-2 px-3 w-[16%] text-center whitespace-nowrap">Rango / Frecuencia</th>
-                  <th class="py-2 px-3 w-[14%] text-right whitespace-nowrap">Importe Estimado</th>
+                  <th class="py-2 px-3 min-w-[180px]">Concepto & Comercio</th>
+                  <th class="py-2 px-3 whitespace-nowrap">Categoría</th>
+                  <th class="py-2 px-3 text-center whitespace-nowrap">Naturaleza</th>
+                  <th class="py-2 px-3 text-center whitespace-nowrap">Rango / Frecuencia</th>
+                  <th class="py-2 px-3 text-right whitespace-nowrap">Importe Estimado</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-outline-variant/30 font-mono" id="recurrent-pred-table-body">
