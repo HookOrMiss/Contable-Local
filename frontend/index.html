@@ -792,11 +792,15 @@
               </div>
             </div>
             <div class="flex items-center gap-3">
-              <button onclick="openTransferWithSource()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary/15 hover:bg-secondary/25 border border-secondary/40 text-xs font-medium text-secondary transition-all">
+              <button onclick="openEditAccountModal(activeAccountId)" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/60 text-xs font-medium text-on-surface transition-all cursor-pointer">
+                <span class="material-symbols-outlined text-[16px] text-primary">edit</span>
+                <span>Editar Cuenta</span>
+              </button>
+              <button onclick="openTransferWithSource()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary/15 hover:bg-secondary/25 border border-secondary/40 text-xs font-medium text-secondary transition-all cursor-pointer">
                 <span class="material-symbols-outlined text-[16px]">sync_alt</span>
                 <span>Transferir desde esta cuenta</span>
               </button>
-              <button onclick="openTxWithAccount()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary text-on-primary hover:bg-primary/90 text-xs font-medium transition-all">
+              <button onclick="openTxWithAccount()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary text-on-primary hover:bg-primary/90 text-xs font-medium transition-all cursor-pointer">
                 <span class="material-symbols-outlined text-[16px]">add</span>
                 <span>Nuevo Movimiento</span>
               </button>
@@ -2047,12 +2051,13 @@
 
         <div class="grid grid-cols-2 gap-2">
           <div class="flex flex-col gap-1">
-            <label class="text-[11px] font-mono text-on-surface-variant uppercase">Tipo</label>
+            <label class="text-[11px] font-mono text-on-surface-variant uppercase">Categoría / Propósito</label>
             <select id="acc-type" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary">
-              <option value="checking">Cuenta Corriente</option>
-              <option value="savings">Depósito Remunerado</option>
-              <option value="emergency">Fondo de Emergencia</option>
-              <option value="crypto">Monedero Cripto</option>
+              <option value="checking">🏦 Operativa (Día a día / Nómina)</option>
+              <option value="emergency">🛡️ Colchón de Emergencia / Ahorro</option>
+              <option value="savings">🎯 Metas / Vacaciones / Proyectos</option>
+              <option value="investment">📈 Cuenta Broker / Inversión</option>
+              <option value="crypto">🪙 Monedero Cripto</option>
             </select>
           </div>
           <div class="flex flex-col gap-1">
@@ -2072,9 +2077,97 @@
           </div>
         </div>
 
-        <button type="submit" class="mt-2 py-2.5 rounded-xl bg-primary text-on-primary font-medium text-xs hover:bg-primary/90 transition-all flex items-center justify-center gap-2">
+        <button type="submit" class="mt-2 py-2.5 rounded-xl bg-primary text-on-primary font-medium text-xs hover:bg-primary/90 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_15px_rgba(78,222,163,0.25)]">
           <span class="material-symbols-outlined text-[18px]">check</span>
           Crear Cuenta
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- MODAL: EDITAR CUENTA O DEPÓSITO            -->
+  <!-- ========================================== -->
+  <div id="modal-edit-account" class="fixed inset-0 bg-surface-container-lowest/80 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-surface-container-low border border-outline-variant/60 rounded-2xl w-full max-w-md p-6 shadow-2xl flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-semibold text-on-surface flex items-center gap-2">
+          <span class="material-symbols-outlined text-primary">edit_square</span>
+          Editar Cuenta
+        </h3>
+        <button id="btn-close-edit-account-modal" onclick="closeEditAccountModal()" class="text-on-surface-variant hover:text-on-surface cursor-pointer">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+
+      <form id="form-edit-account" class="flex flex-col gap-3">
+        <input type="hidden" id="edit-acc-id" />
+
+        <div class="flex flex-col gap-1">
+          <label class="text-[11px] font-mono text-on-surface-variant uppercase">Nombre de la Cuenta</label>
+          <input type="text" id="edit-acc-name" required placeholder="Ej: Cuenta Nómina Principal" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary"/>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div class="flex flex-col gap-1">
+            <label class="text-[11px] font-mono text-on-surface-variant uppercase">Categoría / Propósito</label>
+            <select id="edit-acc-type" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary">
+              <option value="checking">🏦 Operativa (Día a día / Nómina)</option>
+              <option value="emergency">🛡️ Colchón de Emergencia / Ahorro</option>
+              <option value="savings">🎯 Metas / Vacaciones / Proyectos</option>
+              <option value="investment">📈 Cuenta Broker / Inversión</option>
+              <option value="crypto">🪙 Monedero Cripto / Hardware</option>
+            </select>
+          </div>
+          <div class="flex flex-col gap-1">
+            <label class="text-[11px] font-mono text-on-surface-variant uppercase">Saldo Actual (€)</label>
+            <input type="number" step="0.01" id="edit-acc-balance" required placeholder="0.00" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary font-mono"/>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div class="flex flex-col gap-1">
+            <label class="text-[11px] font-mono text-on-surface-variant uppercase">TAE Interés (%)</label>
+            <input type="number" step="0.01" id="edit-acc-tae" placeholder="0.00" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary font-mono"/>
+          </div>
+          <div class="flex flex-col gap-1">
+            <label class="text-[11px] font-mono text-on-surface-variant uppercase">Meta de Ahorro (€)</label>
+            <input type="number" step="0.01" id="edit-acc-goal" placeholder="0.00" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary font-mono"/>
+          </div>
+        </div>
+
+        <!-- Selector de Icono visual -->
+        <div class="flex flex-col gap-1">
+          <label class="text-[11px] font-mono text-on-surface-variant uppercase">Icono Visual</label>
+          <input type="hidden" id="edit-acc-icon" value="account_balance" />
+          <div class="grid grid-cols-6 gap-2 p-2 rounded-xl bg-surface-container border border-outline-variant/40" id="edit-acc-icons-grid">
+            <button type="button" data-icon="account_balance" class="p-2 rounded-lg hover:bg-surface-container-high flex items-center justify-center text-on-surface border border-outline-variant/40 cursor-pointer" title="Banco"><span class="material-symbols-outlined text-[18px]">account_balance</span></button>
+            <button type="button" data-icon="payments" class="p-2 rounded-lg hover:bg-surface-container-high flex items-center justify-center text-on-surface border border-outline-variant/40 cursor-pointer" title="Nómina / Pagos"><span class="material-symbols-outlined text-[18px]">payments</span></button>
+            <button type="button" data-icon="savings" class="p-2 rounded-lg hover:bg-surface-container-high flex items-center justify-center text-on-surface border border-outline-variant/40 cursor-pointer" title="Ahorro"><span class="material-symbols-outlined text-[18px]">savings</span></button>
+            <button type="button" data-icon="shield" class="p-2 rounded-lg hover:bg-surface-container-high flex items-center justify-center text-on-surface border border-outline-variant/40 cursor-pointer" title="Colchón / Seguridad"><span class="material-symbols-outlined text-[18px]">shield</span></button>
+            <button type="button" data-icon="flight" class="p-2 rounded-lg hover:bg-surface-container-high flex items-center justify-center text-on-surface border border-outline-variant/40 cursor-pointer" title="Viajes / Vacaciones"><span class="material-symbols-outlined text-[18px]">flight</span></button>
+            <button type="button" data-icon="home" class="p-2 rounded-lg hover:bg-surface-container-high flex items-center justify-center text-on-surface border border-outline-variant/40 cursor-pointer" title="Vivienda"><span class="material-symbols-outlined text-[18px]">home</span></button>
+            <button type="button" data-icon="trending_up" class="p-2 rounded-lg hover:bg-surface-container-high flex items-center justify-center text-on-surface border border-outline-variant/40 cursor-pointer" title="Inversión"><span class="material-symbols-outlined text-[18px]">trending_up</span></button>
+            <button type="button" data-icon="wallet" class="p-2 rounded-lg hover:bg-surface-container-high flex items-center justify-center text-on-surface border border-outline-variant/40 cursor-pointer" title="Billetera"><span class="material-symbols-outlined text-[18px]">wallet</span></button>
+            <button type="button" data-icon="credit_card" class="p-2 rounded-lg hover:bg-surface-container-high flex items-center justify-center text-on-surface border border-outline-variant/40 cursor-pointer" title="Tarjeta"><span class="material-symbols-outlined text-[18px]">credit_card</span></button>
+            <button type="button" data-icon="rocket_launch" class="p-2 rounded-lg hover:bg-surface-container-high flex items-center justify-center text-on-surface border border-outline-variant/40 cursor-pointer" title="Proyectos"><span class="material-symbols-outlined text-[18px]">rocket_launch</span></button>
+            <button type="button" data-icon="receipt_long" class="p-2 rounded-lg hover:bg-surface-container-high flex items-center justify-center text-on-surface border border-outline-variant/40 cursor-pointer" title="Facturas"><span class="material-symbols-outlined text-[18px]">receipt_long</span></button>
+            <button type="button" data-icon="currency_bitcoin" class="p-2 rounded-lg hover:bg-surface-container-high flex items-center justify-center text-on-surface border border-outline-variant/40 cursor-pointer" title="Cripto"><span class="material-symbols-outlined text-[18px]">currency_bitcoin</span></button>
+          </div>
+        </div>
+
+        <!-- Selector de Color personalizado -->
+        <div class="flex flex-col gap-1">
+          <label class="text-[11px] font-mono text-on-surface-variant uppercase">Color de Identificación</label>
+          <input type="hidden" id="edit-acc-color" value="#4edea3" />
+          <div class="flex items-center gap-2 p-2 rounded-xl bg-surface-container border border-outline-variant/40 justify-between" id="edit-acc-colors-bar">
+            <!-- Paleta de colores predefinida con círculos -->
+          </div>
+        </div>
+
+        <button type="submit" class="mt-2 py-2.5 rounded-xl bg-primary text-on-primary font-medium text-xs hover:bg-primary/90 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_15px_rgba(78,222,163,0.25)]">
+          <span class="material-symbols-outlined text-[18px]">save</span>
+          Guardar Cambios
         </button>
       </form>
     </div>

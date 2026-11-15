@@ -545,6 +545,63 @@ async def handle_investment_dca_buy(request):
         "total_cost": total_cost
     })
 
+async def handle_update_account(request):
+    acc_id = request.match_info.get("id")
+    try:
+        acc_id = int(acc_id)
+    except (ValueError, TypeError):
+        return web.json_response({"success": False, "error": "ID de cuenta inválido"}, status=400)
+
+    data = await request.json()
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM accounts WHERE id = ?;", (acc_id,))
+    row = cursor.fetchone()
+    if not row:
+        conn.close()
+        return web.json_response({"success": False, "error": "Cuenta no encontrada"}, status=404)
+
+    curr = dict(row)
+    name = str(data.get("name", curr["name"])).strip()
+    acc_type = str(data.get("type", curr["type"])).strip()
+    color = str(data.get("color", curr.get("color", "#4edea3"))).strip()
+    icon = str(data.get("icon", curr.get("icon", "account_balance"))).strip()
+
+    try:
+        interest_rate = float(data.get("interest_rate", curr.get("interest_rate", 0.0) or 0.0))
+    except (ValueError, TypeError):
+        interest_rate = 0.0
+
+    try:
+        goal_amount = float(data.get("goal_amount", curr.get("goal_amount", 0.0) or 0.0))
+    except (ValueError, TypeError):
+        goal_amount = 0.0
+
+    if "balance" in data and data["balance"] is not None and data["balance"] != "":
+        try:
+            balance = float(data["balance"])
+            cursor.execute("""
+                UPDATE accounts
+                SET name = ?, type = ?, color = ?, icon = ?, interest_rate = ?, goal_amount = ?, balance = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?;
+            """, (name, acc_type, color, icon, interest_rate, goal_amount, balance, acc_id))
+        except (ValueError, TypeError):
+            cursor.execute("""
+                UPDATE accounts
+                SET name = ?, type = ?, color = ?, icon = ?, interest_rate = ?, goal_amount = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?;
+            """, (name, acc_type, color, icon, interest_rate, goal_amount, acc_id))
+    else:
+        cursor.execute("""
+            UPDATE accounts
+            SET name = ?, type = ?, color = ?, icon = ?, interest_rate = ?, goal_amount = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?;
+        """, (name, acc_type, color, icon, interest_rate, goal_amount, acc_id))
+
+    conn.commit()
+    conn.close()
+    return web.json_response({"success": True, "id": acc_id})
+
 async def handle_delete_account(request):
     acc_id = request.match_info.get("id")
     try:
@@ -883,6 +940,8 @@ def create_app():
     app.router.add_delete("/api/investments/{id}", handle_delete_investment)
     app.router.add_post("/api/investments/{symbol}/ai-analysis", handle_investment_ai_analysis)
     app.router.add_post("/api/investments/{symbol}/dca-buy", handle_investment_dca_buy)
+    app.router.add_patch("/api/accounts/{id}", handle_update_account)
+    app.router.add_put("/api/accounts/{id}", handle_update_account)
     app.router.add_delete("/api/accounts/{id}", handle_delete_account)
     app.router.add_post("/api/transfers", handle_create_transfer)
     app.router.add_get("/api/expenses/by-category", handle_expenses_by_category)

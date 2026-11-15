@@ -37,6 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initTabs();
   initShortcuts();
   initModals();
+  initEditAccountModal();
   initTransferModal();
   initGoalModal();
   initChatEditModal();
@@ -1222,6 +1223,24 @@ function initTradingViewWidget(symbol, containerId) {
 }
 
 // --- 6. Cuentas & Tesorería (Rosco de Gastos + Detalle Enriquecido) ---
+function getAccountCategoryBadge(acc) {
+  const type = acc.type || 'checking';
+  if (type === 'emergency') {
+    return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-tertiary/15 text-tertiary border border-tertiary/30 font-semibold flex items-center gap-1">🛡️ Colchón</span>`;
+  }
+  if (type === 'savings') {
+    const taeStr = (acc.interest_rate && acc.interest_rate > 0) ? ` (${acc.interest_rate}% TAE)` : '';
+    return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-secondary/15 text-secondary border border-secondary/30 font-semibold flex items-center gap-1">🎯 Meta${taeStr}</span>`;
+  }
+  if (type === 'investment') {
+    return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-400/15 text-sky-400 border border-sky-400/30 font-semibold flex items-center gap-1">📈 Broker</span>`;
+  }
+  if (type === 'crypto') {
+    return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-400 border border-amber-400/30 font-semibold flex items-center gap-1">🪙 Cripto</span>`;
+  }
+  return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 font-semibold flex items-center gap-1">🏦 Operativa</span>`;
+}
+
 function renderAccounts(accounts) {
   const container = document.getElementById('accounts-cards-container');
   if (!container) return;
@@ -1237,8 +1256,6 @@ function renderAccounts(accounts) {
   }
 
   accounts.forEach(acc => {
-    const isSavings = acc.type === 'savings';
-    const isEmergency = acc.type === 'emergency';
     const card = document.createElement('div');
     card.className = "relative overflow-hidden rounded-2xl bg-surface-container-low border border-outline-variant/60 p-5 flex flex-col justify-between h-48 group hover:border-primary/40 transition-all shadow-sm cursor-pointer";
     card.onclick = (e) => {
@@ -1247,26 +1264,26 @@ function renderAccounts(accounts) {
       }
     };
 
-    const badge = isSavings
-      ? `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-secondary/15 text-secondary border border-secondary/30 font-semibold">${acc.interest_rate}% TAE</span>`
-      : isEmergency
-      ? `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-tertiary/15 text-tertiary border border-tertiary/30 font-semibold">Bóveda 6 Meses</span>`
-      : `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 font-semibold">Operativa</span>`;
+    const badge = getAccountCategoryBadge(acc);
+    const accColor = acc.color || '#4edea3';
 
     card.innerHTML = `
       <div class="flex justify-between items-start">
         <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-xl bg-surface-container flex items-center justify-center text-primary group-hover:scale-105 transition-transform">
+          <div class="w-9 h-9 rounded-xl flex items-center justify-center group-hover:scale-105 transition-transform" style="background-color: ${accColor}1a; color: ${accColor};">
             <span class="material-symbols-outlined text-[20px]">${acc.icon || 'account_balance'}</span>
           </div>
           <div class="flex flex-col">
             <h4 class="text-sm font-semibold text-on-surface group-hover:text-primary transition-colors">${escapeHtml(acc.name)}</h4>
-            <span class="text-[10px] font-mono text-on-surface-variant uppercase">${acc.type}</span>
+            <span class="text-[10px] font-mono text-on-surface-variant uppercase">${escapeHtml(acc.type || 'checking')}</span>
           </div>
         </div>
         <div class="flex items-center gap-1.5">
           ${badge}
-          <button onclick="deleteAccount(${acc.id})" class="opacity-0 group-hover:opacity-100 p-1 text-on-surface-variant hover:text-error transition-all rounded" title="Eliminar cuenta">
+          <button onclick="event.stopPropagation(); openEditAccountModal(${acc.id})" class="opacity-0 group-hover:opacity-100 p-1 text-on-surface-variant hover:text-primary transition-all rounded cursor-pointer" title="Editar cuenta">
+            <span class="material-symbols-outlined text-[16px]">edit</span>
+          </button>
+          <button onclick="event.stopPropagation(); deleteAccount(${acc.id})" class="opacity-0 group-hover:opacity-100 p-1 text-on-surface-variant hover:text-error transition-all rounded cursor-pointer" title="Eliminar cuenta">
             <span class="material-symbols-outlined text-[16px]">delete</span>
           </button>
         </div>
@@ -1510,7 +1527,11 @@ window.openAccountDetail = async function(accountId) {
     const acc = stats.account;
 
     document.getElementById('acc-detail-name').innerText = acc.name;
-    document.getElementById('acc-detail-type').innerText = acc.type;
+    const typeBadge = document.getElementById('acc-detail-type');
+    if (typeBadge) {
+      typeBadge.innerHTML = getAccountCategoryBadge(acc);
+      typeBadge.className = "inline-flex items-center";
+    }
     document.getElementById('acc-detail-balance').innerText = `€${fmt(acc.balance)}`;
 
     document.getElementById('acc-detail-income').innerText = `€${fmt(stats.current_income)}`;
@@ -1893,6 +1914,121 @@ function initModals() {
         }
       } catch (err) {
         alert("Error creando cuenta: " + err.message);
+      }
+    });
+  }
+}
+
+// Modal Editar Cuenta Existente (Título, Icono, Color y Categoría de Uso)
+const ACCOUNT_PALETTE = [
+  '#4edea3', // Esmeralda / Menta
+  '#38bdf8', // Azul Cielo
+  '#d0bcff', // Lavanda / Púrpura
+  '#fbbf24', // Ámbar / Oro
+  '#f87171', // Coral / Rojo
+  '#80d5d4', // Teal suave
+  '#f472b6', // Rosa
+  '#a78bfa'  // Violeta
+];
+
+window.openEditAccountModal = function(accountId) {
+  const acc = (allAccounts || []).find(a => Number(a.id) === Number(accountId));
+  if (!acc) return;
+
+  document.getElementById('edit-acc-id').value = acc.id;
+  document.getElementById('edit-acc-name').value = acc.name || '';
+  document.getElementById('edit-acc-type').value = acc.type || 'checking';
+  document.getElementById('edit-acc-balance').value = parseFloat(acc.balance) || 0;
+  document.getElementById('edit-acc-tae').value = parseFloat(acc.interest_rate) || 0;
+  document.getElementById('edit-acc-goal').value = parseFloat(acc.goal_amount) || 0;
+  document.getElementById('edit-acc-icon').value = acc.icon || 'account_balance';
+  document.getElementById('edit-acc-color').value = acc.color || '#4edea3';
+
+  // Configurar grid de iconos
+  const iconGrid = document.getElementById('edit-acc-icons-grid');
+  if (iconGrid) {
+    const activeIcon = acc.icon || 'account_balance';
+    iconGrid.querySelectorAll('button').forEach(btn => {
+      const btnIcon = btn.getAttribute('data-icon');
+      if (btnIcon === activeIcon) {
+        btn.className = "p-2 rounded-lg bg-primary/20 text-primary border border-primary flex items-center justify-center cursor-pointer";
+      } else {
+        btn.className = "p-2 rounded-lg hover:bg-surface-container-high flex items-center justify-center text-on-surface border border-outline-variant/40 cursor-pointer";
+      }
+      btn.onclick = () => {
+        document.getElementById('edit-acc-icon').value = btnIcon;
+        iconGrid.querySelectorAll('button').forEach(b => {
+          b.className = b.getAttribute('data-icon') === btnIcon
+            ? "p-2 rounded-lg bg-primary/20 text-primary border border-primary flex items-center justify-center cursor-pointer"
+            : "p-2 rounded-lg hover:bg-surface-container-high flex items-center justify-center text-on-surface border border-outline-variant/40 cursor-pointer";
+        });
+      };
+    });
+  }
+
+  // Configurar barra de colores
+  const colorBar = document.getElementById('edit-acc-colors-bar');
+  if (colorBar) {
+    colorBar.innerHTML = '';
+    const activeColor = (acc.color || '#4edea3').toLowerCase();
+    ACCOUNT_PALETTE.forEach(c => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isSelected = c.toLowerCase() === activeColor;
+      btn.className = `w-7 h-7 rounded-full cursor-pointer transition-all ${isSelected ? 'ring-2 ring-primary ring-offset-2 ring-offset-surface-container scale-110' : 'hover:scale-110'}`;
+      btn.style.backgroundColor = c;
+      btn.onclick = () => {
+        document.getElementById('edit-acc-color').value = c;
+        colorBar.querySelectorAll('button').forEach(b => {
+          const match = b.style.backgroundColor === btn.style.backgroundColor;
+          b.className = `w-7 h-7 rounded-full cursor-pointer transition-all ${match ? 'ring-2 ring-primary ring-offset-2 ring-offset-surface-container scale-110' : 'hover:scale-110'}`;
+        });
+      };
+      colorBar.appendChild(btn);
+    });
+  }
+
+  document.getElementById('modal-edit-account')?.classList.remove('hidden');
+};
+
+window.closeEditAccountModal = function() {
+  document.getElementById('modal-edit-account')?.classList.add('hidden');
+};
+
+function initEditAccountModal() {
+  const form = document.getElementById('form-edit-account');
+  if (form) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const accId = document.getElementById('edit-acc-id').value;
+      const payload = {
+        name: document.getElementById('edit-acc-name').value.trim(),
+        type: document.getElementById('edit-acc-type').value,
+        balance: parseFloat(document.getElementById('edit-acc-balance').value) || 0,
+        interest_rate: parseFloat(document.getElementById('edit-acc-tae').value) || 0,
+        goal_amount: parseFloat(document.getElementById('edit-acc-goal').value) || 0,
+        icon: document.getElementById('edit-acc-icon').value || 'account_balance',
+        color: document.getElementById('edit-acc-color').value || '#4edea3'
+      };
+
+      try {
+        const res = await fetch(`/api/accounts/${accId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.success) {
+          closeEditAccountModal();
+          await loadAllData();
+          if (activeAccountId && Number(activeAccountId) === Number(accId)) {
+            openAccountDetail(accId);
+          }
+        } else {
+          alert("Error actualizando cuenta: " + (data.error || "Desconocido"));
+        }
+      } catch (err) {
+        alert("Error de conexión al actualizar cuenta: " + err.message);
       }
     });
   }
@@ -4435,37 +4571,31 @@ window.renderDynamicChatPromptChips = function() {
   const totalLiq = (allAccounts || []).reduce((acc, a) => acc + (parseFloat(a.balance) || 0), 0);
   const formattedLiq = Math.round(totalLiq).toLocaleString('es-ES');
 
-  // Prompts contextuales acordes a la situación del usuario
+  // Prompts contextuales ejecutivos, claros y directos de consulta diaria
   const dynamicPrompts = [
     {
-      label: "VWCE vs Semiconductores",
-      icon: "candlestick_chart",
+      label: "💳 Liquidez y Ritmo de Gasto",
+      icon: "account_balance_wallet",
       color: "text-primary",
-      prompt: "Analiza el riesgo de concentración y solapamiento entre mi posición núcleo en VWCE y mis inversiones satélite en semiconductores (SMH, EUV y DRAM). ¿Es adecuada la ponderación?"
+      prompt: "¿Cómo va mi liquidez y ritmo de gasto este mes? Haz una auditoría rápida de mi tesorería, balance disponible y ritmo de gasto frente a ingresos."
     },
     {
-      label: `DCA con €${formattedLiq} liquidez`,
-      icon: "tune",
+      label: "📈 Rendimiento de Cartera",
+      icon: "trending_up",
       color: "text-secondary",
-      prompt: `Tengo €${formattedLiq} de liquidez en mis cuentas y una cartera de inversión en crecimiento. ¿Qué importe mensual de aportación DCA me recomiendas destinar a VWCE y AGGH sin asumir peajes fiscales ni quedarme sin colchón?`
+      prompt: "¿Cómo rinde mi cartera de inversiones actualmente y qué peso tiene cada activo en mi patrimonio? Resume beneficios y distribución."
     },
     {
-      label: "IRPF Cripto & ETFs",
-      icon: "account_balance",
-      color: "text-sky-400",
-      prompt: "¿Cómo tributarían mis ganancias latentes si vendo parte de mis posiciones en Bitcoin o ETFs en España, y cómo opera la regla antiaplicación de pérdidas de los 2 meses?"
+      label: "🎯 Margen de Ahorro Previsto",
+      icon: "track_changes",
+      color: "text-tertiary",
+      prompt: "¿Cuál es mi margen de ahorro previsto para el próximo mes según mis ingresos y gastos habituales? Dame un diagnóstico de mi colchón financiero."
     },
     {
-      label: "Runway Fondo Emergencia",
-      icon: "shield",
+      label: "💡 3 Consejos de Optimización",
+      icon: "lightbulb",
       color: "text-amber-400",
-      prompt: `Con mis €${formattedLiq} en cuenta corriente y mis gastos fijos mensuales actuales, calcula cuántos meses de autonomía (runway) tengo y si debería mover excedente a un fondo monetario (€STR).`
-    },
-    {
-      label: "Reporte Mensual Forense",
-      icon: "assessment",
-      color: "text-primary",
-      prompt: "Genera el reporte financiero forense mensual de mi patrimonio consolidado con desglose de tasa de ahorro, rendimiento y mis 3 prioridades para este mes."
+      prompt: "Analiza mi situación patrimonial consolidada y dame 3 consejos directos, claros y accionables para optimizar mis finanzas personales hoy."
     }
   ];
 

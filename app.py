@@ -11,7 +11,7 @@ from aiohttp import web
 if sys.platform == "win32":
     try:
         import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("auravault.finance.sovereign.1.0")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("auravault.contable.local.1.0")
     except Exception:
         pass
 
@@ -84,6 +84,24 @@ def launch_pyside():
     win.showMaximized()
     sys.exit(qt_app.exec())
 
+def launch_edge_app():
+    """Lanzador nativo en modo aplicación mediante Microsoft Edge con ventana aislada."""
+    import subprocess
+    edge_candidates = [
+        os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
+        os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
+        "msedge"
+    ]
+    for ep in edge_candidates:
+        if os.path.exists(ep) or ep == "msedge":
+            try:
+                proc = subprocess.Popen([ep, f"--app=http://{HOST}:{PORT}", "--start-maximized"])
+                proc.wait()
+                return True
+            except Exception:
+                pass
+    return False
+
 def main():
     # 1. Asegurar base de datos inicializada
     init_db()
@@ -98,12 +116,14 @@ def main():
                 break
             time.sleep(0.1)
 
-    # 3. Lanzar ventana nativa maximizada con PyWebView (o PySide6 de respaldo)
+    # 3. Lanzar ventana nativa maximizada con PyWebView (o Edge App / PySide6 de respaldo)
     try:
         launch_pywebview()
     except Exception as e:
-        print(f"[Aura] PyWebView no disponible o falló ({e}), usando motor PySide6 Qt...")
-        launch_pyside()
+        print(f"[Aura] PyWebView no disponible o falló ({e}), intentando modo Edge App...")
+        if not launch_edge_app():
+            print("[Aura] Edge App no disponible, usando motor PySide6 Qt...")
+            launch_pyside()
 
 if __name__ == "__main__":
     main()
