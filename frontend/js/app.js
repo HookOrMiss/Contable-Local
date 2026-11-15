@@ -1291,6 +1291,21 @@ function renderCategoryExpenses(categories) {
   if (!container) return;
   container.innerHTML = '';
 
+  if (!categories || categories.length === 0) {
+    if (categoryDonutChartInstance) {
+      categoryDonutChartInstance.destroy();
+      categoryDonutChartInstance = null;
+    }
+    container.innerHTML = `
+      <div class="flex flex-col items-center justify-center py-8 text-center text-xs text-on-surface-variant gap-2">
+        <span class="material-symbols-outlined text-3xl text-outline opacity-40">donut_large</span>
+        <span class="font-medium">Sin gastos registrados para categorizar</span>
+        <span class="text-[11px] opacity-70">Importa extractos o añade movimientos para ver el desglose</span>
+      </div>
+    `;
+    return;
+  }
+
   const totalMonthExpense = categories.reduce((sum, c) => sum + c.total, 0) || 1;
   const palette = ['#4edea3', '#38bdf8', '#d0bcff', '#f87171', '#fbbf24', '#80d5d4', '#a78bfa'];
 
@@ -1370,18 +1385,19 @@ function renderTransactions(txs) {
   if (filtered.length === 0) {
     tbody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-xs text-on-surface-variant">No hay movimientos coincidentes.</td></tr>`;
     if (countLabel) countLabel.innerText = '0 movimientos';
-    if (btnToggle) btnToggle.innerText = '';
+    if (btnToggle) {
+      btnToggle.innerHTML = '';
+      btnToggle.classList.add('hidden');
+    }
     return;
   }
 
-  const MAX_RECENT = 12;
-  const displayTxs = txShowAll ? filtered : filtered.slice(0, MAX_RECENT);
+  const MAX_RECENT = 11; // Reducido para encajar perfectamente sin scroll
+  const displayTxs = filtered.slice(0, MAX_RECENT);
 
   if (countLabel) {
     if (filtered.length > MAX_RECENT) {
-      countLabel.innerText = txShowAll 
-        ? `Mostrando todos (${filtered.length} movimientos)` 
-        : `Mostrando los últimos ${displayTxs.length} de ${filtered.length} movimientos`;
+      countLabel.innerText = `Mostrando los últimos ${displayTxs.length} de ${filtered.length} movimientos`;
     } else {
       countLabel.innerText = `${filtered.length} movimiento(s)`;
     }
@@ -1389,10 +1405,11 @@ function renderTransactions(txs) {
 
   if (btnToggle) {
     if (filtered.length > MAX_RECENT) {
-      btnToggle.innerText = txShowAll ? 'Ver solo últimos 12' : `Ver todos (${filtered.length})`;
+      btnToggle.innerHTML = `<span>Ver todos (${filtered.length})</span><span class="material-symbols-outlined text-[14px]">open_in_new</span>`;
+      btnToggle.onclick = () => openAllTransactionsModal('all');
       btnToggle.classList.remove('hidden');
     } else {
-      btnToggle.innerText = '';
+      btnToggle.innerHTML = '';
       btnToggle.classList.add('hidden');
     }
   }
@@ -1401,9 +1418,9 @@ function renderTransactions(txs) {
     const isTransfer = tx.category === 'Transferencia';
     const isIncome = tx.type === 'income';
     const sign = isTransfer ? '⇄ ' : (isIncome ? '+' : '-');
-    const color = isTransfer ? 'text-secondary' : (isIncome ? 'text-primary' : 'text-on-surface');
+    const color = isTransfer ? 'text-secondary' : (isIncome ? 'text-primary' : 'text-error font-semibold');
     const icon = isTransfer ? 'sync_alt' : (isIncome ? 'south_west' : 'shopping_bag');
-    const iconBg = isTransfer ? 'bg-secondary/15 text-secondary' : (isIncome ? 'bg-primary/15 text-primary' : 'bg-surface-container-high text-on-surface-variant');
+    const iconBg = isTransfer ? 'bg-secondary/15 text-secondary' : (isIncome ? 'bg-primary/15 text-primary' : 'bg-error/15 text-error');
 
     const tr = document.createElement('tr');
     tr.className = "hover:bg-surface-container-high/40 transition-colors";
@@ -1427,7 +1444,7 @@ function renderTransactions(txs) {
         ${sign}€${fmt(tx.amount)}
       </td>
       <td class="py-2 px-2 text-center w-12 whitespace-nowrap">
-        <button onclick="deleteTransaction(${tx.id})" class="p-1 text-on-surface-variant hover:text-error transition-colors rounded" title="Eliminar movimiento">
+        <button onclick="deleteTransaction(${tx.id})" class="p-1 text-on-surface-variant hover:text-error transition-colors rounded cursor-pointer" title="Eliminar movimiento">
           <span class="material-symbols-outlined text-[16px]">delete</span>
         </button>
       </td>
@@ -1437,8 +1454,7 @@ function renderTransactions(txs) {
 }
 
 window.toggleAllTransactionsView = function() {
-  txShowAll = !txShowAll;
-  renderTransactions(allTransactions);
+  openAllTransactionsModal('all');
 };
 
 // Filtro de tipo en transacciones (Pills)
@@ -1544,18 +1560,42 @@ window.openAccountDetail = async function(accountId) {
 
     // Movimientos de esta cuenta
     const tbody = document.getElementById('acc-detail-tx-body');
+    const footerCount = document.getElementById('acc-detail-tx-count');
+    const footerBtn = document.getElementById('btn-open-acc-all-txs');
     if (tbody) {
       tbody.innerHTML = '';
-      if (stats.transactions.length === 0) {
+      if (!stats.transactions || stats.transactions.length === 0) {
         tbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-xs text-on-surface-variant">Sin movimientos registrados en esta cuenta.</td></tr>`;
+        if (footerCount) footerCount.innerText = '0 movimientos';
+        if (footerBtn) footerBtn.classList.add('hidden');
       } else {
-        const MAX_DETAIL_RECENT = 12;
+        const MAX_DETAIL_RECENT = 8;
+        const totalAccTxs = stats.transactions.length;
         const visibleDetailTxs = stats.transactions.slice(0, MAX_DETAIL_RECENT);
+
+        if (footerCount) {
+          if (totalAccTxs > MAX_DETAIL_RECENT) {
+            footerCount.innerText = `Mostrando los últimos ${visibleDetailTxs.length} de ${totalAccTxs} movimientos`;
+          } else {
+            footerCount.innerText = `${totalAccTxs} movimiento(s)`;
+          }
+        }
+
+        if (footerBtn) {
+          if (totalAccTxs > MAX_DETAIL_RECENT) {
+            footerBtn.innerHTML = `<span>Ver todos (${totalAccTxs})</span><span class="material-symbols-outlined text-[14px]">open_in_new</span>`;
+            footerBtn.onclick = () => openAllTransactionsModal(stats.account.id, stats.account.name);
+            footerBtn.classList.remove('hidden');
+          } else {
+            footerBtn.classList.add('hidden');
+          }
+        }
+
         visibleDetailTxs.forEach(tx => {
           const isTransfer = tx.category === 'Transferencia';
           const isIncome = tx.type === 'income';
           const sign = isTransfer ? '⇄ ' : (isIncome ? '+' : '-');
-          const color = isTransfer ? 'text-secondary' : (isIncome ? 'text-primary' : 'text-on-surface');
+          const color = isTransfer ? 'text-secondary' : (isIncome ? 'text-primary' : 'text-error font-semibold');
 
           const tr = document.createElement('tr');
           tr.className = "hover:bg-surface-container-high/40 transition-colors";
@@ -1571,7 +1611,7 @@ window.openAccountDetail = async function(accountId) {
             <td class="py-2 px-3 text-xs text-on-surface-variant font-mono whitespace-nowrap w-24 text-center" title="${tx.date}">${formatCompactDate(tx.date) || tx.date}</td>
             <td class="py-2 px-3 text-right font-mono text-xs font-semibold ${color} whitespace-nowrap w-32">${sign}€${fmt(tx.amount)}</td>
             <td class="py-2 px-2 text-center w-12 whitespace-nowrap">
-              <button onclick="deleteTransaction(${tx.id})" class="p-1 text-on-surface-variant hover:text-error transition-colors rounded" title="Eliminar movimiento">
+              <button onclick="deleteTransaction(${tx.id})" class="p-1 text-on-surface-variant hover:text-error transition-colors rounded cursor-pointer" title="Eliminar movimiento">
                 <span class="material-symbols-outlined text-[16px]">delete</span>
               </button>
             </td>
@@ -1915,10 +1955,152 @@ window.deleteTransaction = async function(id) {
     await fetch(`/api/transactions/${id}`, { method: 'DELETE' });
     await loadAllData();
     if (activeAccountId) openAccountDetail(activeAccountId);
+    const modal = document.getElementById('modal-all-transactions');
+    if (modal && !modal.classList.contains('hidden')) {
+      renderModalTransactions();
+    }
   } catch (err) {
     alert("Error eliminando movimiento: " + err.message);
   }
 };
+
+// --- Modal de Historial Completo de Movimientos (Bóveda y Cuenta) ---
+let modalTxContext = 'all'; // 'all' o un ID de cuenta numérico
+let modalTxContextName = '';
+let modalTxFilter = 'all'; // 'all', 'expense', 'income', 'transfer'
+let modalTxSearchQuery = '';
+
+window.openAllTransactionsModal = function(context = 'all', accountName = '') {
+  modalTxContext = context;
+  modalTxContextName = accountName;
+  modalTxFilter = 'all';
+  modalTxSearchQuery = '';
+
+  const titleEl = document.getElementById('modal-all-txs-title');
+  const subtitleEl = document.getElementById('modal-all-txs-subtitle');
+  const searchInput = document.getElementById('modal-tx-search');
+
+  if (searchInput) searchInput.value = '';
+
+  if (context === 'all') {
+    if (titleEl) titleEl.innerText = 'Todos los Movimientos de la Bóveda';
+    if (subtitleEl) subtitleEl.innerText = 'Historial completo de todas las cuentas';
+  } else {
+    if (titleEl) titleEl.innerText = `Movimientos: ${accountName || 'Cuenta'}`;
+    if (subtitleEl) subtitleEl.innerText = 'Historial completo de esta cuenta';
+  }
+
+  const pills = document.querySelectorAll('#modal-tx-filter-pills button');
+  pills.forEach(p => {
+    if (p.getAttribute('data-filter') === 'all') {
+      p.className = "px-2.5 py-1 rounded-lg font-medium bg-primary/20 text-primary transition-colors cursor-pointer";
+    } else {
+      p.className = "px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer";
+    }
+  });
+
+  renderModalTransactions();
+  document.getElementById('modal-all-transactions')?.classList.remove('hidden');
+};
+
+window.closeAllTransactionsModal = function() {
+  document.getElementById('modal-all-transactions')?.classList.add('hidden');
+};
+
+window.setModalTxFilter = function(filter) {
+  modalTxFilter = filter;
+  const pills = document.querySelectorAll('#modal-tx-filter-pills button');
+  pills.forEach(p => {
+    if (p.getAttribute('data-filter') === filter) {
+      p.className = "px-2.5 py-1 rounded-lg font-medium bg-primary/20 text-primary transition-colors cursor-pointer";
+    } else {
+      p.className = "px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer";
+    }
+  });
+  renderModalTransactions();
+};
+
+window.filterModalTransactions = function() {
+  const searchInput = document.getElementById('modal-tx-search');
+  modalTxSearchQuery = (searchInput ? searchInput.value : '').toLowerCase().trim();
+  renderModalTransactions();
+};
+
+function renderModalTransactions() {
+  const tbody = document.getElementById('modal-tx-tbody');
+  const countLabel = document.getElementById('modal-tx-summary-count');
+  if (!tbody) return;
+  tbody.innerHTML = '';
+
+  let list = allTransactions || [];
+  if (modalTxContext !== 'all') {
+    list = list.filter(t => Number(t.account_id) === Number(modalTxContext));
+  }
+
+  if (modalTxFilter === 'expense') list = list.filter(t => t.type === 'expense' && t.category !== 'Transferencia');
+  if (modalTxFilter === 'income') list = list.filter(t => t.type === 'income' && t.category !== 'Transferencia');
+  if (modalTxFilter === 'transfer') list = list.filter(t => t.category === 'Transferencia');
+
+  if (modalTxSearchQuery) {
+    list = list.filter(t => {
+      const desc = (t.description || '').toLowerCase();
+      const cat = (t.category || '').toLowerCase();
+      const acc = (t.account_name || '').toLowerCase();
+      const amt = String(t.amount || '');
+      return desc.includes(modalTxSearchQuery) ||
+             cat.includes(modalTxSearchQuery) ||
+             acc.includes(modalTxSearchQuery) ||
+             amt.includes(modalTxSearchQuery);
+    });
+  }
+
+  if (countLabel) {
+    countLabel.innerText = `${list.length} movimiento(s) encontrado(s)`;
+  }
+
+  if (list.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-xs text-on-surface-variant">No se encontraron movimientos con los filtros aplicados.</td></tr>`;
+    return;
+  }
+
+  list.forEach(tx => {
+    const isTransfer = tx.category === 'Transferencia';
+    const isIncome = tx.type === 'income';
+    const sign = isTransfer ? '⇄ ' : (isIncome ? '+' : '-');
+    const color = isTransfer ? 'text-secondary' : (isIncome ? 'text-primary' : 'text-error font-semibold');
+    const icon = isTransfer ? 'sync_alt' : (isIncome ? 'south_west' : 'shopping_bag');
+    const iconBg = isTransfer ? 'bg-secondary/15 text-secondary' : (isIncome ? 'bg-primary/15 text-primary' : 'bg-error/15 text-error');
+
+    const tr = document.createElement('tr');
+    tr.className = "hover:bg-surface-container-high/40 transition-colors";
+    tr.innerHTML = `
+      <td class="py-2.5 px-3 min-w-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="w-6 h-6 rounded-lg ${iconBg} flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[13px]">${icon}</span>
+          </div>
+          <span class="text-xs font-medium text-on-surface truncate max-w-[200px] lg:max-w-[280px]" title="${escapeHtml(tx.description || tx.category)}">${escapeHtml(tx.description || tx.category)}</span>
+        </div>
+      </td>
+      <td class="py-2.5 px-3 text-xs text-on-surface-variant font-mono whitespace-nowrap w-28 truncate" title="${escapeHtml(tx.account_name || 'Bóveda')}">${escapeHtml(tx.account_name || 'Bóveda')}</td>
+      <td class="py-2.5 px-3 whitespace-nowrap w-32">
+        <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface-container border border-outline-variant/60 text-on-surface inline-block truncate max-w-[120px]">
+          ${escapeHtml(tx.category)}
+        </span>
+      </td>
+      <td class="py-2.5 px-3 text-xs text-on-surface-variant font-mono whitespace-nowrap w-24 text-center" title="${tx.date}">${formatCompactDate(tx.date) || tx.date}</td>
+      <td class="py-2.5 px-3 text-right font-mono text-xs font-semibold ${color} whitespace-nowrap w-32">
+        ${sign}€${fmt(tx.amount)}
+      </td>
+      <td class="py-2.5 px-2 text-center w-12 whitespace-nowrap">
+        <button onclick="deleteTransaction(${tx.id})" class="p-1 text-on-surface-variant hover:text-error transition-colors rounded cursor-pointer" title="Eliminar movimiento">
+          <span class="material-symbols-outlined text-[16px]">delete</span>
+        </button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
 
 window.deleteInvestment = async function(id) {
   if (!confirm("¿Deseas eliminar esta posición de inversión de tu cartera?")) return;
@@ -4209,9 +4391,10 @@ window.commitBankImportAction = async function() {
     const res = await resp.json();
 
     if (res.success) {
+      const detectedBal = pendingBankImportData ? pendingBankImportData.detected_balance : null;
       closeImportBankModal();
-      const balMsg = shouldSyncBalance 
-        ? ` y se ha ajustado el saldo de la cuenta a €${fmt(pendingBankImportData.detected_balance)}` 
+      const balMsg = (shouldSyncBalance && detectedBal != null)
+        ? ` y se ha ajustado el saldo de la cuenta a €${fmt(detectedBal)}` 
         : '';
       alert(`¡Éxito! Se han importado ${res.imported_count} transacciones correctamente${balMsg}.`);
       await loadAllData();

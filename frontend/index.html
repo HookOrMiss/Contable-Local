@@ -877,6 +877,14 @@
                   </tbody>
                 </table>
               </div>
+              <!-- Pie compacto: Muestra solo los últimos movimientos para no hacer scroll -->
+              <div id="acc-detail-tx-footer" class="flex items-center justify-between pt-2 border-t border-outline-variant/30 text-[11px] font-mono text-on-surface-variant">
+                <span id="acc-detail-tx-count">Últimos movimientos</span>
+                <button type="button" id="btn-open-acc-all-txs" class="hover:text-primary transition-colors cursor-pointer text-xs font-medium text-primary flex items-center gap-1">
+                  <span>Ver todos</span>
+                  <span class="material-symbols-outlined text-[14px]">open_in_new</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -2646,6 +2654,70 @@
             <!-- Renderizado dinámicamente -->
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Ver Todos los Movimientos (Bóveda o Cuenta específica) -->
+  <div id="modal-all-transactions" class="fixed inset-0 bg-surface-container-lowest/80 backdrop-blur-md z-50 flex items-center justify-center p-3 md:p-6 hidden">
+    <div class="bg-surface-container-low border border-outline-variant/60 rounded-3xl w-full max-w-4xl max-h-[88vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      <!-- Encabezado Modal -->
+      <div class="p-4 md:p-5 border-b border-outline-variant/60 flex items-center justify-between bg-surface-container/60 shrink-0">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-primary/15 text-primary border border-primary/30 flex items-center justify-center">
+            <span class="material-symbols-outlined text-[22px]">receipt_long</span>
+          </div>
+          <div class="flex flex-col">
+            <h3 class="text-base font-bold text-on-surface" id="modal-all-txs-title">Todos los Movimientos</h3>
+            <span class="text-xs font-mono text-on-surface-variant" id="modal-all-txs-subtitle">Historial completo</span>
+          </div>
+        </div>
+        <button onclick="closeAllTransactionsModal()" class="w-8 h-8 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors flex items-center justify-center cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </div>
+
+      <!-- Barra de Filtros y Búsqueda -->
+      <div class="p-3 md:px-5 md:py-3 bg-surface-container/30 border-b border-outline-variant/40 flex items-center justify-between gap-3 flex-wrap shrink-0">
+        <div class="flex items-center gap-2 bg-surface-container-highest/60 border border-outline-variant/50 rounded-xl px-3 py-1.5 flex-1 min-w-[200px]">
+          <span class="material-symbols-outlined text-on-surface-variant text-[16px]">search</span>
+          <input type="text" id="modal-tx-search" placeholder="Buscar por concepto, categoría o importe..." class="bg-transparent text-xs text-on-surface placeholder:text-on-surface-variant/60 outline-none w-full font-sans" oninput="filterModalTransactions()" />
+        </div>
+        <div class="flex items-center gap-1 bg-surface-container p-1 rounded-xl border border-outline-variant/50 text-xs" id="modal-tx-filter-pills">
+          <button class="px-2.5 py-1 rounded-lg font-medium bg-primary/20 text-primary transition-colors cursor-pointer" data-filter="all" onclick="setModalTxFilter('all')">Todos</button>
+          <button class="px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer" data-filter="expense" onclick="setModalTxFilter('expense')">Gastos</button>
+          <button class="px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer" data-filter="income" onclick="setModalTxFilter('income')">Ingresos</button>
+          <button class="px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer" data-filter="transfer" onclick="setModalTxFilter('transfer')">Transferencias</button>
+        </div>
+      </div>
+
+      <!-- Tabla scrolleable -->
+      <div class="flex-1 overflow-y-auto min-h-0 p-4">
+        <div class="border border-outline-variant/40 rounded-2xl overflow-hidden bg-surface-container-lowest/50">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-outline-variant/50 text-[11px] font-mono uppercase tracking-wider text-on-surface-variant bg-surface-container-high/40">
+                <th class="py-2.5 px-3">Concepto</th>
+                <th class="py-2.5 px-3 w-28 whitespace-nowrap">Cuenta</th>
+                <th class="py-2.5 px-3 w-32 whitespace-nowrap">Categoría</th>
+                <th class="py-2.5 px-3 w-24 text-center whitespace-nowrap">Fecha</th>
+                <th class="py-2.5 px-3 w-32 text-right whitespace-nowrap">Importe</th>
+                <th class="py-2.5 px-2 w-12 text-center whitespace-nowrap">Acción</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-outline-variant/40" id="modal-tx-tbody">
+              <!-- Renderizado dinámicamente -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Pie Modal -->
+      <div class="p-3 md:px-5 border-t border-outline-variant/60 flex items-center justify-between bg-surface-container/60 shrink-0 text-xs font-mono text-on-surface-variant">
+        <span id="modal-tx-summary-count">0 movimientos encontrados</span>
+        <button onclick="closeAllTransactionsModal()" class="px-4 py-1.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-semibold text-xs transition-colors cursor-pointer">
+          Cerrar
+        </button>
       </div>
     </div>
   </div>

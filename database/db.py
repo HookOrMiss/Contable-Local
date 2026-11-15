@@ -424,14 +424,51 @@ def create_transfer(from_acc_id: int, to_acc_id: int, amount: float, description
     return True
 
 def get_expenses_by_category():
-    """Devuelve el desglose de gastos agrupados por categoría del mes actual."""
+    """Devuelve el desglose de gastos agrupados por categoría.
+    Intenta obtener el mes actual; si no hay gastos registrados en el mes en curso,
+    obtiene automáticamente el mes más reciente con datos o el acumulado general."""
     conn = get_connection()
     cursor = conn.cursor()
+    # 1. Comprobar si hay gastos en el mes actual
     cursor.execute("""
         SELECT category, SUM(amount) as total
         FROM transactions
         WHERE type = 'expense' AND category != 'Transferencia'
           AND strftime('%Y-%m', date) = strftime('%Y-%m', 'now')
+        GROUP BY category
+        ORDER BY total DESC;
+    """)
+    rows = [dict(r) for r in cursor.fetchall()]
+    if rows:
+        conn.close()
+        return rows
+
+    # 2. Si el mes actual no tiene registros, buscar el mes más reciente con gastos
+    cursor.execute("""
+        SELECT strftime('%Y-%m', date) as m
+        FROM transactions
+        WHERE type = 'expense' AND category != 'Transferencia'
+        ORDER BY date DESC LIMIT 1;
+    """)
+    latest = cursor.fetchone()
+    if latest and latest["m"]:
+        cursor.execute("""
+            SELECT category, SUM(amount) as total
+            FROM transactions
+            WHERE type = 'expense' AND category != 'Transferencia'
+              AND strftime('%Y-%m', date) = ?
+            GROUP BY category
+            ORDER BY total DESC;
+        """, (latest["m"],))
+        rows = [dict(r) for r in cursor.fetchall()]
+        conn.close()
+        return rows
+
+    # 3. Fallback: todos los gastos agrupados
+    cursor.execute("""
+        SELECT category, SUM(amount) as total
+        FROM transactions
+        WHERE type = 'expense' AND category != 'Transferencia'
         GROUP BY category
         ORDER BY total DESC;
     """)

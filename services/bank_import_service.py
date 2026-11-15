@@ -567,7 +567,7 @@ class BankImportService:
         for r in existing_rows:
             d_val = r["date"]
             a_val = round(abs(r["amount"]), 2)
-            t_val = r.get("type", "expense")
+            t_val = r["type"] if r["type"] else "expense"
             r_desc = (r["description"] or "").strip().lower()
             canon_k = BankImportService.extract_canonical_merchant_key(r_desc)
             

@@ -6,6 +6,15 @@ import threading
 import asyncio
 from aiohttp import web
 
+# En Windows, fijar ID explícito de modelo de aplicación para que la barra de tareas
+# muestre el icono propio de Aura Vault en lugar del icono genérico de Python
+if sys.platform == "win32":
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("auravault.finance.sovereign.1.0")
+    except Exception:
+        pass
+
 from server import create_app
 from database.db import init_db
 
