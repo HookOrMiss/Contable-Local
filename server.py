@@ -1,0 +1,951 @@
+import asyncio
+import os
+import json
+import logging
+from aiohttp import web
+from datetime import datetime
+
+from database.db import (
+    init_db,
+    get_connection,
+    get_net_worth_summary,
+    get_accounts,
+    get_investments,
+    get_transactions,
+    get_financial_context_for_ai,
+    clear_all_data,
+    seed_demo_data,
+    create_transfer,
+    get_expenses_by_category,
+    get_all_settings,
+    set_setting,
+    export_database_json,
+    import_database_json,
+    get_goals,
+    create_goal,
+    delete_goal,
+    contribute_goal,
+    get_historical_timeline,
+    get_account_detail_stats,
+    delete_chat_session,
+    update_chat_session,
+    get_chat_projects,
+    create_chat_project,
+    update_chat_project,
+    delete_chat_project
+)
+from services.ollama_service import OllamaService
+from services.knowledge_service import knowledge_service
+from services.document_parser import document_parser
+from services.profile_service import calculate_profile_data
+from services.bank_import_service import bank_importer
+from services.report_service import report_service
+from services.news_service import news_service
+from services.tool_service import tool_service
+from services.recurrent_service import recurrent_service
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("AuraServer")
+
+ollama_svc = OllamaService()
+
+# --- Handlers de la API ---
+
+async def handle_status(request):
+    status = ollama_svc.check_connection()
+    return web.json_response(status)
+
+async def handle_set_model(request):
+    data = await request.json()
+    model = data.get("model")
+    if model:
+        ollama_svc.model = model
+        conn = get_connection()
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('ollama_model', ?)", (model,))
+        conn.commit()
+        conn.close()
+        return web.json_response({"success": True, "active_model": model})
+    return web.json_response({"error": "No model specified"}, status=400)
+
+async def handle_summary(request):
+    summary = get_net_worth_summary()
+    return web.json_response(summary)
+
+async def handle_get_accounts(request):
+    accounts = get_accounts()
+    return web.json_response(accounts)
+
+async def handle_create_account(request):
+    data = await request.json()
+    name = data.get("name")
+    acc_type = data.get("type", "checking")
+    balance = float(data.get("balance", 0.0))
+    interest_rate = float(data.get("interest_rate", 0.0))
+    goal_amount = float(data.get("goal_amount", 0.0))
+    color = data.get("color", "#4edea3")
+    icon = data.get("icon", "account_balance")
+
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        INSERT INTO accounts (name, type, balance, currency, interest_rate, goal_amount, is_active, color, icon)
+        VALUES (?, ?, ?, 'EUR', ?, ?, 1, ?, ?);
+    """, (name, acc_type, balance, interest_rate, goal_amount, color, icon))
+    conn.commit()
+    new_id = cursor.lastrowid
+    conn.close()
+    return web.json_response({"success": True, "id": new_id})
+
+async def handle_get_investments(request):
+    investments = get_investments()
+    return web.json_response(investments)
+
+async def handle_create_investment(request):
+    data = await request.json()
+    symbol = data.get("symbol", "").upper()
+    name = data.get("name", symbol)
+    asset_type = data.get("asset_type", "stock")
+    quantity = float(data.get("quantity", 0))
+    avg_buy_price = float(data.get("avg_buy_price", 0))
+    current_price = float(data.get("current_price", avg_buy_price))
+    allocation_target = float(data.get("allocation_target", 0))
+    notes = data.get("notes", "")
+
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        INSERT INTO investments (symbol, name, asset_type, quantity, avg_buy_price, current_price, currency, allocation_target, notes)
+        VALUES (?, ?, ?, ?, ?, ?, 'EUR', ?, ?);
+    """, (symbol, name, asset_type, quantity, avg_buy_price, current_price, allocation_target, notes))
+    conn.commit()
+    new_id = cursor.lastrowid
+    conn.close()
+    return web.json_response({"success": True, "id": new_id})
+
+async def handle_get_transactions(request):
+    limit = int(request.query.get("limit", 50))
+    txs = get_transactions(limit=limit)
+    return web.json_response(txs)
+
+async def handle_create_transaction(request):
+    data = await request.json()
+    account_id = data.get("account_id")
+    tx_type = data.get("type", "expense") # 'income', 'expense'
+    amount = float(data.get("amount", 0))
+    category = data.get("category", "General")
+    description = data.get("description", "")
+    date_val = data.get("date", datetime.now().strftime("%Y-%m-%d"))
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        INSERT INTO transactions (account_id, type, amount, category, description, date)
+        VALUES (?, ?, ?, ?, ?, ?);
+    """, (account_id, tx_type, amount, category, description, date_val))
+
+    # Actualizar balance de la cuenta si está asociada
+    if account_id:
+        delta = amount if tx_type == "income" else -amount
+        cursor.execute("UPDATE accounts SET balance = balance + ? WHERE id = ?;", (delta, account_id))
+
+    conn.commit()
+    new_id = cursor.lastrowid
+    conn.close()
+    return web.json_response({"success": True, "id": new_id})
+
+async def handle_chat_sessions(request):
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM chat_sessions ORDER BY updated_at DESC;")
+    sessions = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+    return web.json_response(sessions)
+
+async def handle_create_chat_session(request):
+    data = await request.json()
+    session_id = data.get("id", f"session_{int(datetime.now().timestamp())}")
+    title = data.get("title", "Nueva Consulta")
+    persona = data.get("persona", "general")
+    icon = data.get("icon", "smart_toy")
+    project = data.get("project", "General")
+
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        INSERT INTO chat_sessions (id, title, persona, icon, project)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            title = excluded.title,
+            persona = excluded.persona,
+            icon = excluded.icon,
+            project = excluded.project,
+            updated_at = CURRENT_TIMESTAMP;
+    """, (session_id, title, persona, icon, project))
+    conn.commit()
+    conn.close()
+    return web.json_response({"success": True, "session_id": session_id})
+
+async def handle_chat_messages(request):
+    session_id = request.query.get("session_id")
+    if not session_id:
+        return web.json_response({"error": "session_id required"}, status=400)
+
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM chat_messages WHERE session_id = ? ORDER BY id ASC;", (session_id,))
+    messages = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+    return web.json_response(messages)
+
+async def handle_parse_document(request):
+    """
+    Parsea documentos adjuntos (PDF de extractos bancarios, CSV de movimientos,
+    hojas Excel .xlsx o archivos de texto) y extrae datos estructurados listos para el LLM.
+    """
+    try:
+        reader = await request.multipart()
+        field = await reader.next()
+        if not field:
+            return web.json_response({"success": False, "error": "No se recibió ningún archivo"}, status=400)
+        
+        filename = field.filename or "archivo_adjunto"
+        file_bytes = await field.read()
+        
+        res = document_parser.parse_file(file_bytes, filename)
+        return web.json_response(res)
+    except Exception as e:
+        logger.error(f"Error procesando documento adjunto: {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_chat_stream(request):
+    """
+    Envía la respuesta de Ollama por streaming Server-Sent Events (SSE)
+    guardando el mensaje del usuario y del asistente en la base de datos.
+    """
+    data = await request.json()
+    session_id = data.get("session_id")
+    user_message = data.get("message")
+    persona = data.get("persona", "general")
+    active_skills = data.get("skills", ["tax_spain", "math_finance", "treasury_budget", "fundamental_analysis"])
+    attached_doc = data.get("attached_document")
+
+    if not user_message:
+        return web.json_response({"error": "message is required"}, status=400)
+
+    document_context = ""
+    if attached_doc:
+        if isinstance(attached_doc, dict):
+            document_context = attached_doc.get("extracted_content", "")
+        elif isinstance(attached_doc, str):
+            document_context = attached_doc
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    # Guardar mensaje del usuario
+    if session_id:
+        cursor.execute("""
+            INSERT INTO chat_messages (session_id, role, content)
+            VALUES (?, 'user', ?);
+        """, (session_id, user_message))
+        cursor.execute("UPDATE chat_sessions SET updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (session_id,))
+        conn.commit()
+
+        # Obtener historial de la sesión para contexto de conversación
+        cursor.execute("""
+            SELECT role, content FROM chat_messages 
+            WHERE session_id = ? 
+            ORDER BY id ASC LIMIT 20;
+        """, (session_id,))
+        history = [{"role": r["role"], "content": r["content"]} for r in cursor.fetchall()]
+    else:
+        history = [{"role": "user", "content": user_message}]
+
+    conn.close()
+
+    # Contexto financiero actualizado de la base de datos y de la base de conocimiento
+    financial_context = get_financial_context_for_ai()
+    knowledge_context = knowledge_service.get_relevant_knowledge(user_message, active_skills=active_skills)
+
+    response = web.StreamResponse(
+        status=200,
+        reason='OK',
+        headers={
+            'Content-Type': 'text/event-stream',
+            'Cache-Control': 'no-cache',
+            'Connection': 'keep-alive',
+            'Access-Control-Allow-Origin': '*'
+        }
+    )
+    await response.prepare(request)
+
+    full_ai_response = []
+    loop = asyncio.get_event_loop()
+
+    def generate_tokens():
+        return list(ollama_svc.chat_stream(
+            history,
+            persona=persona,
+            financial_context=financial_context,
+            knowledge_context=knowledge_context,
+            document_context=document_context
+        ))
+
+    try:
+        # Ejecutar en hilo para no bloquear el bucle de eventos async
+        tokens = await loop.run_in_executor(None, generate_tokens)
+        for token in tokens:
+            full_ai_response.append(token)
+            data_str = json.dumps({"token": token})
+            await response.write(f"data: {data_str}\n\n".encode('utf-8'))
+        
+        # Enviar evento de finalización
+        await response.write(b"data: {\"done\": true}\n\n")
+    except Exception as e:
+        logger.error(f"Error streaming chat: {e}")
+        err_msg = json.dumps({"error": str(e)})
+        await response.write(f"data: {err_msg}\n\n".encode('utf-8'))
+
+    # Guardar la respuesta final de la IA en la base de datos
+    ai_text = "".join(full_ai_response).strip()
+    if session_id and ai_text:
+        conn = get_connection()
+        conn.execute("""
+            INSERT INTO chat_messages (session_id, role, content)
+            VALUES (?, 'assistant', ?);
+        """, (session_id, ai_text))
+        conn.commit()
+        conn.close()
+
+    return response
+
+async def handle_quick_ai(request):
+    """
+    Respuesta rápida para el drawer / asistente flotante según la pantalla activa.
+    """
+    data = await request.json()
+    user_query = data.get("query", "")
+    screen = data.get("screen", "dashboard") # dashboard, cuentas, inversiones
+
+    persona_map = {
+        "dashboard": "quick_dashboard",
+        "inversiones": "quick_inversiones",
+        "cuentas": "quick_cuentas"
+    }
+    persona = persona_map.get(screen, "quick_dashboard")
+    financial_context = get_financial_context_for_ai()
+    knowledge_context = knowledge_service.get_relevant_knowledge(user_query)
+
+    loop = asyncio.get_event_loop()
+    def query_ollama():
+        return ollama_svc.chat_complete(
+            [{"role": "user", "content": user_query}],
+            persona=persona,
+            financial_context=financial_context,
+            knowledge_context=knowledge_context
+        )
+
+    try:
+        reply = await loop.run_in_executor(None, query_ollama)
+        return web.json_response({"success": True, "reply": reply, "screen": screen})
+    except Exception as e:
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_delete_transaction(request):
+    tx_id = request.match_info.get("id")
+    conn = get_connection()
+    conn.execute("DELETE FROM transactions WHERE id = ?", (tx_id,))
+    conn.commit()
+    conn.close()
+    return web.json_response({"success": True})
+
+async def handle_delete_investment(request):
+    inv_id = request.match_info.get("id")
+    conn = get_connection()
+    conn.execute("DELETE FROM investments WHERE id = ?", (inv_id,))
+    conn.commit()
+    conn.close()
+    return web.json_response({"success": True})
+
+async def handle_investment_ai_analysis(request):
+    symbol = request.match_info.get("symbol", "").strip()
+    if not symbol:
+        return web.json_response({"success": False, "error": "Símbolo no especificado"}, status=400)
+    
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT *,
+               (quantity * current_price) as current_val,
+               (quantity * avg_buy_price) as cost_val,
+               ((quantity * current_price) - (quantity * avg_buy_price)) as profit,
+               CASE WHEN avg_buy_price > 0 THEN (((current_price - avg_buy_price) / avg_buy_price) * 100) ELSE 0 END as return_pct
+        FROM investments
+        WHERE UPPER(symbol) = UPPER(?)
+    """, (symbol,))
+    row = cursor.fetchone()
+    conn.close()
+    
+    if not row:
+        return web.json_response({"success": False, "error": f"Activo {symbol} no encontrado en cartera"}, status=404)
+    
+    inv = dict(row)
+    summary = get_net_worth_summary()
+    total_invested = summary.get("invested_value", 0.0)
+    net_worth = summary.get("net_worth", 0.0)
+    
+    weight_portfolio = round((inv["current_val"] / total_invested * 100), 1) if total_invested > 0 else 0.0
+    weight_networth = round((inv["current_val"] / net_worth * 100), 1) if net_worth > 0 else 0.0
+    
+    from services.knowledge_service import knowledge_svc
+    from services.ollama_service import ollama_svc
+    
+    knowledge_context = knowledge_svc.get_relevant_knowledge(
+        f"estrategia broker {inv['name']} {inv['symbol']} fiscalidad dca rebalanceo acciones etf bogleheads",
+        active_skills=["tax_spain", "math_finance"]
+    )
+    
+    financial_context = f"""
+DATOS DEL ACTIVO AUDITADO:
+- Ticker: {inv['symbol']} ({inv['name']})
+- Tipo: {inv['asset_type'].upper()}
+- Cantidad en cartera: {inv['quantity']} títulos
+- Precio medio de adquisición: €{inv['avg_buy_price']:,.2f}
+- Cotización de mercado actual: €{inv['current_price']:,.2f}
+- Valor total posición: €{inv['current_val']:,.2f}
+- Coste base desembolsado: €{inv['cost_val']:,.2f}
+- Plusvalía / Minusvalía latente: €{inv['profit']:+,.2f} ({inv['return_pct']:+.2f}%)
+- Peso en cartera de inversión: {weight_portfolio}%
+- Peso sobre patrimonio neto total: {weight_networth}%
+- Patrimonio neto global del usuario: €{net_worth:,.2f}
+- Liquidez total en cuentas bancarias: €{summary.get('liquid_cash', 0.0):,.2f}
+"""
+    
+    prompt = f"""
+Actúa como Gestor Cuantitativo Senior y Asesor Financiero experto en fiscalidad española.
+Realiza un informe de diagnóstico y recomendación táctica para la posición en {inv['symbol']} ({inv['name']}).
+
+Estructura tu respuesta exactamente en estas 4 secciones en Markdown claro, redactando párrafos fluidos y profesionales:
+
+### 1. Diagnóstico Cuantitativo de la Posición
+- Análisis de rentabilidad: evalúa la plusvalía/minusvalía de €{inv['profit']:+,.2f} ({inv['return_pct']:+.2f}%) y el margen entre el precio medio de compra (€{inv['avg_buy_price']:,.2f}) y el precio de mercado actual (€{inv['current_price']:,.2f}).
+- Concentración y diversificación: evalúa si el peso del {weight_portfolio}% en la cartera y {weight_networth}% en el patrimonio neto es prudente o representa un riesgo de concentración.
+
+### 2. Factores Clave & Puntos de Inflexión
+- Puntos de inflexión técnica (niveles de soporte y resistencia relevantes para el activo).
+- Factores macro y fundamentales específicos: volatilidad del activo ({inv['asset_type']}), riesgo divisa si cotiza fuera de EUR, y correlación con el ciclo económico.
+
+### 3. Operaciones Recomendadas & Justificación (¿Qué hacer y por qué?)
+- Define la estrategia óptima: ¿Aportación periódica (DCA) para acumular y promediar precio a la baja?, ¿Mantener (Hold) sin tocar?, o ¿Rebalancear con nuevas aportaciones?
+- Justificación matemática: explica cómo beneficia promediar a la baja si está en corrección o consolidar plusvalías si excede su peso objetivo.
+- Justificación fiscal (España - OBLIGATORIO): REGLA ESTRICTA: En España los ETFs (como VWCE, SMH, EUV, etc.) NO cuentan con régimen de traspaso exento (Art. 94 LIRPF no aplica a ETFs); cualquier venta tributa en el IRPF al 19%-28%. Por ello, la estrategia de rebalanceo óptima es aportar nuevo ahorro a activos rezagados, EVITANDO vender ETFs con plusvalías. Si se generaran minusvalías, recuerda que la regla de los 2 meses (Art. 33.5.f) impide compensar pérdidas si se recompra el mismo valor en los 2 meses anteriores o posteriores. NUNCA califiques las criptomonedas como activos defensivos ni digas que un ETF unhedged carece de riesgo divisa porque cotice en EUR.
+
+### 4. Veredicto Táctico
+**VEREDICTO: [ZONA DCA COMPRA] / [MANTENER (HOLD)] / [REBALANCEO TÁCTICO]**
+Resumen de 1-2 líneas concluyentes para el inversor.
+
+REGLA CRÍTICA: Escribe párrafos continuos y limpios sin saltos de línea arbitrarios entre palabras.
+"""
+    
+    try:
+        loop = asyncio.get_event_loop()
+        analysis_text = await loop.run_in_executor(
+            None, 
+            lambda: ollama_svc.chat_complete(
+                prompt, 
+                persona="inversiones", 
+                financial_context=financial_context, 
+                knowledge_context=knowledge_context
+            )
+        )
+    except Exception as e:
+        logging.error(f"Error generando análisis IA de activo: {e}")
+        analysis_text = f"No se pudo completar el análisis en tiempo real debido a: {str(e)}"
+    
+    # Extraer veredicto
+    verdict = "MANTENER (HOLD)"
+    up = analysis_text.upper()
+    if "ZONA DCA COMPRA" in up or "COMPRA" in up or "DCA" in up:
+        verdict = "ZONA DCA COMPRA"
+    elif "REBALANCEO" in up:
+        verdict = "REBALANCEO TÁCTICO"
+    elif "MANTENER" in up or "HOLD" in up:
+        verdict = "MANTENER (HOLD)"
+        
+    return web.json_response({
+        "success": True,
+        "symbol": inv["symbol"],
+        "name": inv["name"],
+        "verdict": verdict,
+        "analysis": analysis_text,
+        "metrics": {
+            "weight_portfolio": weight_portfolio,
+            "weight_networth": weight_networth,
+            "current_val": inv["current_val"],
+            "cost_val": inv["cost_val"],
+            "profit": inv["profit"],
+            "return_pct": inv["return_pct"]
+        }
+    })
+
+async def handle_investment_dca_buy(request):
+    symbol = request.match_info.get("symbol", "").strip()
+    try:
+        data = await request.json()
+        add_qty = float(data.get("quantity", 0))
+        buy_price = float(data.get("buy_price", 0))
+        account_id = data.get("account_id")
+    except Exception:
+        return web.json_response({"success": False, "error": "Datos inválidos"}, status=400)
+    
+    if add_qty <= 0 or buy_price <= 0:
+        return web.json_response({"success": False, "error": "Cantidad y precio deben ser positivos"}, status=400)
+    
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM investments WHERE UPPER(symbol) = UPPER(?)", (symbol,))
+    row = cursor.fetchone()
+    if not row:
+        conn.close()
+        return web.json_response({"success": False, "error": "Activo no encontrado"}, status=404)
+        
+    inv = dict(row)
+    old_qty = float(inv["quantity"])
+    old_avg = float(inv["avg_buy_price"])
+    
+    new_qty = round(old_qty + add_qty, 6)
+    new_avg = round(((old_qty * old_avg) + (add_qty * buy_price)) / new_qty, 4)
+    total_cost = round(add_qty * buy_price, 2)
+    
+    cursor.execute("""
+        UPDATE investments
+        SET quantity = ?, avg_buy_price = ?, current_price = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+    """, (new_qty, new_avg, buy_price, inv["id"]))
+    
+    if account_id:
+        cursor.execute("SELECT balance, name FROM accounts WHERE id = ?", (account_id,))
+        acc_row = cursor.fetchone()
+        if acc_row:
+            cursor.execute("""
+                INSERT INTO transactions (account_id, amount, type, category, description, date)
+                VALUES (?, ?, 'expense', 'Inversión', ?, CURRENT_DATE)
+            """, (account_id, total_cost, f"Aportación DCA en {inv['symbol']} ({add_qty} títulos @ €{buy_price:,.2f})"))
+            cursor.execute("UPDATE accounts SET balance = balance - ? WHERE id = ?", (total_cost, account_id))
+            
+    conn.commit()
+    conn.close()
+    
+    return web.json_response({
+        "success": True, 
+        "symbol": inv["symbol"],
+        "new_quantity": new_qty, 
+        "new_avg_price": new_avg,
+        "total_cost": total_cost
+    })
+
+async def handle_delete_account(request):
+    acc_id = request.match_info.get("id")
+    try:
+        acc_id = int(acc_id)
+    except (ValueError, TypeError):
+        return web.json_response({"error": "ID de cuenta inválido"}, status=400)
+
+    conn = get_connection()
+    cursor = conn.cursor()
+    # Eliminar primero todas las transacciones vinculadas a esta cuenta para no dejar restos
+    cursor.execute("DELETE FROM transactions WHERE account_id = ?", (acc_id,))
+    deleted_txs = cursor.rowcount
+    # Eliminar la cuenta
+    cursor.execute("DELETE FROM accounts WHERE id = ?", (acc_id,))
+    conn.commit()
+    conn.close()
+
+    logger.info(f"Cuenta {acc_id} eliminada junto a {deleted_txs} movimientos asociados.")
+    return web.json_response({"success": True, "deleted_transactions": deleted_txs})
+
+async def handle_create_transfer(request):
+    data = await request.json()
+    from_acc_id = int(data.get("from_account_id"))
+    to_acc_id = int(data.get("to_account_id"))
+    amount = float(data.get("amount", 0))
+    desc = data.get("description", "")
+    date_val = data.get("date")
+
+    if from_acc_id == to_acc_id:
+        return web.json_response({"error": "La cuenta origen y destino no pueden ser la misma"}, status=400)
+    if amount <= 0:
+        return web.json_response({"error": "El importe debe ser superior a 0"}, status=400)
+
+    success = create_transfer(from_acc_id, to_acc_id, amount, desc, date_val)
+    return web.json_response({"success": success})
+
+async def handle_expenses_by_category(request):
+    expenses = get_expenses_by_category()
+    return web.json_response(expenses)
+
+async def handle_get_settings(request):
+    settings = get_all_settings()
+    return web.json_response(settings)
+
+async def handle_update_settings(request):
+    data = await request.json()
+    for k, v in data.items():
+        set_setting(k, str(v))
+    return web.json_response({"success": True})
+
+async def handle_reset_database(request):
+    clear_all_data()
+    return web.json_response({"success": True, "message": "Bóveda vaciada correctamente."})
+
+async def handle_seed_demo(request):
+    seed_demo_data()
+    return web.json_response({"success": True, "message": "Datos de simulación demo restaurados."})
+
+async def handle_export_backup(request):
+    backup = export_database_json()
+    return web.json_response(backup)
+
+async def handle_import_backup(request):
+    data = await request.json()
+    import_database_json(data)
+    return web.json_response({"success": True, "message": "Copia de seguridad restaurada."})
+
+async def handle_timeline(request):
+    view = request.query.get("view", "daily")
+    acc_id = request.query.get("account_id")
+    account_id = int(acc_id) if acc_id else None
+    data = get_historical_timeline(view, account_id)
+    return web.json_response(data)
+
+async def handle_account_detail_stats(request):
+    acc_id = int(request.match_info.get("id"))
+    data = get_account_detail_stats(acc_id)
+    if not data:
+        return web.json_response({"error": "Account not found"}, status=404)
+    return web.json_response(data)
+
+async def handle_delete_chat_session(request):
+    session_id = request.match_info.get("id")
+    delete_chat_session(session_id)
+    return web.json_response({"success": True})
+
+async def handle_update_chat_session(request):
+    session_id = request.match_info.get("id")
+    data = await request.json()
+    update_chat_session(
+        session_id,
+        title=data.get("title"),
+        persona=data.get("persona"),
+        icon=data.get("icon"),
+        project=data.get("project")
+    )
+    return web.json_response({"success": True})
+
+async def handle_get_chat_projects(request):
+    projects = get_chat_projects()
+    return web.json_response(projects)
+
+async def handle_create_chat_project(request):
+    data = await request.json()
+    p_id = data.get("id", f"proj_{int(datetime.now().timestamp())}")
+    name = data.get("name", "Nuevo Proyecto")
+    folder_path = data.get("folder_path", "")
+    create_chat_project(p_id, name, folder_path)
+    return web.json_response({"success": True, "id": p_id})
+
+async def handle_update_chat_project(request):
+    p_id = request.match_info.get("id")
+    data = await request.json()
+    name = data.get("name")
+    if name:
+        update_chat_project(p_id, name)
+    return web.json_response({"success": True})
+
+async def handle_delete_chat_project(request):
+    p_id = request.match_info.get("id")
+    delete_chat_project(p_id)
+    return web.json_response({"success": True})
+
+async def handle_get_goals(request):
+    goals = get_goals()
+    return web.json_response(goals)
+
+async def handle_create_goal(request):
+    data = await request.json()
+    title = data.get("title")
+    target_amount = float(data.get("target_amount", 0))
+    current_amount = float(data.get("current_amount", 0))
+    target_date = data.get("target_date")
+    category = data.get("category", "Ahorro")
+    icon = data.get("icon", "flag")
+    color = data.get("color", "#4edea3")
+
+    goal_id = create_goal(title, target_amount, current_amount, target_date, category, icon, color)
+    return web.json_response({"success": True, "id": goal_id})
+
+async def handle_delete_goal(request):
+    goal_id = int(request.match_info.get("id"))
+    delete_goal(goal_id)
+    return web.json_response({"success": True})
+
+async def handle_contribute_goal(request):
+    goal_id = int(request.match_info.get("id"))
+    data = await request.json()
+    amount = float(data.get("amount", 0))
+    contribute_goal(goal_id, amount)
+    return web.json_response({"success": True})
+
+async def handle_detect_persona(request):
+    """Detecta automáticamente el rol/persona de IA según el contenido del mensaje."""
+    data = await request.json()
+    msg = data.get("message", "").lower()
+    
+    fiscal_words = ["irpf", "impuesto", "hacienda", "fiscal", "plusvalia", "ganancia", "perdida", "tributa", "traspaso"]
+    broker_words = ["inversion", "cartera", "rebalanceo", "bogle", "dca", "etf", "vwce", "sharpe", "acciones", "comprar", "vender"]
+    contable_words = ["gasto", "ahorro", "presupuesto", "recortar", "nomina", "sueldo", "factura", "tarjeta", "50/30/20"]
+
+    if any(w in msg for w in fiscal_words):
+        return web.json_response({"persona": "fiscal", "name": "Estratega Fiscal"})
+    elif any(w in msg for w in broker_words):
+        return web.json_response({"persona": "inversiones", "name": "Broker & Inversiones"})
+    elif any(w in msg for w in contable_words):
+        return web.json_response({"persona": "contable", "name": "Contable Personal"})
+    else:
+        return web.json_response({"persona": "general", "name": "General"})
+
+async def handle_get_profile(request):
+    try:
+        data = calculate_profile_data()
+        return web.json_response(data)
+    except Exception as e:
+        logger.error(f"Error calculando perfil: {e}")
+        return web.json_response({"error": str(e)}, status=500)
+
+async def handle_update_profile(request):
+    try:
+        body = await request.json()
+        if "name" in body and body["name"]:
+            set_setting("user_name", body["name"].strip())
+        if "avatar" in body and body["avatar"]:
+            set_setting("user_avatar", body["avatar"].strip())
+        if "bio" in body:
+            set_setting("user_bio", body["bio"].strip())
+        if "currency" in body and body["currency"]:
+            set_setting("currency", body["currency"].strip())
+        return web.json_response({"success": True})
+    except Exception as e:
+        logger.error(f"Error actualizando perfil: {e}")
+        return web.json_response({"error": str(e)}, status=500)
+
+async def handle_parse_bank_statement(request):
+    try:
+        reader = await request.multipart()
+        field = await reader.next()
+        if not field:
+            return web.json_response({"success": False, "error": "No se recibió archivo"}, status=400)
+        
+        filename = field.filename or "extracto.csv"
+        file_bytes = await field.read()
+        
+        account_id_param = request.query.get("account_id")
+        account_id = int(account_id_param) if account_id_param else 1
+
+        result = bank_importer.parse_statement_file(file_bytes, filename, account_id)
+        return web.json_response(result)
+    except Exception as e:
+        logger.error(f"Error procesando extracto bancario: {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_commit_bank_import(request):
+    try:
+        data = await request.json()
+        account_id = int(data.get("account_id", 1))
+        items = data.get("items", [])
+        raw_set_balance = data.get("set_balance")
+        set_balance = None
+        if raw_set_balance is not None and raw_set_balance != "":
+            try:
+                set_balance = float(raw_set_balance)
+            except (ValueError, TypeError):
+                set_balance = None
+
+        result = bank_importer.commit_import(account_id, items, set_balance=set_balance)
+        return web.json_response(result)
+    except Exception as e:
+        logger.error(f"Error importando transacciones: {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_ai_enrich_statement(request):
+    try:
+        data = await request.json()
+        items = data.get("items", [])
+        loop = asyncio.get_event_loop()
+        result = await loop.run_in_executor(None, lambda: bank_importer.ai_enrich_transactions(items))
+        return web.json_response(result)
+    except Exception as e:
+        logger.error(f"Error enriqueciendo movimientos con IA: {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_get_monthly_report(request):
+    try:
+        month = request.query.get('month')
+        year = request.query.get('year')
+        m = int(month) if month else None
+        y = int(year) if year else None
+        data = report_service.get_monthly_report(y, m)
+        return web.json_response(data)
+    except Exception as e:
+        logger.error(f"Error generando reporte mensual: {e}")
+        return web.json_response({"error": str(e)}, status=500)
+
+async def handle_get_weekly_news(request):
+    try:
+        data = news_service.get_weekly_digest()
+        return web.json_response(data)
+    except Exception as e:
+        logger.error(f"Error cargando noticias semanales: {e}")
+        return web.json_response({"error": str(e)}, status=500)
+
+async def handle_get_tools(request):
+    try:
+        tools = tool_service.get_available_tools()
+        return web.json_response({"tools": tools})
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
+async def handle_execute_tool(request):
+    try:
+        body = await request.json()
+        tool_id = body.get("tool_id")
+        params = body.get("parameters", {})
+        result = tool_service.execute_tool(tool_id, params)
+        return web.json_response(result)
+    except Exception as e:
+        logger.error(f"Error ejecutando herramienta {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_get_recurrent_evolution(request):
+    try:
+        data = recurrent_service.get_variable_recurrent_evolution()
+        return web.json_response(data)
+    except Exception as e:
+        logger.error(f"Error obteniendo evolución de gastos variables: {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_get_expenses_prediction(request):
+    try:
+        data = recurrent_service.predict_next_month_expenses()
+        return web.json_response(data)
+    except Exception as e:
+        logger.error(f"Error prediciendo gastos del próximo mes: {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_get_ai_forecast(request):
+    try:
+        loop = asyncio.get_event_loop()
+        data = await loop.run_in_executor(None, recurrent_service.generate_ai_forecast)
+        return web.json_response(data)
+    except Exception as e:
+        logger.error(f"Error generando previsión con IA: {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+def create_app():
+    app = web.Application()
+
+    # CORS middleware si es necesario
+    async def cors_middleware(app, handler):
+        async def middleware(request):
+            if request.method == "OPTIONS":
+                response = web.Response()
+            else:
+                response = await handler(request)
+            response.headers['Access-Control-Allow-Origin'] = '*'
+            response.headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
+            response.headers['Access-Control-Allow-Headers'] = 'Content-Type'
+            return response
+        return middleware
+
+    app.middlewares.append(cors_middleware)
+
+    # Rutas API
+    app.router.add_get("/api/status", handle_status)
+    app.router.add_post("/api/model", handle_set_model)
+    app.router.add_get("/api/summary", handle_summary)
+    app.router.add_get("/api/accounts", handle_get_accounts)
+    app.router.add_post("/api/accounts", handle_create_account)
+    app.router.add_get("/api/investments", handle_get_investments)
+    app.router.add_post("/api/investments", handle_create_investment)
+    app.router.add_get("/api/transactions", handle_get_transactions)
+    app.router.add_post("/api/transactions", handle_create_transaction)
+    app.router.add_delete("/api/transactions/{id}", handle_delete_transaction)
+    app.router.add_delete("/api/investments/{id}", handle_delete_investment)
+    app.router.add_post("/api/investments/{symbol}/ai-analysis", handle_investment_ai_analysis)
+    app.router.add_post("/api/investments/{symbol}/dca-buy", handle_investment_dca_buy)
+    app.router.add_delete("/api/accounts/{id}", handle_delete_account)
+    app.router.add_post("/api/transfers", handle_create_transfer)
+    app.router.add_get("/api/expenses/by-category", handle_expenses_by_category)
+    app.router.add_get("/api/settings", handle_get_settings)
+    app.router.add_post("/api/settings", handle_update_settings)
+    app.router.add_post("/api/settings/reset", handle_reset_database)
+    app.router.add_post("/api/settings/seed-demo", handle_seed_demo)
+    app.router.add_get("/api/backup/export", handle_export_backup)
+    app.router.add_post("/api/backup/import", handle_import_backup)
+    app.router.add_get("/api/timeline", handle_timeline)
+    app.router.add_get("/api/goals", handle_get_goals)
+    app.router.add_post("/api/goals", handle_create_goal)
+    app.router.add_delete("/api/goals/{id}", handle_delete_goal)
+    app.router.add_post("/api/goals/{id}/contribute", handle_contribute_goal)
+    app.router.add_post("/api/auto-detect-persona", handle_detect_persona)
+    app.router.add_get("/api/accounts/{id}/detail-stats", handle_account_detail_stats)
+    app.router.add_get("/api/chat/sessions", handle_chat_sessions)
+    app.router.add_post("/api/chat/sessions", handle_create_chat_session)
+    app.router.add_delete("/api/chat/sessions/{id}", handle_delete_chat_session)
+    app.router.add_patch("/api/chat/sessions/{id}", handle_update_chat_session)
+    app.router.add_get("/api/chat/projects", handle_get_chat_projects)
+    app.router.add_post("/api/chat/projects", handle_create_chat_project)
+    app.router.add_patch("/api/chat/projects/{id}", handle_update_chat_project)
+    app.router.add_delete("/api/chat/projects/{id}", handle_delete_chat_project)
+    app.router.add_get("/api/chat/messages", handle_chat_messages)
+    app.router.add_post("/api/chat/stream", handle_chat_stream)
+    app.router.add_post("/api/chat/parse-document", handle_parse_document)
+    app.router.add_post("/api/quick-ai", handle_quick_ai)
+    app.router.add_get("/api/profile", handle_get_profile)
+    app.router.add_post("/api/profile", handle_update_profile)
+    app.router.add_post("/api/bank/parse-statement", handle_parse_bank_statement)
+    app.router.add_post("/api/bank/ai-enrich", handle_ai_enrich_statement)
+    app.router.add_post("/api/bank/commit-import", handle_commit_bank_import)
+    app.router.add_get("/api/reports/monthly", handle_get_monthly_report)
+    app.router.add_get("/api/news/weekly", handle_get_weekly_news)
+    app.router.add_get("/api/tools", handle_get_tools)
+    app.router.add_post("/api/tools/execute", handle_execute_tool)
+    app.router.add_get("/api/recurrent/evolution", handle_get_recurrent_evolution)
+    app.router.add_get("/api/recurrent/prediction", handle_get_expenses_prediction)
+    app.router.add_post("/api/recurrent/ai-forecast", handle_get_ai_forecast)
+    app.router.add_get("/api/recurrent/ai-forecast", handle_get_ai_forecast)
+
+    # Servir archivos estáticos del frontend
+    frontend_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontend")
+    
+    async def index_handler(request):
+        return web.FileResponse(os.path.join(frontend_dir, "index.html"))
+    
+    async def favicon_handler(request):
+        ico_file = os.path.join(frontend_dir, "assets", "icon.ico")
+        if os.path.exists(ico_file):
+            return web.FileResponse(ico_file)
+        return web.Response(status=404)
+
+    app.router.add_get("/", index_handler)
+    app.router.add_get("/favicon.ico", favicon_handler)
+    app.router.add_static("/js", os.path.join(frontend_dir, "js"))
+    app.router.add_static("/css", os.path.join(frontend_dir, "css"))
+    app.router.add_static("/assets", os.path.join(frontend_dir, "assets"))
+
+    return app
+
+if __name__ == "__main__":
+    init_db()
+    app = create_app()
+    web.run_app(app, host="127.0.0.1", port=5892)

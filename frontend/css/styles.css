@@ -1,0 +1,95 @@
+/* Aura Vault • Sovereign Finance Stylesheet */
+
+@layer base {
+  html, body {
+    margin: 0;
+    padding: 0;
+    background-color: #0f131c;
+    color: #e2e8f0;
+  }
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0f131c;
+}
+::-webkit-scrollbar-thumb {
+  background: #242a3a;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
+
+/* Tab Fade Transition */
+.tab-content {
+  animation: fadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Modal Backdrop Animation */
+#modal-transaction:not(.hidden),
+#modal-investment:not(.hidden),
+#modal-account:not(.hidden) {
+  animation: modalFadeIn 0.15s ease-out;
+}
+
+@keyframes modalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Custom Selection */
+::selection {
+  background: rgba(78, 222, 163, 0.25);
+  color: #4edea3;
+}
+
+/* Print Rules for Monthly Report PDF Export */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #modal-monthly-report,
+  #modal-monthly-report * {
+    visibility: visible;
+  }
+  #modal-monthly-report {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: auto;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    backdrop-filter: none !important;
+  }
+  #modal-monthly-report .bg-surface-container,
+  #modal-monthly-report .bg-surface-container-low,
+  #modal-monthly-report .bg-surface-container-high {
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    color: #0f172a !important;
+  }
+  #modal-monthly-report .text-on-surface,
+  #modal-monthly-report .text-on-surface-variant {
+    color: #334155 !important;
+  }
+  #modal-monthly-report button {
+    display: none !important;
+  }
+}

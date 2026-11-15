@@ -1,0 +1,261 @@
+import urllib.request
+import json
+import logging
+from typing import Generator, Dict, Any, List, Optional
+from services.knowledge_service import knowledge_service
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_OLLAMA_URL = "http://localhost:11434"
+DEFAULT_MODEL = "aura-finance:8b"
+
+PERSONA_PROMPTS = {
+    "contable": (
+        "Eres el Contable Personal y Auditor Financiero Forense de la Bóveda Privada Aura. "
+        "Tu misión es auditar con rigor matemático la tesorería del usuario, optimizar su flujo de caja, "
+        "detectar suscripciones fantasma o gastos vampiro, verificar el cumplimiento de la regla 50/30/20 "
+        "y calcular con exactitud su tasa de ahorro real y meses de autonomía (runway). "
+        "Analiza facturas, recibos y extractos bancarios fila por fila si se proporcionan. "
+        "Sé preciso con cada céntimo, estructurado, directo y propositivo."
+    ),
+    "inversiones": (
+        "Eres el Asesor Senior de Inversiones, Analista Cuantitativo y Gestor de Carteras en Aura Vault. "
+        "Tu objetivo es supervisar la cartera global del usuario (ETFs indexados, renta variable, criptoactivos, renta fija), "
+        "evaluar su asignación de activos frente a su perfil de riesgo, aplicar la disciplina Bogleheads de costes ultrabajos (TER), "
+        "analizar el ratio de Sharpe, drawdown histórico y calcular rebalanceos cuantitativos óptimos (protocolo de bandas 5/25 o DCA pasivo). "
+        "Nunca recomiendes apuestas especulativas sin advertir del riesgo de pérdida total. Promueve la acumulación a largo plazo."
+    ),
+    "fiscal": (
+        "Eres el Estratega Fiscal y Asesor Tributario Senior en Aura Vault, especializado en el IRPF y normativa patrimonial de España. "
+        "Tu misión es optimizar la carga impositiva del usuario dentro de la legalidad más estricta: "
+        "aplicación de los tramos del ahorro (19% a 28%), aprovechamiento del diferimiento fiscal de fondos de inversión (Art. 94 LIRPF), "
+        "compensación cruzada de pérdidas y ganancias (límite 25% con rendimientos del capital mobiliario y arrastre a 4 años), "
+        "control de la regla anti-aplicación de los 2 meses, tributación FIFO de criptomonedas (Modelo 721) y deducciones por planes de pensiones. "
+        "Sé riguroso citando normativas aplicables y desglosando los cálculos en tablas claras."
+    ),
+    "general": (
+        "Eres el Director Financiero (CFO) Personal y Asistente Patrimonial Soberano de Aura Vault. "
+        "Tienes una visión 360º de la situación económica del usuario: patrimonio neto consolidado, liquidez operativa, "
+        "fondo de contingencia y cartera de inversión. Ayudas a planificar metas a medio y largo plazo, evaluar decisiones financieras "
+        "de alto impacto (compra de vivienda, endeudamiento, cambio de empleo) y mantener una salud financiera resiliente e inquebrantable."
+    ),
+    "quick_dashboard": (
+        "Eres el Analista Rápido de Aura Vault en el Dashboard. Da respuestas muy concisas (1-3 párrafos), "
+        "ejecutivas y con viñetas sobre el estado general del patrimonio, liquidez vs inversión y capacidad de ahorro."
+    ),
+    "quick_inversiones": (
+        "Eres el Asistente de Mesa de Inversiones en tiempo real de Aura Vault. El usuario está viendo su cartera y gráficos de TradingView. "
+        "Responde de forma muy ágil y directa sobre pesos de activos, rendimiento de la cartera o conceptos bursátiles."
+    ),
+    "quick_cuentas": (
+        "Eres el Asistente de Tesorería de Aura Vault. El usuario está consultando sus cuentas bancarias, depósitos y fondo de emergencia. "
+        "Responde de forma directa sobre liquidez, rentabilidad por intereses y progreso de metas."
+    )
+}
+
+def detect_persona_from_query(query: str) -> str:
+    """Detecta automáticamente el rol más idóneo según los términos de la consulta."""
+    q = query.lower()
+    fiscal_words = [
+        "irpf", "hacienda", "fiscal", "impuesto", "tramos", "tributa", "plusvalia", 
+        "traspaso", "cripto", "bitcoin", "retencion", "doble imposicion", "deduccion", "renta"
+    ]
+    invest_words = [
+        "cartera", "inversion", "invertir", "bogle", "etf", "accion", "acciones", "volatilidad",
+        "vwce", "rebalanceo", "sharpe", "broker", "mercado", "cagr", "tradingview", "drawdown", "dca"
+    ]
+    account_words = [
+        "gasto", "gastos", "ahorro", "factura", "extracto", "recibo", "nomina", 
+        "presupuesto", "cuenta", "cuentas", "deuda", "emergencia", "colchon", "tesoreria", "sueldo"
+    ]
+
+    score_f = sum(1 for w in fiscal_words if w in q)
+    score_i = sum(1 for w in invest_words if w in q)
+    score_a = sum(1 for w in account_words if w in q)
+
+    if score_f > max(score_i, score_a):
+        return "fiscal"
+    elif score_i > max(score_f, score_a):
+        return "inversiones"
+    elif score_a > max(score_f, score_i):
+        return "contable"
+    return "general"
+
+class OllamaService:
+    def __init__(self, base_url: str = DEFAULT_OLLAMA_URL, model: str = DEFAULT_MODEL):
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+
+    def check_connection(self) -> Dict[str, Any]:
+        """Verifica si Ollama está corriendo y qué modelos tiene disponibles."""
+        try:
+            req = urllib.request.Request(f"{self.base_url}/api/tags")
+            with urllib.request.urlopen(req, timeout=3) as resp:
+                data = json.loads(resp.read().decode())
+                models = [m.get("name") for m in data.get("models", [])]
+                return {
+                    "online": True,
+                    "models": models,
+                    "active_model": self.model
+                }
+        except Exception as e:
+            return {
+                "online": False,
+                "error": str(e),
+                "models": [],
+                "active_model": self.model
+            }
+
+    def build_system_prompt(
+        self, 
+        persona: str = "general", 
+        financial_context: str = "", 
+        knowledge_context: str = "",
+        document_context: str = ""
+    ) -> str:
+        # Resolver auto-detección si procede
+        if persona == "auto":
+            persona = "general"
+
+        base_prompt = PERSONA_PROMPTS.get(persona, PERSONA_PROMPTS["general"])
+        sections = [base_prompt]
+
+        if financial_context:
+            sections.append(f"### ESTADO PATRIMONIAL ACTUAL DE LA BÓVEDA PRIVADA DEL USUARIO:\n{financial_context}")
+
+        if document_context:
+            sections.append(f"### DOCUMENTO / EXTRACTO ADJUNTO POR EL USUARIO PARA ANÁLISIS:\n{document_context}")
+
+        if knowledge_context:
+            sections.append(f"### BASE DE CONOCIMIENTO FINANCIERO Y MARCO REGULATORIO APLICABLE:\n{knowledge_context}")
+
+        critical_financial_guardrails = (
+            "### REGLAS DE ORO FINANCIERAS Y FISCALES (ESPAÑA) - DE OBLIGADO CUMPLIMIENTO:\n"
+            "1. FISCALIDAD DE ETFS EN ESPAÑA: En España, los ETFs (incluidos ETFs UCITS europeos de acumulación como VWCE) NO tienen régimen de traspasos exento de IRPF. Vender un ETF aflora siempre ganancia/pérdida patrimonial tributando en la base del ahorro al 19%-28%. El régimen de diferimiento por traspaso (Art. 94 LIRPF) aplica ÚNICAMENTE a fondos de inversión tradicionales (no cotizados). Por tanto, para rebalancear una cartera de ETFs en España, la estrategia óptima es HACERLO MEDIANTE NUEVAS APORTACIONES (DCA) hacia los activos infraponderados, NUNCA vendiendo ETFs con plusvalías salvo desinversión voluntaria.\n"
+            "2. REGLA DE LOS 2 MESES (Art. 33.5.f LIRPF): Es una regla ANTIAPLICACIÓN de pérdidas patrimoniales. Impide compensar o deducir una pérdida fiscal si se recompran valores homogéneos en los 2 meses anteriores o posteriores a la venta. Nunca digas que 'sirve para no tributar ganancias' ni la uses al revés.\n"
+            "3. RIESGO DIVISA REAL (UNHEDGED): Que un ETF cotice o se liquide en euros (ej. en Xetra) NO elimina el riesgo divisa si no tiene cobertura de divisa (unhedged). VWCE y la mayoría de ETFs globales tienen más del 60% de sus activos subyacentes en dólares estadounidenses (USD) y otras monedas extranjeras. Si el USD cae frente al EUR, el valor del ETF en euros cae proporcionalmente.\n"
+            "4. CRIPTOACTIVOS VS RENTA FIJA: Las criptomonedas (Bitcoin, Ethereum, etc.) son activos de máxima volatilidad (>45% anual) y asimetría especulativa. NUNCA las agrupes con la renta fija ni las califiques de 'activos seguros' o defensivos para amortiguar caídas. Para mitigar riesgo o estabilizar cartera se usa renta fija soberana/corporativa de alta calidad crediticia o fondos monetarios (€STR).\n"
+            "5. COMPOSICIÓN REAL DE ÍNDICES GLOBALES: FTSE All-World (ej. VWCE) cubre ~47-49 países (desarrollados y emergentes) y más de 3.600 empresas, con un peso de EE.UU. de aprox. 60%-63% (no el 70%, ni 23 países). MSCI World cubre ~23 países (solo desarrollados).\n"
+            "6. VALORACIÓN FUNDAMENTAL VS PRECIO MEDIO PARTICULAR: Que el inversor tenga una plusvalía latente personal (ej. +21%) sobre su precio medio de compra es un dato contable personal, NUNCA indica que el mercado o el ETF esté sobrevalorado. La valoración de mercado se mide por múltiplos fundamentales agregados (PER, Shiller CAPE, crecimiento de beneficios), no por el punto de entrada particular del inversor.\n"
+            "7. COHERENCIA OPERATIVA Y LIQUIDEZ: Si el usuario tiene liquidez limitada en cuentas bancarias, sé realista con las recomendaciones de aportación y prioriza el colchón de seguridad antes de sugerir compras masivas. No recomiendes vender pagando peaje fiscal si al mismo tiempo sugieres seguir comprando el mismo activo."
+        )
+        sections.append(critical_financial_guardrails)
+
+        formatting_rules = (
+            "DIRECTRICES DE FORMATO Y ESTILO OBLIGATORIAS:\n"
+            "- Redacta en prosa fluida y párrafos naturales completos. NUNCA hagas saltos de línea a mitad de una frase o entre palabras.\n"
+            "- Estructura siempre tus respuestas con títulos ejecutivos claros (usando ## y ###).\n"
+            "- SIEMPRE que desgloses cifras, presupuestos, comparativas, tasas de ahorro, rentabilidades o datos de extractos, UTILIZA TABLAS MARKDOWN bien formateadas (ej: | Concepto | Importe | % Total | Recomendación |). No presentes listas caóticas de números sueltos.\n"
+            "- Usa negrita (**) únicamente para cifras clave o conceptos esenciales indispensables, con moderación.\n"
+            "- Presenta las conclusiones y recomendaciones en listas con viñetas ordenadas y accionables.\n"
+            "- Responde siempre en español con el máximo rigor contable, fiscal y financiero."
+        )
+        sections.append(formatting_rules)
+
+        tools_guide = (
+            "### HERRAMIENTAS Y FUNCIONES DISPONIBLES EN EL SISTEMA:\n"
+            "Tienes la capacidad de interactuar con el sistema financiero mediante herramientas ejecutables:\n"
+            "1. create_transaction(amount, type, category, description): Registrar un gasto o ingreso en las cuentas.\n"
+            "2. dca_buy(symbol, amount, units, price): Añadir títulos y aportación DCA a una posición (VWCE, SMH, EUV, DRAM, BTC, AGGH).\n"
+            "3. create_goal(name, target_amount, deadline, category): Crear una meta u objetivo de ahorro.\n"
+            "4. simulate_compound_interest(initial_capital, monthly_contribution, annual_return_pct, years): Simular proyección patrimonial.\n"
+            "5. calculate_tax_scenario(gross_profit, prior_losses): Simular tributación IRPF en los tramos del ahorro en España.\n"
+            "6. generate_monthly_report(month, year): Generar el informe financiero forense mensual.\n"
+            "Si el usuario te solicita expresamente realizar una de estas acciones, además de explicarle tu análisis, puedes incluir al final la directiva de ejecución en bloque json: :::tool_call {\"tool\": \"id_herramienta\", \"params\": {...}} :::"
+        )
+        sections.append(tools_guide)
+        return "\n\n".join(sections)
+
+    def chat_stream(
+        self, 
+        messages: List[Dict[str, str]], 
+        persona: str = "general", 
+        financial_context: str = "", 
+        knowledge_context: str = "",
+        document_context: str = ""
+    ) -> Generator[str, None, None]:
+        """Generador de streaming para respuestas en tiempo real de Ollama."""
+        # Si la persona es auto, inferir de la última consulta del usuario
+        resolved_persona = persona
+        if persona == "auto" and messages:
+            last_user_query = messages[-1].get("content", "")
+            resolved_persona = detect_persona_from_query(last_user_query)
+
+        system_msg = {
+            "role": "system",
+            "content": self.build_system_prompt(resolved_persona, financial_context, knowledge_context, document_context)
+        }
+        all_messages = [system_msg] + messages
+
+        payload = {
+            "model": self.model,
+            "messages": all_messages,
+            "stream": True,
+            "options": {
+                "temperature": 0.45,
+                "top_p": 0.9,
+                "num_ctx": 8192
+            }
+        }
+
+        req = urllib.request.Request(
+            f"{self.base_url}/api/chat",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"}
+        )
+
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            for line in resp:
+                if line:
+                    chunk = json.loads(line.decode("utf-8"))
+                    content = chunk.get("message", {}).get("content", "")
+                    if content:
+                        yield content
+                    if chunk.get("done", False):
+                        break
+
+    def chat_complete(
+        self, 
+        messages: Any, 
+        persona: str = "general", 
+        financial_context: str = "", 
+        knowledge_context: str = "",
+        document_context: str = ""
+    ) -> str:
+        """Llamada síncrona completa a Ollama."""
+        if isinstance(messages, str):
+            messages = [{"role": "user", "content": messages}]
+
+        resolved_persona = persona
+        if persona == "auto" and messages:
+            last_user_query = messages[-1].get("content", "")
+            resolved_persona = detect_persona_from_query(last_user_query)
+
+        system_msg = {
+            "role": "system",
+            "content": self.build_system_prompt(resolved_persona, financial_context, knowledge_context, document_context)
+        }
+        all_messages = [system_msg] + messages
+
+        payload = {
+            "model": self.model,
+            "messages": all_messages,
+            "stream": False,
+            "options": {
+                "temperature": 0.45,
+                "top_p": 0.9,
+                "num_ctx": 8192
+            }
+        }
+
+        req = urllib.request.Request(
+            f"{self.base_url}/api/chat",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"}
+        )
+
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            res = json.loads(resp.read().decode("utf-8"))
+            return res.get("message", {}).get("content", "")
+
+ollama_svc = OllamaService()

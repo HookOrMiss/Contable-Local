@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.log
+
+# Temporales y editores
+scratch/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Base de datos local SQLite (se inicializa automáticamente al arrancar la app)
+database/*.db

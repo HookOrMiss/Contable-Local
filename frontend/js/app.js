@@ -1,0 +1,5257 @@
+// Aura Vault • Sovereign Finance Desktop Client
+// 100% Local AI & Private Financial Management
+
+let currentScreen = 'dashboard';
+let currentPersona = 'auto'; // 'auto' | 'contable' | 'inversiones' | 'fiscal' | 'general'
+let currentProject = 'General';
+let activeSessionId = 'welcome_session';
+let currentTradingViewSymbol = 'XETR:VWCE';
+let currentMarketSymbol = 'AMEX:SPY';
+let txCurrentFilter = 'all';
+let timelineCurrentView = 'daily';
+let accountTimelineCurrentView = 'daily';
+let activeAccountId = null;
+
+let timelineChartInstance = null;
+let accountChartInstance = null;
+let categoryDonutChartInstance = null;
+
+let pendingAttachment = null;
+let currentAttachedDocument = null;
+let lastUserMessageText = '';
+
+let allTransactions = [];
+let allInvestments = [];
+let allAccounts = [];
+let allGoals = [];
+let allSettings = {};
+let allProjects = [];
+let allSessions = [];
+let collapsedProjects = {};
+let draggedSessionId = null;
+
+// Formateador de moneda
+const fmt = (num) => new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num || 0);
+
+document.addEventListener('DOMContentLoaded', () => {
+  initTabs();
+  initShortcuts();
+  initModals();
+  initTransferModal();
+  initGoalModal();
+  initChatEditModal();
+  initProjectModal();
+  initProfileModal();
+  initBankImportModal();
+  initDcaForm();
+  initSettingsTab();
+  initQuickAI();
+  initChat();
+  initGlobalSearch();
+  initFileAttachment();
+  loadAllData();
+});
+
+// --- 1. Navegación por Pestañas ---
+function initTabs() {
+  const buttons = document.querySelectorAll('.nav-tab-btn');
+  buttons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tab = btn.getAttribute('data-tab');
+      switchTab(tab);
+    });
+  });
+}
+
+function switchTab(tabName) {
+  currentScreen = tabName;
+
+  document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+    const isTarget = btn.getAttribute('data-tab') === tabName;
+    if (isTarget) {
+      btn.className = "nav-tab-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-surface-container-high text-primary font-medium transition-all text-sm w-full text-left cursor-pointer";
+    } else {
+      btn.className = "nav-tab-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all text-sm w-full text-left cursor-pointer";
+    }
+  });
+
+  const tabs = ['dashboard', 'inversiones', 'cuentas', 'recurrentes', 'noticias', 'chat', 'perfil', 'ajustes'];
+  tabs.forEach(t => {
+    const el = document.getElementById(`tab-${t}`);
+    if (el) {
+      if (t === tabName) {
+        el.classList.remove('hidden');
+      } else {
+        el.classList.add('hidden');
+      }
+    }
+  });
+
+  if (tabName === 'recurrentes') {
+    loadRecurrentView();
+  }
+
+  if (tabName === 'perfil') {
+    loadProfileData();
+  }
+
+  if (tabName === 'chat') {
+    const unreadDot = document.getElementById('chat-tab-unread-dot');
+    if (unreadDot) unreadDot.classList.add('hidden');
+  }
+
+  if (tabName === 'inversiones') {
+    setTimeout(() => {
+      const invDetail = document.getElementById('inv-level-detail');
+      if (invDetail && !invDetail.classList.contains('hidden')) {
+        initTradingViewWidget(currentTradingViewSymbol, 'tradingview_detail_container');
+        renderTradingViewTechAnalysis(currentTradingViewSymbol, 'tradingview_detail_gauge');
+        renderTradingViewSymbolProfile(currentTradingViewSymbol, 'tradingview_detail_profile');
+      } else {
+        initTradingViewWidget(currentMarketSymbol, 'tradingview_market_container');
+      }
+    }, 100);
+  }
+
+  if (tabName === 'noticias') {
+    loadWeeklyNews();
+    setTimeout(() => {
+      renderTradingViewTimeline('tv_news_timeline_container');
+      renderTradingViewEventsCalendar('tv_economic_calendar_container');
+    }, 100);
+  }
+
+  updateQuickAIScreen(tabName);
+}
+
+// --- 2. Carga y Enlace de Datos Dinámicos ---
+async function loadAllData() {
+  try {
+    const [summaryRes, accountsRes, investmentsRes, txRes, statusRes, catRes, settingsRes, goalsRes, projectsRes] = await Promise.all([
+      fetch('/api/summary'),
+      fetch('/api/accounts'),
+      fetch('/api/investments'),
+      fetch('/api/transactions?limit=100'),
+      fetch('/api/status'),
+      fetch('/api/expenses/by-category'),
+      fetch('/api/settings'),
+      fetch('/api/goals'),
+      fetch('/api/chat/projects')
+    ]);
+
+    const summary = await summaryRes.json();
+    allAccounts = await accountsRes.json();
+    allInvestments = await investmentsRes.json();
+    allTransactions = await txRes.json();
+    const status = await statusRes.json();
+    const catExpenses = await catRes.json();
+    allSettings = await settingsRes.json();
+    allGoals = await goalsRes.json();
+    allProjects = await projectsRes.json();
+
+    updateHardwareStatus(status);
+    applyVaultSettings(allSettings);
+    renderDashboard(summary, allAccounts, allInvestments, allTransactions);
+    renderDashboardAccounts(allAccounts);
+    renderGoals(allGoals);
+    renderInvestments(summary, allInvestments);
+    renderAccounts(allAccounts);
+    renderCategoryExpenses(catExpenses);
+    renderTransactions(allTransactions);
+    populateAccountsDropdown(allAccounts);
+    loadTimelineChart(timelineCurrentView);
+    populateProjectsDropdown();
+    loadChatSessions();
+    loadProfileData();
+    loadMonthlyReport();
+    renderDynamicChatPromptChips();
+  } catch (err) {
+    console.error("Error cargando datos de la bóveda:", err);
+  }
+}
+
+function updateHardwareStatus(status) {
+  const dot = document.getElementById('ollama-status-dot');
+  const modelName = document.getElementById('ollama-model-name');
+  const badge = document.getElementById('ollama-privacy-badge');
+  const rightModel = document.getElementById('chat-right-model');
+
+  const activeModel = status.active_model || 'aura-finance:8b';
+
+  if (status.online) {
+    if (dot) dot.className = "h-2 w-2 rounded-full bg-primary animate-pulse";
+    if (modelName) modelName.innerText = activeModel;
+    if (badge) badge.innerText = "Privado";
+    if (rightModel) rightModel.innerText = activeModel;
+
+    const modelSelect = document.getElementById('setting-model-select');
+    if (modelSelect && status.models && status.models.length) {
+      modelSelect.innerHTML = '';
+      status.models.forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = m;
+        opt.innerText = m === activeModel ? `${m} (Activo)` : m;
+        if (m === activeModel) opt.selected = true;
+        modelSelect.appendChild(opt);
+      });
+    }
+  } else {
+    if (dot) dot.className = "h-2 w-2 rounded-full bg-error";
+    if (modelName) modelName.innerText = "Ollama: Desconectado";
+    if (badge) {
+      badge.className = "text-[10px] font-mono text-error bg-error/15 px-2 py-0.5 rounded-full border border-error/30";
+      badge.innerText = "Reconectar";
+    }
+  }
+}
+
+function applyVaultSettings(settings) {
+  const userName = settings.user_name || 'Alejandro';
+  const currency = settings.currency || 'EUR';
+  const emergencyMonths = settings.emergency_months || '6';
+
+  const elName = document.getElementById('sidebar-user-name');
+  const elAvatar = document.getElementById('sidebar-user-avatar');
+  if (elName) elName.innerText = userName;
+  if (elAvatar) elAvatar.innerText = userName.charAt(0).toUpperCase();
+
+  const inpName = document.getElementById('setting-user-name');
+  const selCurr = document.getElementById('setting-currency');
+  const selMonths = document.getElementById('setting-emergency-months');
+  if (inpName) inpName.value = userName;
+  if (selCurr) selCurr.value = currency;
+  if (selMonths) selMonths.value = emergencyMonths;
+}
+
+// Render Dashboard
+function renderDashboard(summary, accounts, investments, transactions) {
+  document.getElementById('dash-net-worth').innerText = `€${fmt(summary.net_worth)}`;
+  document.getElementById('dash-net-worth-pct').innerText = `+${summary.profit_pct}%`;
+  document.getElementById('dash-liquidity').innerText = `€${fmt(summary.liquidity)}`;
+  document.getElementById('dash-accounts-count').innerText = `${accounts.length} cuentas activas`;
+  document.getElementById('dash-invested').innerText = `€${fmt(summary.invested_value)}`;
+  const invRatio = summary.net_worth > 0 ? ((summary.invested_value / summary.net_worth) * 100).toFixed(1) : 0;
+  document.getElementById('dash-invested-pct').innerText = `${invRatio}% del patrimonio`;
+
+  document.getElementById('dash-kpi-income').innerText = `€${fmt(summary.monthly_income)}`;
+  document.getElementById('dash-kpi-expense').innerText = `€${fmt(summary.monthly_expense)}`;
+  document.getElementById('dash-kpi-savings').innerText = `€${fmt(summary.monthly_savings)}`;
+  document.getElementById('dash-kpi-savings-rate').innerText = `${summary.savings_rate}%`;
+  document.getElementById('dash-kpi-profit').innerText = `+€${fmt(summary.unrealized_profit)}`;
+  document.getElementById('dash-kpi-profit-pct').innerText = `+${summary.profit_pct}%`;
+
+  // Últimos Movimientos al lado de la gráfica
+  const recentContainer = document.getElementById('dash-recent-txs');
+  if (recentContainer) {
+    recentContainer.innerHTML = '';
+    const recents = transactions.slice(0, 5);
+    if (recents.length === 0) {
+      recentContainer.innerHTML = `<div class="py-4 text-center text-xs text-on-surface-variant">Sin movimientos registrados.</div>`;
+    } else {
+      recents.forEach(tx => {
+        const isTransfer = tx.category === 'Transferencia';
+        const isIncome = tx.type === 'income';
+        const sign = isTransfer ? '⇄ ' : (isIncome ? '+' : '-');
+        const color = isTransfer ? 'text-secondary' : (isIncome ? 'text-primary' : 'text-on-surface');
+        const icon = isTransfer ? 'sync_alt' : (isIncome ? 'south_west' : 'shopping_bag');
+        const iconBg = isTransfer ? 'bg-secondary/15 text-secondary' : (isIncome ? 'bg-primary/15 text-primary' : 'bg-surface-container-high text-on-surface-variant');
+
+        const row = document.createElement('div');
+        row.className = "flex items-center justify-between py-2";
+        row.innerHTML = `
+          <div class="flex items-center gap-2.5">
+            <div class="w-7 h-7 rounded-lg ${iconBg} flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[15px]">${icon}</span>
+            </div>
+            <div class="flex flex-col">
+              <span class="text-xs font-medium text-on-surface truncate max-w-[140px]">${escapeHtml(tx.description || tx.category)}</span>
+              <span class="text-[10px] font-mono text-on-surface-variant">${tx.date}</span>
+            </div>
+          </div>
+          <span class="text-xs font-mono font-semibold ${color}">${sign}€${fmt(tx.amount)}</span>
+        `;
+        recentContainer.appendChild(row);
+      });
+    }
+  }
+}
+
+// Carrusel / Preview de Cuentas en el Dashboard (Parte Inferior)
+function renderDashboardAccounts(accounts) {
+  const container = document.getElementById('dash-accounts-preview');
+  if (!container) return;
+  container.innerHTML = '';
+
+  if (accounts.length === 0) {
+    container.innerHTML = `<span class="text-xs text-on-surface-variant col-span-2 py-4 text-center">Sin cuentas activas.</span>`;
+    return;
+  }
+
+  accounts.forEach(acc => {
+    const card = document.createElement('div');
+    card.className = "p-3.5 rounded-xl bg-surface-container border border-outline-variant/40 flex items-center justify-between hover:border-primary/40 transition-all cursor-pointer group";
+    card.onclick = () => {
+      switchTab('cuentas');
+      openAccountDetail(acc.id);
+    };
+    card.innerHTML = `
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center text-primary group-hover:scale-105 transition-transform">
+          <span class="material-symbols-outlined text-[18px]">${acc.icon || 'account_balance'}</span>
+        </div>
+        <div class="flex flex-col">
+          <span class="text-xs font-semibold text-on-surface">${escapeHtml(acc.name)}</span>
+          <span class="text-[10px] font-mono text-on-surface-variant uppercase">${acc.type}</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="text-sm font-bold font-sans text-on-surface">€${fmt(acc.balance)}</span>
+        <span class="material-symbols-outlined text-[16px] text-on-surface-variant group-hover:text-primary transition-colors">chevron_right</span>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+// --- 3. Gráfica de Líneas de Tendencia (Dashboard) ---
+window.switchTimelineView = function(view) {
+  timelineCurrentView = view;
+  const pills = document.querySelectorAll('#chart-timeline-pills button');
+  pills.forEach(p => {
+    if (p.getAttribute('data-view') === view) {
+      p.className = "px-2.5 py-1 rounded-lg font-medium bg-primary/20 text-primary transition-colors";
+    } else {
+      p.className = "px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface transition-colors";
+    }
+  });
+  loadTimelineChart(view);
+};
+
+async function loadTimelineChart(view) {
+  try {
+    const res = await fetch(`/api/timeline?view=${view}`);
+    const data = await res.json();
+    renderTimelineChart(data);
+  } catch (err) {
+    console.error("Error cargando timeline:", err);
+  }
+}
+
+function renderTimelineChart(data) {
+  const canvas = document.getElementById('dashboardTimelineChart');
+  if (!canvas || !window.Chart) return;
+  const ctx = canvas.getContext('2d');
+
+  if (timelineChartInstance) {
+    timelineChartInstance.destroy();
+  }
+
+  const gradientNW = ctx.createLinearGradient(0, 0, 0, 220);
+  gradientNW.addColorStop(0, 'rgba(56, 189, 248, 0.25)'); // Sky blue
+  gradientNW.addColorStop(1, 'rgba(56, 189, 248, 0.0)');
+
+  timelineChartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.labels,
+      datasets: [
+        {
+          label: 'Patrimonio',
+          data: data.net_worth,
+          borderColor: '#38bdf8', // Azul tendencia
+          backgroundColor: gradientNW,
+          borderWidth: 2.5,
+          tension: 0.35,
+          fill: true,
+          pointBackgroundColor: '#38bdf8',
+          pointBorderColor: '#0f131c',
+          pointBorderWidth: 1.5,
+          pointRadius: 3,
+          pointHoverRadius: 6,
+          yAxisID: 'yNetWorth'
+        },
+        {
+          label: 'Ingresos',
+          data: data.income,
+          borderColor: '#4edea3', // Verde
+          backgroundColor: 'transparent',
+          borderWidth: 2,
+          tension: 0.3,
+          pointBackgroundColor: '#4edea3',
+          pointBorderColor: '#0f131c',
+          pointRadius: 2.5,
+          yAxisID: 'yCashFlow'
+        },
+        {
+          label: 'Gastos',
+          data: data.expense,
+          borderColor: '#f87171', // Rojo
+          backgroundColor: 'transparent',
+          borderWidth: 2,
+          tension: 0.3,
+          pointBackgroundColor: '#f87171',
+          pointBorderColor: '#0f131c',
+          pointRadius: 2.5,
+          yAxisID: 'yCashFlow'
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: {
+        mode: 'index',
+        intersect: false
+      },
+      plugins: {
+        legend: {
+          position: 'top',
+          align: 'end',
+          labels: {
+            boxWidth: 8,
+            boxHeight: 8,
+            usePointStyle: true,
+            pointStyle: 'circle',
+            color: '#8e9099',
+            font: { family: 'JetBrains Mono', size: 10 }
+          }
+        },
+        tooltip: {
+          backgroundColor: 'rgba(15, 19, 28, 0.95)',
+          borderColor: 'rgba(255, 255, 255, 0.1)',
+          borderWidth: 1,
+          padding: 10,
+          titleFont: { family: 'Plus Jakarta Sans', size: 11, weight: 'bold' },
+          bodyFont: { family: 'JetBrains Mono', size: 10 },
+          callbacks: {
+            label: function(context) {
+              return ` ${context.dataset.label}: €${fmt(context.parsed.y)}`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: 'rgba(255, 255, 255, 0.03)' },
+          ticks: { color: '#8e9099', font: { family: 'JetBrains Mono', size: 9 } }
+        },
+        yNetWorth: {
+          position: 'right',
+          grid: { color: 'rgba(255, 255, 255, 0.03)' },
+          ticks: {
+            color: '#38bdf8',
+            font: { family: 'JetBrains Mono', size: 9 },
+            callback: (val) => '€' + (val >= 1000 ? (val / 1000).toFixed(0) + 'k' : val)
+          }
+        },
+        yCashFlow: {
+          position: 'left',
+          grid: { display: false },
+          ticks: {
+            color: '#8e9099',
+            font: { family: 'JetBrains Mono', size: 9 },
+            callback: (val) => '€' + (val >= 1000 ? (val / 1000).toFixed(0) + 'k' : val)
+          }
+        }
+      }
+    }
+  });
+}
+
+// --- 4. Metas y Objetivos Dinámicos ---
+function renderGoals(goals) {
+  const container = document.getElementById('dash-goals-container');
+  if (!container) return;
+  container.innerHTML = '';
+
+  if (!goals || goals.length === 0) {
+    container.innerHTML = `
+      <div class="col-span-2 p-5 text-center rounded-2xl bg-surface-container border border-outline-variant/40 text-xs text-on-surface-variant flex flex-col items-center gap-1.5">
+        <span class="material-symbols-outlined text-[24px] text-tertiary">track_changes</span>
+        <span>No tienes metas de ahorro activas. Pulsa "Nuevo Objetivo" para comenzar.</span>
+      </div>
+    `;
+    return;
+  }
+
+  goals.forEach(g => {
+    const pct = Math.min(100, Math.round((g.current_amount / (g.target_amount || 1)) * 100));
+    const card = document.createElement('div');
+    card.className = "bg-surface-container p-3.5 rounded-xl border border-outline-variant/40 flex flex-col justify-between gap-2.5 group hover:border-primary/40 transition-all";
+    card.innerHTML = `
+      <div class="flex items-start justify-between">
+        <div class="flex items-center gap-2">
+          <div class="w-7 h-7 rounded-lg bg-surface-container-high flex items-center justify-center text-primary">
+            <span class="material-symbols-outlined text-[16px]">${escapeHtml(g.icon || 'flag')}</span>
+          </div>
+          <div class="flex flex-col">
+            <h4 class="text-xs font-semibold text-on-surface">${escapeHtml(g.title)}</h4>
+            <span class="text-[9px] font-mono text-on-surface-variant">${escapeHtml(g.category)} • ${g.target_date || 'Sin fecha'}</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-0.5">
+          <button onclick="contributeGoalPrompt(${g.id})" class="p-1 text-on-surface-variant hover:text-primary transition-colors rounded" title="Aportar a esta meta">
+            <span class="material-symbols-outlined text-[15px]">add_circle</span>
+          </button>
+          <button onclick="deleteGoalAction(${g.id})" class="opacity-0 group-hover:opacity-100 p-1 text-on-surface-variant hover:text-error transition-all rounded" title="Eliminar objetivo">
+            <span class="material-symbols-outlined text-[15px]">delete</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <div class="flex justify-between items-baseline text-xs font-mono">
+          <span class="text-primary font-semibold">€${fmt(g.current_amount)}</span>
+          <span class="text-on-surface-variant text-[10px]">de €${fmt(g.target_amount)} (${pct}%)</span>
+        </div>
+        <div class="w-full bg-surface-container-high h-1.5 rounded-full overflow-hidden">
+          <div class="bg-primary h-full rounded-full transition-all" style="width: ${pct}%;"></div>
+        </div>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+function initGoalModal() {
+  const modal = document.getElementById('modal-goal');
+  const btnOpen = document.getElementById('btn-open-goal-modal');
+  const btnClose = document.getElementById('btn-close-goal-modal');
+  const form = document.getElementById('form-goal');
+
+  if (btnOpen) btnOpen.addEventListener('click', () => modal.classList.remove('hidden'));
+  if (btnClose) btnClose.addEventListener('click', () => modal.classList.add('hidden'));
+
+  if (form) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const title = document.getElementById('goal-name').value.trim();
+      const targetAmount = parseFloat(document.getElementById('goal-target').value);
+      const currentAmount = parseFloat(document.getElementById('goal-current').value) || 0;
+      const targetDate = document.getElementById('goal-date').value || null;
+      const category = document.getElementById('goal-category').value;
+
+      const iconMap = {
+        'Viajes': 'flight',
+        'Inversión': 'trending_up',
+        'Seguridad': 'shield',
+        'Vehículo': 'directions_car',
+        'Vivienda': 'home'
+      };
+      const icon = iconMap[category] || 'flag';
+
+      try {
+        const res = await fetch('/api/goals', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: title,
+            target_amount: targetAmount,
+            current_amount: currentAmount,
+            target_date: targetDate,
+            category: category,
+            icon: icon
+          })
+        });
+
+        if (res.ok) {
+          modal.classList.add('hidden');
+          form.reset();
+          await loadAllData();
+        }
+      } catch (err) {
+        alert("Error creando objetivo: " + err.message);
+      }
+    });
+  }
+}
+
+window.contributeGoalPrompt = async function(goalId) {
+  const input = prompt("¿Qué importe deseas aportar a este objetivo (€)?");
+  if (!input) return;
+  const amount = parseFloat(input);
+  if (isNaN(amount) || amount <= 0) {
+    alert("Introduce un importe válido.");
+    return;
+  }
+
+  try {
+    const res = await fetch(`/api/goals/${goalId}/contribute`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount })
+    });
+    if (res.ok) {
+      await loadAllData();
+    }
+  } catch (err) {
+    alert("Error aportando: " + err.message);
+  }
+};
+
+window.deleteGoalAction = async function(goalId) {
+  if (!confirm("¿Deseas eliminar este objetivo de ahorro?")) return;
+  try {
+    await fetch(`/api/goals/${goalId}`, { method: 'DELETE' });
+    await loadAllData();
+  } catch (err) {
+    alert("Error eliminando objetivo: " + err.message);
+  }
+};
+
+// --- 5. Inversiones (Nivel 1: Lista Compacta + Explorador Dinámico; Nivel 2: Ficha con IA Local) ---
+let currentDetailAsset = null;
+let currentDcaAsset = null;
+
+function renderInvestments(summary, investments) {
+  document.getElementById('inv-total-value').innerText = `€${fmt(summary.invested_value)}`;
+  document.getElementById('inv-total-cost').innerText = `Coste: €${fmt(summary.invested_cost)}`;
+  document.getElementById('inv-total-profit').innerText = `+€${fmt(summary.unrealized_profit)}`;
+  document.getElementById('inv-total-return').innerText = `+${summary.profit_pct}% retorno`;
+  document.getElementById('inv-assets-count').innerText = `${investments.length}`;
+
+  const badgeCount = document.getElementById('inv-badge-count');
+  if (badgeCount) badgeCount.innerText = `${investments.length} posiciones`;
+
+  const tbody = document.getElementById('inv-table-body');
+  if (tbody) {
+    tbody.innerHTML = '';
+    if (investments.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" class="text-center py-6 text-xs text-on-surface-variant">No hay activos registrados en tu cartera. Pulsa "Añadir Activo" para empezar.</td></tr>`;
+    } else {
+      investments.forEach(inv => {
+        const isProfitable = inv.profit >= 0;
+        const pnlColor = isProfitable ? 'text-primary' : 'text-error';
+        const sign = isProfitable ? '+' : '';
+
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-surface-container-high/40 transition-colors cursor-pointer group";
+        tr.onclick = (e) => {
+          if (!e.target.closest('button')) {
+            openInvestmentDetail(inv.symbol);
+          }
+        };
+        tr.innerHTML = `
+          <td class="py-2 px-3">
+            <div class="flex items-center gap-2">
+              <span class="w-1.5 h-1.5 rounded-full ${isProfitable ? 'bg-primary' : 'bg-error'}"></span>
+              <div class="flex flex-col min-w-0">
+                <span class="font-mono font-bold text-xs text-on-surface group-hover:text-primary transition-colors">${escapeHtml(inv.symbol)}</span>
+                <span class="text-[10px] text-on-surface-variant truncate max-w-[160px]">${escapeHtml(inv.name)}</span>
+              </div>
+            </div>
+          </td>
+          <td class="py-2 px-3">
+            <span class="text-[9px] font-mono px-2 py-0.5 rounded-md border uppercase bg-surface-container border-outline-variant/50 text-on-surface-variant">${inv.asset_type}</span>
+          </td>
+          <td class="py-2 px-3 text-right font-mono text-xs text-on-surface">${inv.quantity}</td>
+          <td class="py-2 px-3 text-right font-mono text-xs text-on-surface-variant">€${fmt(inv.avg_buy_price)}</td>
+          <td class="py-2 px-3 text-right font-mono text-xs font-semibold text-on-surface">€${fmt(inv.current_price)}</td>
+          <td class="py-2 px-3 text-right font-mono text-xs font-bold text-primary">€${fmt(inv.current_val)}</td>
+          <td class="py-2 px-3 text-right font-mono text-xs font-bold ${pnlColor}">
+            ${sign}${inv.return_pct.toFixed(1)}%
+          </td>
+          <td class="py-2 px-3 text-center">
+            <div class="flex items-center justify-center gap-1.5">
+              <button onclick="event.stopPropagation(); switchMarketExplorerSymbol('${inv.symbol}')" class="px-2 py-0.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors text-[10px] font-mono flex items-center gap-1 cursor-pointer" title="Ver en gráfico interactivo inferior">
+                <span class="material-symbols-outlined text-[13px]">show_chart</span>
+                <span>Gráfico</span>
+              </button>
+              <button onclick="openInvestmentDetail('${inv.symbol}')" class="px-2 py-0.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary transition-colors text-[10px] font-mono flex items-center gap-1 cursor-pointer font-semibold" title="Abrir análisis y recomendaciones IA">
+                <span class="material-symbols-outlined text-[13px]">psychology</span>
+                <span>IA & Detalle</span>
+              </button>
+              <button onclick="event.stopPropagation(); deleteInvestment(${inv.id})" class="p-1 text-on-surface-variant hover:text-error transition-colors rounded cursor-pointer" title="Eliminar posición">
+                <span class="material-symbols-outlined text-[14px]">delete</span>
+              </button>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+  }
+
+  // Actualizar píldoras interactivas de TradingView dinámicamente
+  const pillsContainer = document.getElementById('tv-market-pills');
+  if (pillsContainer) {
+    pillsContainer.innerHTML = '';
+    // Benchmarks globales esenciales con símbolos 100% compatibles con widgets
+    const benchmarks = [
+      { sym: 'AMEX:SPY', label: 'S&P 500' },
+      { sym: 'NASDAQ:QQQ', label: 'NASDAQ' },
+      { sym: 'TVC:IBEX35', label: 'IBEX 35' }
+    ];
+
+    benchmarks.forEach(bm => {
+      const btn = document.createElement('button');
+      const isActive = currentMarketSymbol === bm.sym;
+      btn.className = `px-2.5 py-1 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer ${isActive ? 'bg-primary/20 text-primary border border-primary/30' : 'bg-surface-container/60 text-on-surface-variant hover:text-on-surface'}`;
+      btn.innerText = bm.label;
+      btn.onclick = () => switchMarketExplorerSymbol(bm.sym);
+      pillsContainer.appendChild(btn);
+    });
+
+    // Activos de la cartera del usuario
+    investments.forEach(inv => {
+      const btn = document.createElement('button');
+      const isActive = currentMarketSymbol === inv.symbol;
+      btn.className = `px-2.5 py-1 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer flex items-center gap-1 ${isActive ? 'bg-secondary/20 text-secondary border border-secondary/40 font-bold' : 'bg-surface-container/60 text-on-surface-variant hover:text-on-surface'}`;
+      btn.innerHTML = `
+        <span class="w-1.5 h-1.5 rounded-full ${inv.profit >= 0 ? 'bg-primary' : 'bg-error'}"></span>
+        <span>${escapeHtml(inv.symbol)}</span>
+      `;
+      btn.onclick = () => switchMarketExplorerSymbol(inv.symbol);
+      pillsContainer.appendChild(btn);
+    });
+  }
+
+  // Iniciar explorador de mercado si estamos en la pestaña inversiones y no en detalle
+  const invTab = document.getElementById('tab-inversiones');
+  const invDetail = document.getElementById('inv-level-detail');
+  if (invTab && !invTab.classList.contains('hidden') && (!invDetail || invDetail.classList.contains('hidden'))) {
+    initTradingViewWidget(currentMarketSymbol, 'tradingview_market_container');
+  }
+}
+
+// Mapeo exhaustivo de símbolos para TradingView (evita errores de símbolos restringidos o no encontrados)
+function resolveTradingViewSymbol(rawSymbol) {
+  if (!rawSymbol) return 'AMEX:SPY';
+  const clean = rawSymbol.trim().toUpperCase();
+
+  const symbolMap = {
+    // Benchmarks mundiales e índices
+    'SP:SPX': 'AMEX:SPY',
+    'SPX': 'AMEX:SPY',
+    'S&P 500': 'AMEX:SPY',
+    'S&P500': 'AMEX:SPY',
+    'SP500': 'AMEX:SPY',
+    'SPY': 'AMEX:SPY',
+    'AMEX:SPY': 'AMEX:SPY',
+    'FOREXCOM:SPXUSD': 'FOREXCOM:SPXUSD',
+    'NASDAQ:NDX': 'NASDAQ:QQQ',
+    'NDX': 'NASDAQ:QQQ',
+    'NASDAQ': 'NASDAQ:QQQ',
+    'NASDAQ 100': 'NASDAQ:QQQ',
+    'NASDAQ100': 'NASDAQ:QQQ',
+    'QQQ': 'NASDAQ:QQQ',
+    'NASDAQ:QQQ': 'NASDAQ:QQQ',
+    'BME:IBEX': 'TVC:IBEX35',
+    'IBEX': 'TVC:IBEX35',
+    'IBEX 35': 'TVC:IBEX35',
+    'IBEX35': 'TVC:IBEX35',
+    'BME:IBC': 'TVC:IBEX35',
+    'IBC': 'TVC:IBEX35',
+    'TVC:IBEX35': 'TVC:IBEX35',
+    // ETFs y fondos habituales
+    'VWCE': 'XETR:VWCE',
+    'VWCE (GLOBAL)': 'XETR:VWCE',
+    'VWCE(GLOBAL)': 'XETR:VWCE',
+    'XETR:VWCE': 'XETR:VWCE',
+    'IWDA': 'XETR:IWDA',
+    'CSPX': 'LSE:CSPX',
+    'SXR8': 'XETR:SXR8',
+    'AGGH': 'XETR:AGGH',
+    'XETR:AGGH': 'XETR:AGGH',
+    'EUNL': 'XETR:EUNL',
+    'VUAA': 'XETR:VUAA',
+    'SMH': 'NASDAQ:SMH',
+    'NASDAQ:SMH': 'NASDAQ:SMH',
+    'EUV': 'CBOE:EUV',
+    'CBOE:EUV': 'CBOE:EUV',
+    'DRAM': 'CBOE:DRAM',
+    'CBOE:DRAM': 'CBOE:DRAM',
+    // Criptoactivos
+    'BTC': 'BINANCE:BTCEUR',
+    'BTC/EUR': 'BINANCE:BTCEUR',
+    'BTC / EUR': 'BINANCE:BTCEUR',
+    'BTCEUR': 'BINANCE:BTCEUR',
+    'BTCUSD': 'BINANCE:BTCUSDT',
+    'BTC/USD': 'BINANCE:BTCUSDT',
+    'ETH': 'BINANCE:ETHEUR',
+    'ETH/EUR': 'BINANCE:ETHEUR',
+    'ETHEUR': 'BINANCE:ETHEUR',
+    // Acciones principales
+    'AAPL': 'NASDAQ:AAPL',
+    'MSFT': 'NASDAQ:MSFT',
+    'GOOGL': 'NASDAQ:GOOGL',
+    'GOOG': 'NASDAQ:GOOG',
+    'AMZN': 'NASDAQ:AMZN',
+    'NVDA': 'NASDAQ:NVDA',
+    'TSLA': 'NASDAQ:TSLA',
+    'META': 'NASDAQ:META'
+  };
+
+  if (symbolMap[clean]) {
+    return symbolMap[clean];
+  }
+
+  if (clean.includes(':')) {
+    const [exchange, ticker] = clean.split(':');
+    if (exchange === 'SP') return 'AMEX:SPY';
+    if (exchange === 'BME' && (ticker === 'IBEX' || ticker === 'IBC')) return 'TVC:IBEX35';
+    if (exchange === 'NASDAQ' && ticker === 'NDX') return 'NASDAQ:QQQ';
+    return clean;
+  }
+
+  return `NASDAQ:${clean}`;
+}
+
+// Widget Pro: Velocímetro de Análisis Técnico (26 Indicadores de TradingView)
+function renderTradingViewTechAnalysis(symbol, containerId) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  const tvSymbol = resolveTradingViewSymbol(symbol);
+  container.innerHTML = '';
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'tradingview-widget-container w-full h-full';
+
+  const widget = document.createElement('div');
+  widget.className = 'tradingview-widget-container__widget';
+  widget.style.width = '100%';
+  widget.style.height = '100%';
+  wrapper.appendChild(widget);
+
+  const script = document.createElement('script');
+  script.type = 'text/javascript';
+  script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-technical-analysis.js';
+  script.async = true;
+  script.innerHTML = JSON.stringify({
+    "interval": "1D",
+    "width": "100%",
+    "isTransparent": true,
+    "height": "100%",
+    "symbol": tvSymbol,
+    "showIntervalTabs": true,
+    "displayMode": "single",
+    "locale": "es",
+    "colorTheme": "dark"
+  });
+
+  wrapper.appendChild(script);
+  container.appendChild(wrapper);
+}
+
+// Widget Pro: Perfil Fundamental & Resumen de Empresa / Fondo
+function renderTradingViewSymbolProfile(symbol, containerId) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  const tvSymbol = resolveTradingViewSymbol(symbol);
+  container.innerHTML = '';
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'tradingview-widget-container w-full h-full';
+
+  const widget = document.createElement('div');
+  widget.className = 'tradingview-widget-container__widget';
+  widget.style.width = '100%';
+  widget.style.height = '100%';
+  wrapper.appendChild(widget);
+
+  const script = document.createElement('script');
+  script.type = 'text/javascript';
+  script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-symbol-profile.js';
+  script.async = true;
+  script.innerHTML = JSON.stringify({
+    "width": "100%",
+    "height": "100%",
+    "isTransparent": true,
+    "colorTheme": "dark",
+    "symbol": tvSymbol,
+    "locale": "es"
+  });
+
+  wrapper.appendChild(script);
+  container.appendChild(wrapper);
+}
+
+window.switchMarketExplorerSymbol = function(symbol) {
+  currentMarketSymbol = symbol;
+  const pills = document.querySelectorAll('#tv-market-pills button');
+  pills.forEach(b => {
+    const text = b.innerText.trim();
+    if (text.includes(symbol) || b.getAttribute('onclick')?.includes(symbol)) {
+      b.classList.add('bg-primary/20', 'text-primary', 'border', 'border-primary/30');
+      b.classList.remove('bg-surface-container/60', 'text-on-surface-variant');
+    } else {
+      b.classList.remove('bg-primary/20', 'text-primary', 'border', 'border-primary/30');
+      b.classList.add('bg-surface-container/60', 'text-on-surface-variant');
+    }
+  });
+  initTradingViewWidget(symbol, 'tradingview_market_container');
+};
+
+// Navegación Nivel 2: Ficha del Activo con IA Local
+window.openInvestmentDetail = function(symbol) {
+  currentTradingViewSymbol = symbol;
+  const asset = allInvestments.find(i => i.symbol.toUpperCase() === symbol.toUpperCase()) || {
+    symbol: symbol,
+    name: symbol,
+    current_price: 150.0,
+    current_val: 0,
+    return_pct: 0,
+    avg_buy_price: 150.0,
+    quantity: 0
+  };
+  currentDetailAsset = asset;
+
+  const hub = document.getElementById('inv-level-hub');
+  const detail = document.getElementById('inv-level-detail');
+  if (hub && detail) {
+    hub.classList.add('hidden');
+    detail.classList.remove('hidden');
+  }
+
+  document.getElementById('inv-detail-ticker').innerText = asset.symbol;
+  document.getElementById('inv-detail-name').innerText = asset.name;
+  document.getElementById('inv-detail-position-value').innerText = `Valor en cartera: €${fmt(asset.current_val)}`;
+
+  const isProf = (asset.return_pct || 0) >= 0;
+  const elRet = document.getElementById('inv-detail-return');
+  if (elRet) {
+    elRet.className = `text-xs font-mono px-2.5 py-1 rounded-full font-semibold ${isProf ? 'bg-primary/10 text-primary border border-primary/20' : 'bg-error/10 text-error border border-error/20'}`;
+    elRet.innerText = `${isProf ? '+' : ''}${(asset.return_pct || 0).toFixed(1)}%`;
+  }
+
+  // Métricas Técnicas y Rangos Estimados
+  const cur = asset.current_price || 100;
+  const highEst = (cur * 1.12).toFixed(2);
+  const lowEst = (cur * 0.88).toFixed(2);
+  const distHigh = (((cur - highEst) / highEst) * 100).toFixed(1);
+  const distLow = (((cur - lowEst) / lowEst) * 100).toFixed(1);
+
+  document.getElementById('inv-detail-high').innerText = `€${fmt(highEst)}`;
+  document.getElementById('inv-detail-high-dist').innerText = `A ${distHigh}% de techos anuales`;
+  document.getElementById('inv-detail-low').innerText = `€${fmt(lowEst)}`;
+  document.getElementById('inv-detail-low-dist').innerText = `+${distLow}% sobre suelo técnico`;
+
+  const trendEl = document.getElementById('inv-detail-trend');
+  const signalEl = document.getElementById('inv-detail-signal');
+  if (trendEl) trendEl.innerText = isProf ? "Alcista (Momentum Positivo)" : "Consolidación / Soporte";
+  if (signalEl) signalEl.innerText = isProf ? "Mantener / Vigilar Peso" : "Zona Aportación DCA";
+
+  const badgeEl = document.getElementById('inv-chat-folder-badge');
+  if (badgeEl) badgeEl.innerText = "Estrategia Inversión";
+
+  // Cargar suite Pro TradingView del activo (Gráfico interactivo + Termómetro técnico + Perfil fundamental)
+  setTimeout(() => {
+    initTradingViewWidget(symbol, 'tradingview_detail_container');
+    renderTradingViewTechAnalysis(symbol, 'tradingview_detail_gauge');
+    renderTradingViewSymbolProfile(symbol, 'tradingview_detail_profile');
+  }, 80);
+
+  // Historial de compras de este activo
+  const txTable = document.getElementById('inv-asset-tx-table');
+  if (txTable) {
+    txTable.innerHTML = '';
+    const buys = allTransactions.filter(t => t.description && t.description.toLowerCase().includes(asset.symbol.toLowerCase()));
+    if (buys.length === 0) {
+      txTable.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-xs text-on-surface-variant">Posición consolidada inicial (${asset.quantity} uds registradas a precio medio de €${fmt(asset.avg_buy_price)}).</td></tr>`;
+    } else {
+      buys.forEach(b => {
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-surface-container-high/40 transition-colors";
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 font-mono text-xs text-on-surface-variant">${b.date}</td>
+          <td class="py-2.5 px-3 text-xs text-primary font-medium">Compra de Títulos</td>
+          <td class="py-2.5 px-3 text-right font-mono text-xs">${asset.quantity}</td>
+          <td class="py-2.5 px-3 text-right font-mono text-xs">€${fmt(asset.avg_buy_price)}</td>
+          <td class="py-2.5 px-3 text-right font-mono text-xs font-semibold text-on-surface">€${fmt(b.amount)}</td>
+        `;
+        txTable.appendChild(tr);
+      });
+    }
+  }
+};
+
+// Obtener o crear una sesión de chat dedicada para el activo en la carpeta "Estrategia Inversión"
+async function getOrCreateInvestmentChatSession(symbol, name) {
+  const symUpper = (symbol || '').toUpperCase().trim();
+  const cleanName = name || symUpper;
+  const targetId = `inv_chat_${symUpper.toLowerCase()}`;
+
+  // 1. Buscar si ya existe la sesión en la lista actual
+  let session = allSessions.find(s => s.id === targetId || (s.title && s.title.includes(`Inversión: ${symUpper}`)));
+
+  if (!session) {
+    // 2. Crear sesión en el backend vinculada a 'Estrategia Inversión'
+    try {
+      const resp = await fetch('/api/chat/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: targetId,
+          title: `Inversión: ${symUpper} (${cleanName})`,
+          persona: 'inversiones',
+          icon: 'monitoring',
+          project: 'Estrategia Inversión'
+        })
+      });
+      const res = await resp.json();
+      if (res.success) {
+        await loadChatSessions();
+        session = allSessions.find(s => s.id === targetId) || { id: targetId, title: `Inversión: ${symUpper}` };
+      }
+    } catch (e) {
+      console.error("Error creando sesión dedicada de inversión:", e);
+    }
+  }
+
+  return session || { id: targetId };
+}
+
+// Disparar auditoría de la IA mandándola directamente al Chat del activo
+window.runInvestmentAiAnalysis = async function() {
+  if (!currentDetailAsset) return;
+  const asset = currentDetailAsset;
+  const isProf = (asset.return_pct || 0) >= 0;
+
+  // 1. Obtener o crear sesión dedicada de la inversión
+  const session = await getOrCreateInvestmentChatSession(asset.symbol, asset.name);
+  activeSessionId = session.id;
+
+  // 2. Navegar directamente a la pestaña de Chat y cargar la sesión
+  switchTab('chat');
+  await loadChatSessions();
+  await loadChatHistory();
+
+  // 3. Fijar el especialista en Inversiones
+  const roleDropdown = document.getElementById('chat-persona-dropdown');
+  if (roleDropdown) roleDropdown.value = 'inversiones';
+  selectRole('inversiones');
+
+  // 4. Preparar el prompt forense institucional completo y enviarlo inmediatamente
+  const auditPrompt = `Realiza un informe forense y estratégico institucional completo para mi posición en ${asset.symbol} (${asset.name}). Tengo ${asset.quantity} títulos comprados a un precio medio de €${fmt(asset.avg_buy_price)} (cotización actual €${fmt(asset.current_price)}, rentabilidad acumulada ${isProf ? '+' : ''}${(asset.return_pct || 0).toFixed(1)}%).
+
+CRITERIOS OBLIGATORIOS PARA TU ANÁLISIS:
+1. Recuerda que en España los ETFs NO son traspasables (tributan al 19%-28% en el IRPF por cualquier venta). Evalúa si compensa vender o si el rebalanceo debe hacerse mediante aportaciones de ahorro nuevo (DCA).
+2. Analiza el riesgo divisa real (las empresas subyacentes cotizan en USD y otras divisas, aunque el ETF cotice en EUR).
+3. No confundas mi precio medio personal de compra con una sobrevaloración del mercado global.
+4. Diferencia estrictamente entre activos seguros/defensivos (renta fija de calidad, fondos monetarios) y activos especulativos de alta volatilidad (criptomonedas).
+5. Ten en cuenta la liquidez disponible real en mis cuentas antes de sugerir aportaciones.`;
+
+  const chatInput = document.getElementById('chat-input');
+  if (chatInput) {
+    chatInput.value = auditPrompt;
+    sendMessage();
+  }
+};
+
+// Abrir la conversación dedicada del activo para hacer consultas libres
+window.askChatAboutCurrentInvestment = async function() {
+  if (!currentDetailAsset) return;
+  const asset = currentDetailAsset;
+
+  // 1. Obtener o crear la misma sesión dedicada de esta inversión
+  const session = await getOrCreateInvestmentChatSession(asset.symbol, asset.name);
+  activeSessionId = session.id;
+
+  // 2. Navegar directamente al Chat
+  switchTab('chat');
+  await loadChatSessions();
+  await loadChatHistory();
+
+  // 3. Fijar especialista inversiones
+  const roleDropdown = document.getElementById('chat-persona-dropdown');
+  if (roleDropdown) roleDropdown.value = 'inversiones';
+  selectRole('inversiones');
+
+  // 4. Dejar el input listo y enfocado para el usuario
+  const chatInput = document.getElementById('chat-input');
+  if (chatInput) {
+    chatInput.value = `¿Cuál es la estrategia óptima para ampliar o rebalancear mi posición en ${asset.symbol} (${asset.name}) según el ciclo actual?`;
+    chatInput.focus();
+  }
+};
+
+// Modal de Aportación Rápida DCA
+window.openDcaModal = function(symbol) {
+  const asset = allInvestments.find(i => i.symbol.toUpperCase() === (symbol || '').toUpperCase()) || currentDetailAsset;
+  if (!asset) return;
+  currentDcaAsset = asset;
+
+  document.getElementById('dca-modal-ticker').innerText = asset.symbol;
+  document.getElementById('dca-modal-name').innerText = asset.name;
+  document.getElementById('dca-buy-price').value = asset.current_price || 0;
+  document.getElementById('dca-buy-qty').value = '';
+
+  // Cargar cuentas bancarias disponibles
+  const accSelect = document.getElementById('dca-buy-account');
+  if (accSelect) {
+    accSelect.innerHTML = `<option value="">Sin cargo en cuenta (solo registrar compra)</option>`;
+    allAccounts.forEach(a => {
+      accSelect.innerHTML += `<option value="${a.id}">${escapeHtml(a.name)} (Saldo: €${fmt(a.balance)})</option>`;
+    });
+  }
+
+  updateDcaSimulation();
+  const modal = document.getElementById('modal-add-dca');
+  if (modal) modal.classList.remove('hidden');
+};
+
+window.openDcaModalCurrent = function() {
+  if (currentDetailAsset) {
+    openDcaModal(currentDetailAsset.symbol);
+  }
+};
+
+window.closeDcaModal = function() {
+  const modal = document.getElementById('modal-add-dca');
+  if (modal) modal.classList.add('hidden');
+};
+
+window.updateDcaSimulation = function() {
+  if (!currentDcaAsset) return;
+  const addQty = parseFloat(document.getElementById('dca-buy-qty').value) || 0;
+  const buyPrice = parseFloat(document.getElementById('dca-buy-price').value) || 0;
+
+  const oldQty = parseFloat(currentDcaAsset.quantity) || 0;
+  const oldAvg = parseFloat(currentDcaAsset.avg_buy_price) || 0;
+
+  const newQty = oldQty + addQty;
+  const newAvg = newQty > 0 ? ((oldQty * oldAvg) + (addQty * buyPrice)) / newQty : oldAvg;
+  const totalCost = addQty * buyPrice;
+
+  document.getElementById('dca-sim-cost').innerText = `€${fmt(totalCost)}`;
+  document.getElementById('dca-sim-new-qty').innerText = `${oldQty} ➔ ${newQty.toFixed(4)} títulos`;
+  
+  const avgDiff = newAvg - oldAvg;
+  const avgDiffStr = avgDiff <= 0 ? `(${fmt(avgDiff)} €)` : `(+${fmt(avgDiff)} €)`;
+  document.getElementById('dca-sim-new-avg').innerText = `€${fmt(newAvg)} ${avgDiffStr}`;
+};
+
+// Formulario de confirmación DCA
+function initDcaForm() {
+  const form = document.getElementById('form-dca-buy');
+  if (!form) return;
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!currentDcaAsset) return;
+
+    const qty = parseFloat(document.getElementById('dca-buy-qty').value);
+    const price = parseFloat(document.getElementById('dca-buy-price').value);
+    const accountId = document.getElementById('dca-buy-account').value || null;
+
+    if (!qty || qty <= 0 || !price || price <= 0) {
+      alert("Por favor introduce una cantidad y precio válidos.");
+      return;
+    }
+
+    const btn = document.getElementById('btn-submit-dca');
+    if (btn) btn.disabled = true;
+
+    try {
+      const resp = await fetch(`/api/investments/${encodeURIComponent(currentDcaAsset.symbol)}/dca-buy`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          quantity: qty,
+          buy_price: price,
+          account_id: accountId
+        })
+      });
+      const res = await resp.json();
+
+      if (res.success) {
+        closeDcaModal();
+        await loadAllData();
+        if (currentDetailAsset && currentDetailAsset.symbol === currentDcaAsset.symbol) {
+          openInvestmentDetail(currentDcaAsset.symbol);
+        }
+        alert(`¡Aportación registrada! Nueva posición: ${res.new_quantity} títulos a un precio medio ponderado de €${fmt(res.new_avg_price)}.`);
+      } else {
+        alert("Error al registrar aportación: " + (res.error || "Error desconocido"));
+      }
+    } catch (err) {
+      alert("Error de conexión: " + err.message);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+}
+
+window.closeInvestmentDetail = function() {
+  const hub = document.getElementById('inv-level-hub');
+  const detail = document.getElementById('inv-level-detail');
+  if (hub && detail) {
+    detail.classList.add('hidden');
+    hub.classList.remove('hidden');
+  }
+};
+
+function initTradingViewWidget(symbol, containerId) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+
+  // Reintento resiliente si la librería externa aún no ha terminado de cargar en el navegador
+  if (!window.TradingView) {
+    setTimeout(() => initTradingViewWidget(symbol, containerId), 200);
+    return;
+  }
+
+  container.innerHTML = '';
+  const tvSymbol = resolveTradingViewSymbol(symbol);
+
+  new TradingView.widget({
+    "autosize": true,
+    "symbol": tvSymbol,
+    "interval": "D",
+    "timezone": "Europe/Madrid",
+    "theme": "dark",
+    "style": "1",
+    "locale": "es",
+    "toolbar_bg": "#0f131c",
+    "enable_publishing": false,
+    "hide_top_toolbar": false,
+    "hide_legend": false,
+    "save_image": false,
+    "container_id": containerId,
+    "studies": [
+      "STD;SMA",
+      "STD;RSI"
+    ],
+    "withdateranges": true,
+    "details": true,
+    "allow_symbol_change": true,
+    "show_popup_button": true,
+    "popup_width": "1000",
+    "popup_height": "650"
+  });
+}
+
+// --- 6. Cuentas & Tesorería (Rosco de Gastos + Detalle Enriquecido) ---
+function renderAccounts(accounts) {
+  const container = document.getElementById('accounts-cards-container');
+  if (!container) return;
+  container.innerHTML = '';
+
+  if (accounts.length === 0) {
+    container.innerHTML = `
+      <div class="col-span-3 p-6 text-center rounded-2xl bg-surface-container border border-outline-variant/40 text-xs text-on-surface-variant">
+        No tienes cuentas registradas. Pulsa en "Nueva Cuenta" para dar de alta tu cuenta corriente o fondo de ahorro.
+      </div>
+    `;
+    return;
+  }
+
+  accounts.forEach(acc => {
+    const isSavings = acc.type === 'savings';
+    const isEmergency = acc.type === 'emergency';
+    const card = document.createElement('div');
+    card.className = "relative overflow-hidden rounded-2xl bg-surface-container-low border border-outline-variant/60 p-5 flex flex-col justify-between h-48 group hover:border-primary/40 transition-all shadow-sm cursor-pointer";
+    card.onclick = (e) => {
+      if (!e.target.closest('button')) {
+        openAccountDetail(acc.id);
+      }
+    };
+
+    const badge = isSavings
+      ? `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-secondary/15 text-secondary border border-secondary/30 font-semibold">${acc.interest_rate}% TAE</span>`
+      : isEmergency
+      ? `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-tertiary/15 text-tertiary border border-tertiary/30 font-semibold">Bóveda 6 Meses</span>`
+      : `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 font-semibold">Operativa</span>`;
+
+    card.innerHTML = `
+      <div class="flex justify-between items-start">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-surface-container flex items-center justify-center text-primary group-hover:scale-105 transition-transform">
+            <span class="material-symbols-outlined text-[20px]">${acc.icon || 'account_balance'}</span>
+          </div>
+          <div class="flex flex-col">
+            <h4 class="text-sm font-semibold text-on-surface group-hover:text-primary transition-colors">${escapeHtml(acc.name)}</h4>
+            <span class="text-[10px] font-mono text-on-surface-variant uppercase">${acc.type}</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          ${badge}
+          <button onclick="deleteAccount(${acc.id})" class="opacity-0 group-hover:opacity-100 p-1 text-on-surface-variant hover:text-error transition-all rounded" title="Eliminar cuenta">
+            <span class="material-symbols-outlined text-[16px]">delete</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="my-auto flex flex-col">
+        <span class="text-2xl font-bold font-sans text-on-surface">€${fmt(acc.balance)}</span>
+      </div>
+
+      <div class="flex items-center justify-between text-[11px] font-mono text-on-surface-variant pt-2 border-t border-outline-variant/40">
+        <span>Acceder al extracto</span>
+        <span class="material-symbols-outlined text-[16px] text-primary group-hover:translate-x-1 transition-transform">arrow_forward</span>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+// Render Desglose de Gastos por Categoría con Rosco (Chart.js)
+function renderCategoryExpenses(categories) {
+  const container = document.getElementById('category-expenses-container');
+  if (!container) return;
+  container.innerHTML = '';
+
+  const totalMonthExpense = categories.reduce((sum, c) => sum + c.total, 0) || 1;
+  const palette = ['#4edea3', '#38bdf8', '#d0bcff', '#f87171', '#fbbf24', '#80d5d4', '#a78bfa'];
+
+  // Actualizar Donut Chart
+  const canvas = document.getElementById('categoryExpensesDonutChart');
+  if (canvas && window.Chart) {
+    const ctx = canvas.getContext('2d');
+    if (categoryDonutChartInstance) categoryDonutChartInstance.destroy();
+
+    categoryDonutChartInstance = new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: categories.map(c => c.category),
+        datasets: [{
+          data: categories.map(c => c.total),
+          backgroundColor: palette.slice(0, categories.length),
+          borderColor: '#0f131c',
+          borderWidth: 2,
+          hoverOffset: 4
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: 'rgba(15, 19, 28, 0.95)',
+            borderColor: 'rgba(255, 255, 255, 0.1)',
+            borderWidth: 1,
+            callbacks: {
+              label: (ctx) => ` €${fmt(ctx.parsed)} (${((ctx.parsed / totalMonthExpense) * 100).toFixed(0)}%)`
+            }
+          }
+        },
+        cutout: '70%'
+      }
+    });
+  }
+
+  // Lista compacta con barra de color
+  categories.forEach((c, idx) => {
+    const pct = ((c.total / totalMonthExpense) * 100).toFixed(0);
+    const color = palette[idx % palette.length];
+    const row = document.createElement('div');
+    row.className = "flex items-center justify-between text-xs py-1 border-b border-outline-variant/30";
+    row.innerHTML = `
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${color}"></span>
+        <span class="font-medium text-on-surface">${escapeHtml(c.category)}</span>
+      </div>
+      <div class="flex items-center gap-2 font-mono">
+        <span class="text-on-surface-variant text-[11px]">${pct}%</span>
+        <span class="font-semibold text-on-surface">€${fmt(c.total)}</span>
+      </div>
+    `;
+    container.appendChild(row);
+  });
+}
+
+let txShowAll = false;
+
+// Render Ledger de Transacciones
+function renderTransactions(txs) {
+  const tbody = document.getElementById('tx-table-body');
+  if (!tbody) return;
+  tbody.innerHTML = '';
+
+  let filtered = txs;
+  if (txCurrentFilter === 'expense') filtered = txs.filter(t => t.type === 'expense' && t.category !== 'Transferencia');
+  if (txCurrentFilter === 'income') filtered = txs.filter(t => t.type === 'income' && t.category !== 'Transferencia');
+  if (txCurrentFilter === 'transfer') filtered = txs.filter(t => t.category === 'Transferencia');
+
+  const countLabel = document.getElementById('tx-table-count-label');
+  const btnToggle = document.getElementById('btn-toggle-all-txs');
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-xs text-on-surface-variant">No hay movimientos coincidentes.</td></tr>`;
+    if (countLabel) countLabel.innerText = '0 movimientos';
+    if (btnToggle) btnToggle.innerText = '';
+    return;
+  }
+
+  const MAX_RECENT = 12;
+  const displayTxs = txShowAll ? filtered : filtered.slice(0, MAX_RECENT);
+
+  if (countLabel) {
+    if (filtered.length > MAX_RECENT) {
+      countLabel.innerText = txShowAll 
+        ? `Mostrando todos (${filtered.length} movimientos)` 
+        : `Mostrando los últimos ${displayTxs.length} de ${filtered.length} movimientos`;
+    } else {
+      countLabel.innerText = `${filtered.length} movimiento(s)`;
+    }
+  }
+
+  if (btnToggle) {
+    if (filtered.length > MAX_RECENT) {
+      btnToggle.innerText = txShowAll ? 'Ver solo últimos 12' : `Ver todos (${filtered.length})`;
+      btnToggle.classList.remove('hidden');
+    } else {
+      btnToggle.innerText = '';
+      btnToggle.classList.add('hidden');
+    }
+  }
+
+  displayTxs.forEach(tx => {
+    const isTransfer = tx.category === 'Transferencia';
+    const isIncome = tx.type === 'income';
+    const sign = isTransfer ? '⇄ ' : (isIncome ? '+' : '-');
+    const color = isTransfer ? 'text-secondary' : (isIncome ? 'text-primary' : 'text-on-surface');
+    const icon = isTransfer ? 'sync_alt' : (isIncome ? 'south_west' : 'shopping_bag');
+    const iconBg = isTransfer ? 'bg-secondary/15 text-secondary' : (isIncome ? 'bg-primary/15 text-primary' : 'bg-surface-container-high text-on-surface-variant');
+
+    const tr = document.createElement('tr');
+    tr.className = "hover:bg-surface-container-high/40 transition-colors";
+    tr.innerHTML = `
+      <td class="py-2 px-3 min-w-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="w-6 h-6 rounded-lg ${iconBg} flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[13px]">${icon}</span>
+          </div>
+          <span class="text-xs font-medium text-on-surface truncate max-w-[200px] lg:max-w-[240px]" title="${escapeHtml(tx.description || tx.category)}">${escapeHtml(tx.description || tx.category)}</span>
+        </div>
+      </td>
+      <td class="py-2 px-3 text-xs text-on-surface-variant font-mono whitespace-nowrap w-28 truncate" title="${escapeHtml(tx.account_name || 'Bóveda')}">${escapeHtml(tx.account_name || 'Bóveda')}</td>
+      <td class="py-2 px-3 whitespace-nowrap w-32">
+        <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface-container border border-outline-variant/60 text-on-surface inline-block truncate max-w-[120px]">
+          ${escapeHtml(tx.category)}
+        </span>
+      </td>
+      <td class="py-2 px-3 text-xs text-on-surface-variant font-mono whitespace-nowrap w-24 text-center" title="${tx.date}">${formatCompactDate(tx.date) || tx.date}</td>
+      <td class="py-2 px-3 text-right font-mono text-xs font-semibold ${color} whitespace-nowrap w-32">
+        ${sign}€${fmt(tx.amount)}
+      </td>
+      <td class="py-2 px-2 text-center w-12 whitespace-nowrap">
+        <button onclick="deleteTransaction(${tx.id})" class="p-1 text-on-surface-variant hover:text-error transition-colors rounded" title="Eliminar movimiento">
+          <span class="material-symbols-outlined text-[16px]">delete</span>
+        </button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+window.toggleAllTransactionsView = function() {
+  txShowAll = !txShowAll;
+  renderTransactions(allTransactions);
+};
+
+// Filtro de tipo en transacciones (Pills)
+document.addEventListener('click', (e) => {
+  if (e.target.matches('#tx-filter-pills button')) {
+    const pills = document.querySelectorAll('#tx-filter-pills button');
+    pills.forEach(p => p.className = "px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface transition-colors");
+    e.target.className = "px-2.5 py-1 rounded-lg font-medium bg-primary/20 text-primary transition-colors";
+    txCurrentFilter = e.target.getAttribute('data-filter');
+    renderTransactions(allTransactions);
+  }
+});
+
+const searchInput = document.getElementById('tx-search-input');
+if (searchInput) {
+  searchInput.addEventListener('input', (e) => {
+    const query = e.target.value.toLowerCase();
+    const filtered = allTransactions.filter(tx => 
+      (tx.description && tx.description.toLowerCase().includes(query)) ||
+      (tx.category && tx.category.toLowerCase().includes(query))
+    );
+    renderTransactions(filtered);
+  });
+}
+
+function populateAccountsDropdown(accounts) {
+  ['tx-account', 'transfer-from-account', 'transfer-to-account'].forEach(selId => {
+    const sel = document.getElementById(selId);
+    if (!sel) return;
+    sel.innerHTML = '';
+    accounts.forEach(acc => {
+      const opt = document.createElement('option');
+      opt.value = acc.id;
+      opt.innerText = `${acc.name} (€${fmt(acc.balance)})`;
+      sel.appendChild(opt);
+    });
+  });
+}
+
+// --- 7. Detalle de Cuenta Individual Enriquecido (Nivel 2) ---
+window.openAccountDetail = async function(accountId) {
+  activeAccountId = accountId;
+  const hub = document.getElementById('accounts-level-hub');
+  const detail = document.getElementById('accounts-level-detail');
+  if (hub && detail) {
+    hub.classList.add('hidden');
+    detail.classList.remove('hidden');
+  }
+
+  try {
+    const res = await fetch(`/api/accounts/${accountId}/detail-stats`);
+    const stats = await res.json();
+    const acc = stats.account;
+
+    document.getElementById('acc-detail-name').innerText = acc.name;
+    document.getElementById('acc-detail-type').innerText = acc.type;
+    document.getElementById('acc-detail-balance').innerText = `€${fmt(acc.balance)}`;
+
+    document.getElementById('acc-detail-income').innerText = `€${fmt(stats.current_income)}`;
+    const incComp = document.getElementById('acc-detail-income-compare');
+    if (incComp) {
+      const sign = stats.income_change_pct >= 0 ? '+' : '';
+      incComp.innerText = `${sign}${stats.income_change_pct}% vs mes anterior`;
+      incComp.className = `text-[10px] font-mono ${stats.income_change_pct >= 0 ? 'text-primary' : 'text-error'}`;
+    }
+
+    document.getElementById('acc-detail-expense').innerText = `€${fmt(stats.current_expense)}`;
+    const expComp = document.getElementById('acc-detail-expense-compare');
+    if (expComp) {
+      const sign = stats.expense_change_pct >= 0 ? '+' : '';
+      expComp.innerText = `${sign}${stats.expense_change_pct}% vs mes anterior`;
+      expComp.className = `text-[10px] font-mono ${stats.expense_change_pct <= 0 ? 'text-primary' : 'text-error'}`;
+    }
+
+    document.getElementById('acc-detail-net-savings').innerText = `€${fmt(stats.monthly_savings)}`;
+
+    // Gráfica de evolución de esta cuenta
+    loadAccountTimelineChart(accountTimelineCurrentView, accountId);
+
+    // Desglose de gastos de esta cuenta
+    const catContainer = document.getElementById('acc-detail-categories-list');
+    if (catContainer) {
+      catContainer.innerHTML = '';
+      if (stats.categories.length === 0) {
+        catContainer.innerHTML = `<span class="text-xs text-on-surface-variant py-4 text-center">Sin gastos este mes.</span>`;
+      } else {
+        const totalExp = stats.categories.reduce((s, c) => s + c.total, 0) || 1;
+        stats.categories.forEach(c => {
+          const pct = ((c.total / totalExp) * 100).toFixed(0);
+          const row = document.createElement('div');
+          row.className = "flex justify-between items-center text-xs py-1.5 border-b border-outline-variant/30";
+          row.innerHTML = `
+            <span class="font-medium text-on-surface">${escapeHtml(c.category)}</span>
+            <div class="flex items-center gap-2 font-mono">
+              <span class="text-[10px] text-on-surface-variant">${pct}%</span>
+              <span class="font-semibold text-primary">€${fmt(c.total)}</span>
+            </div>
+          `;
+          catContainer.appendChild(row);
+        });
+      }
+    }
+
+    // Movimientos de esta cuenta
+    const tbody = document.getElementById('acc-detail-tx-body');
+    if (tbody) {
+      tbody.innerHTML = '';
+      if (stats.transactions.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-xs text-on-surface-variant">Sin movimientos registrados en esta cuenta.</td></tr>`;
+      } else {
+        const MAX_DETAIL_RECENT = 12;
+        const visibleDetailTxs = stats.transactions.slice(0, MAX_DETAIL_RECENT);
+        visibleDetailTxs.forEach(tx => {
+          const isTransfer = tx.category === 'Transferencia';
+          const isIncome = tx.type === 'income';
+          const sign = isTransfer ? '⇄ ' : (isIncome ? '+' : '-');
+          const color = isTransfer ? 'text-secondary' : (isIncome ? 'text-primary' : 'text-on-surface');
+
+          const tr = document.createElement('tr');
+          tr.className = "hover:bg-surface-container-high/40 transition-colors";
+          tr.innerHTML = `
+            <td class="py-2 px-3 text-xs font-medium text-on-surface min-w-0">
+              <span class="truncate max-w-[200px] lg:max-w-[260px] block" title="${escapeHtml(tx.description || tx.category)}">${escapeHtml(tx.description || tx.category)}</span>
+            </td>
+            <td class="py-2 px-3 whitespace-nowrap w-32">
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface-container border border-outline-variant/60 text-on-surface inline-block truncate max-w-[120px]">
+                ${escapeHtml(tx.category)}
+              </span>
+            </td>
+            <td class="py-2 px-3 text-xs text-on-surface-variant font-mono whitespace-nowrap w-24 text-center" title="${tx.date}">${formatCompactDate(tx.date) || tx.date}</td>
+            <td class="py-2 px-3 text-right font-mono text-xs font-semibold ${color} whitespace-nowrap w-32">${sign}€${fmt(tx.amount)}</td>
+            <td class="py-2 px-2 text-center w-12 whitespace-nowrap">
+              <button onclick="deleteTransaction(${tx.id})" class="p-1 text-on-surface-variant hover:text-error transition-colors rounded" title="Eliminar movimiento">
+                <span class="material-symbols-outlined text-[16px]">delete</span>
+              </button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+    }
+  } catch (err) {
+    console.error("Error cargando detalle de cuenta:", err);
+  }
+};
+
+window.closeAccountDetail = function() {
+  activeAccountId = null;
+  const hub = document.getElementById('accounts-level-hub');
+  const detail = document.getElementById('accounts-level-detail');
+  if (hub && detail) {
+    detail.classList.add('hidden');
+    hub.classList.remove('hidden');
+  }
+};
+
+window.openTransferWithSource = function() {
+  if (activeAccountId) {
+    const sel = document.getElementById('transfer-from-account');
+    if (sel) sel.value = activeAccountId;
+  }
+  document.getElementById('modal-transfer')?.classList.remove('hidden');
+};
+
+window.openTxWithAccount = function() {
+  if (activeAccountId) {
+    const sel = document.getElementById('tx-account');
+    if (sel) sel.value = activeAccountId;
+  }
+  document.getElementById('modal-transaction')?.classList.remove('hidden');
+};
+
+window.switchAccountTimelineView = function(view) {
+  accountTimelineCurrentView = view;
+  const pills = document.querySelectorAll('#account-chart-pills button');
+  pills.forEach(p => {
+    if (p.getAttribute('data-view') === view) {
+      p.className = "px-2.5 py-1 rounded-lg font-medium bg-primary/20 text-primary";
+    } else {
+      p.className = "px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface";
+    }
+  });
+  if (activeAccountId) {
+    loadAccountTimelineChart(view, activeAccountId);
+  }
+};
+
+async function loadAccountTimelineChart(view, accountId) {
+  try {
+    const res = await fetch(`/api/timeline?view=${view}&account_id=${accountId}`);
+    const data = await res.json();
+    renderAccountTimelineChart(data);
+  } catch (e) {
+    console.error("Error timeline cuenta:", e);
+  }
+}
+
+function renderAccountTimelineChart(data) {
+  const canvas = document.getElementById('accountTimelineChart');
+  if (!canvas || !window.Chart) return;
+  const ctx = canvas.getContext('2d');
+
+  if (accountChartInstance) {
+    accountChartInstance.destroy();
+  }
+
+  const gradient = ctx.createLinearGradient(0, 0, 0, 220);
+  gradient.addColorStop(0, 'rgba(78, 222, 163, 0.25)');
+  gradient.addColorStop(1, 'rgba(78, 222, 163, 0.0)');
+
+  accountChartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.labels,
+      datasets: [
+        {
+          label: 'Saldo de Cuenta',
+          data: data.net_worth,
+          borderColor: '#4edea3',
+          backgroundColor: gradient,
+          borderWidth: 2.5,
+          tension: 0.35,
+          fill: true,
+          pointBackgroundColor: '#4edea3',
+          pointBorderColor: '#0f131c',
+          pointRadius: 3
+        },
+        {
+          label: 'Ingresos',
+          data: data.income,
+          borderColor: '#38bdf8',
+          borderWidth: 1.5,
+          borderDash: [4, 4],
+          pointRadius: 2
+        },
+        {
+          label: 'Gastos',
+          data: data.expense,
+          borderColor: '#f87171',
+          borderWidth: 1.5,
+          borderDash: [4, 4],
+          pointRadius: 2
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          position: 'top',
+          align: 'end',
+          labels: { boxWidth: 8, boxHeight: 8, font: { family: 'JetBrains Mono', size: 9 }, color: '#8e9099' }
+        },
+        tooltip: {
+          backgroundColor: 'rgba(15, 19, 28, 0.95)',
+          callbacks: { label: (ctx) => ` ${ctx.dataset.label}: €${fmt(ctx.parsed.y)}` }
+        }
+      },
+      scales: {
+        x: { grid: { color: 'rgba(255, 255, 255, 0.03)' }, ticks: { color: '#8e9099', font: { family: 'JetBrains Mono', size: 9 } } },
+        y: { grid: { color: 'rgba(255, 255, 255, 0.03)' }, ticks: { color: '#8e9099', font: { family: 'JetBrains Mono', size: 9 }, callback: (v) => '€' + (v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v) } }
+      }
+    }
+  });
+}
+
+// --- 8. Modales y Operaciones CRUD ---
+function initModals() {
+  const modalTx = document.getElementById('modal-transaction');
+  const btnOpenTx1 = document.getElementById('btn-open-tx-modal');
+  const btnOpenTx2 = document.getElementById('btn-open-tx-modal-2');
+  const btnCloseTx = document.getElementById('btn-close-tx-modal');
+  const formTx = document.getElementById('form-transaction');
+  let txType = 'expense';
+
+  const btnExpense = document.getElementById('tx-type-expense');
+  const btnIncome = document.getElementById('tx-type-income');
+
+  if (btnExpense && btnIncome) {
+    btnExpense.addEventListener('click', () => {
+      txType = 'expense';
+      btnExpense.className = "flex-1 py-2 rounded-xl bg-error/20 text-error border border-error/40 font-medium text-xs transition-all";
+      btnIncome.className = "flex-1 py-2 rounded-xl bg-surface-container text-on-surface-variant hover:text-on-surface font-medium text-xs transition-all";
+    });
+    btnIncome.addEventListener('click', () => {
+      txType = 'income';
+      btnIncome.className = "flex-1 py-2 rounded-xl bg-primary/20 text-primary border border-primary/40 font-medium text-xs transition-all";
+      btnExpense.className = "flex-1 py-2 rounded-xl bg-surface-container text-on-surface-variant hover:text-on-surface font-medium text-xs transition-all";
+    });
+  }
+
+  [btnOpenTx1, btnOpenTx2].forEach(btn => {
+    if (btn) btn.addEventListener('click', () => modalTx.classList.remove('hidden'));
+  });
+  if (btnCloseTx) btnCloseTx.addEventListener('click', () => modalTx.classList.add('hidden'));
+
+  if (formTx) {
+    formTx.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const amount = parseFloat(document.getElementById('tx-amount').value);
+      const accountId = parseInt(document.getElementById('tx-account').value);
+      const category = document.getElementById('tx-category').value;
+      const description = document.getElementById('tx-desc').value;
+
+      try {
+        const res = await fetch('/api/transactions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            account_id: accountId,
+            type: txType,
+            amount: amount,
+            category: category,
+            description: description
+          })
+        });
+        if (res.ok) {
+          modalTx.classList.add('hidden');
+          formTx.reset();
+          await loadAllData();
+          if (activeAccountId) openAccountDetail(activeAccountId);
+        }
+      } catch (err) {
+        alert("Error guardando movimiento: " + err.message);
+      }
+    });
+  }
+
+  // Modal Activo de Inversión
+  const modalInv = document.getElementById('modal-investment');
+  const btnOpenInv1 = document.getElementById('btn-open-asset-modal');
+  const btnOpenInv2 = document.getElementById('btn-open-asset-modal-2');
+  const btnCloseInv = document.getElementById('btn-close-asset-modal');
+  const formInv = document.getElementById('form-investment');
+
+  [btnOpenInv1, btnOpenInv2].forEach(btn => {
+    if (btn) btn.addEventListener('click', () => modalInv.classList.remove('hidden'));
+  });
+  if (btnCloseInv) btnCloseInv.addEventListener('click', () => modalInv.classList.add('hidden'));
+
+  if (formInv) {
+    formInv.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const symbol = document.getElementById('inv-symbol').value.trim();
+      const name = document.getElementById('inv-name').value.trim();
+      const assetType = document.getElementById('inv-type').value;
+      const qty = parseFloat(document.getElementById('inv-qty').value);
+      const buyPrice = parseFloat(document.getElementById('inv-buy-price').value);
+      const currentPrice = parseFloat(document.getElementById('inv-current-price').value);
+      const target = parseFloat(document.getElementById('inv-target').value) || 0;
+
+      try {
+        const res = await fetch('/api/investments', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            symbol: symbol,
+            name: name,
+            asset_type: assetType,
+            quantity: qty,
+            avg_buy_price: buyPrice,
+            current_price: currentPrice,
+            allocation_target: target
+          })
+        });
+        if (res.ok) {
+          modalInv.classList.add('hidden');
+          formInv.reset();
+          await loadAllData();
+        }
+      } catch (err) {
+        alert("Error guardando activo: " + err.message);
+      }
+    });
+  }
+
+  // Modal Nueva Cuenta
+  const modalAcc = document.getElementById('modal-account');
+  const btnOpenAcc = document.getElementById('btn-open-account-modal');
+  const btnCloseAcc = document.getElementById('btn-close-account-modal');
+  const formAcc = document.getElementById('form-account');
+
+  if (btnOpenAcc) btnOpenAcc.addEventListener('click', () => modalAcc.classList.remove('hidden'));
+  if (btnCloseAcc) btnCloseAcc.addEventListener('click', () => modalAcc.classList.add('hidden'));
+
+  if (formAcc) {
+    formAcc.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('acc-name').value.trim();
+      const type = document.getElementById('acc-type').value;
+      const balance = parseFloat(document.getElementById('acc-balance').value);
+      const tae = parseFloat(document.getElementById('acc-tae').value) || 0;
+      const goal = parseFloat(document.getElementById('acc-goal').value) || 0;
+
+      try {
+        const res = await fetch('/api/accounts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: name,
+            type: type,
+            balance: balance,
+            interest_rate: tae,
+            goal_amount: goal
+          })
+        });
+        if (res.ok) {
+          modalAcc.classList.add('hidden');
+          formAcc.reset();
+          await loadAllData();
+        }
+      } catch (err) {
+        alert("Error creando cuenta: " + err.message);
+      }
+    });
+  }
+}
+
+// Modal Transferencia entre Cuentas
+function initTransferModal() {
+  const modalTransfer = document.getElementById('modal-transfer');
+  const btnOpen = document.getElementById('btn-open-transfer-modal');
+  const btnClose = document.getElementById('btn-close-transfer-modal');
+  const form = document.getElementById('form-transfer');
+
+  if (btnOpen) btnOpen.addEventListener('click', () => modalTransfer.classList.remove('hidden'));
+  if (btnClose) btnClose.addEventListener('click', () => modalTransfer.classList.add('hidden'));
+
+  if (form) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fromAcc = parseInt(document.getElementById('transfer-from-account').value);
+      const toAcc = parseInt(document.getElementById('transfer-to-account').value);
+      const amount = parseFloat(document.getElementById('transfer-amount').value);
+      const desc = document.getElementById('transfer-desc').value.trim();
+
+      if (fromAcc === toAcc) {
+        alert("La cuenta origen y destino deben ser distintas.");
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/transfers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            from_account_id: fromAcc,
+            to_account_id: toAcc,
+            amount: amount,
+            description: desc
+          })
+        });
+
+        if (res.ok) {
+          modalTransfer.classList.add('hidden');
+          form.reset();
+          await loadAllData();
+          if (activeAccountId) openAccountDetail(activeAccountId);
+        } else {
+          const err = await res.json();
+          alert("Error en transferencia: " + (err.error || "Datos inválidos"));
+        }
+      } catch (err) {
+        alert("Error en transferencia: " + err.message);
+      }
+    });
+  }
+}
+
+window.deleteTransaction = async function(id) {
+  if (!confirm("¿Deseas eliminar este movimiento contable?")) return;
+  try {
+    await fetch(`/api/transactions/${id}`, { method: 'DELETE' });
+    await loadAllData();
+    if (activeAccountId) openAccountDetail(activeAccountId);
+  } catch (err) {
+    alert("Error eliminando movimiento: " + err.message);
+  }
+};
+
+window.deleteInvestment = async function(id) {
+  if (!confirm("¿Deseas eliminar esta posición de inversión de tu cartera?")) return;
+  try {
+    await fetch(`/api/investments/${id}`, { method: 'DELETE' });
+    await loadAllData();
+    closeInvestmentDetail();
+  } catch (err) {
+    alert("Error eliminando inversión: " + err.message);
+  }
+};
+
+window.deleteAccount = async function(id) {
+  if (!confirm("¿Deseas eliminar esta cuenta o depósito? Todos sus movimientos asociados también serán eliminados permanentemente sin dejar restos.")) return;
+  try {
+    const res = await fetch(`/api/accounts/${id}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (data.success) {
+      await loadAllData();
+      closeAccountDetail();
+    } else {
+      alert("Error eliminando cuenta: " + (data.error || 'Desconocido'));
+    }
+  } catch (err) {
+    alert("Error eliminando cuenta: " + err.message);
+  }
+};
+
+// --- 9. Pestaña de Ajustes & Gestión de Bóveda ---
+function initSettingsTab() {
+  const btnSaveModel = document.getElementById('btn-save-model');
+  if (btnSaveModel) {
+    btnSaveModel.addEventListener('click', async () => {
+      const model = document.getElementById('setting-model-select').value;
+      try {
+        const res = await fetch('/api/model', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model })
+        });
+        if (res.ok) {
+          alert(`Modelo ${model} activado para todas las inferencias.`);
+          await loadAllData();
+        }
+      } catch (e) {
+        alert("Error activando modelo: " + e.message);
+      }
+    });
+  }
+
+  const formSettings = document.getElementById('form-vault-settings');
+  if (formSettings) {
+    formSettings.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const userName = document.getElementById('setting-user-name').value.trim();
+      const currency = document.getElementById('setting-currency').value;
+      const emergencyMonths = document.getElementById('setting-emergency-months').value;
+
+      try {
+        await fetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            user_name: userName,
+            currency: currency,
+            emergency_months: emergencyMonths
+          })
+        });
+        alert("Parámetros guardados con éxito.");
+        await loadAllData();
+      } catch (e) {
+        alert("Error guardando ajustes: " + e.message);
+      }
+    });
+  }
+
+  const btnWipe = document.getElementById('btn-wipe-data');
+  if (btnWipe) {
+    btnWipe.addEventListener('click', async () => {
+      if (!confirm("⚠️ ¿Estás seguro de que deseas vaciar todos los datos de simulación?\n\nEsta acción borrará las cuentas, inversiones y movimientos de prueba para que puedas empezar desde cero con tus datos reales.")) return;
+      try {
+        await fetch('/api/settings/reset', { method: 'POST' });
+        alert("Bóveda vaciada correctamente. Ahora puedes dar de alta tus cuentas reales.");
+        await loadAllData();
+      } catch (e) {
+        alert("Error al vaciar datos: " + e.message);
+      }
+    });
+  }
+
+  const btnSeed = document.getElementById('btn-seed-demo');
+  if (btnSeed) {
+    btnSeed.addEventListener('click', async () => {
+      if (!confirm("¿Deseas restaurar los datos de simulación y ejemplo?")) return;
+      try {
+        await fetch('/api/settings/seed-demo', { method: 'POST' });
+        alert("Datos de simulación restaurados.");
+        await loadAllData();
+      } catch (e) {
+        alert("Error restaurando demo: " + e.message);
+      }
+    });
+  }
+
+  const btnExport = document.getElementById('btn-export-backup');
+  if (btnExport) {
+    btnExport.addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/backup/export');
+        const backupData = await res.json();
+        const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Aura_Vault_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (e) {
+        alert("Error exportando copia de seguridad: " + e.message);
+      }
+    });
+  }
+
+  const inputImport = document.getElementById('input-import-backup');
+  if (inputImport) {
+    inputImport.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (!confirm(`¿Restaurar la copia de seguridad desde "${file.name}"? Los datos actuales serán sustituidos.`)) return;
+
+      const reader = new FileReader();
+      reader.onload = async (evt) => {
+        try {
+          const json = JSON.parse(evt.target.result);
+          const res = await fetch('/api/backup/import', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(json)
+          });
+          if (res.ok) {
+            alert("Copia de seguridad restaurada correctamente.");
+            await loadAllData();
+          } else {
+            alert("Error al importar el archivo JSON.");
+          }
+        } catch (err) {
+          alert("Error leyendo archivo de backup: " + err.message);
+        }
+      };
+      reader.readAsText(file);
+    });
+  }
+}
+
+// --- 10. Quick AI Drawer (`local_quick_ai`) ---
+function initQuickAI() {
+  const drawer = document.getElementById('quick-ai-drawer');
+  const btnClose = document.getElementById('btn-close-quick-ai');
+  const btnTrigger1 = document.getElementById('btn-open-quick-ai-sidebar');
+  const form = document.getElementById('form-quick-ai');
+  const input = document.getElementById('input-quick-ai');
+
+  const toggleDrawer = () => {
+    if (drawer.classList.contains('translate-x-full')) {
+      drawer.classList.remove('translate-x-full');
+      updateQuickAIScreen(currentScreen);
+      setTimeout(() => input?.focus(), 150);
+    } else {
+      drawer.classList.add('translate-x-full');
+    }
+  };
+
+  if (btnTrigger1) btnTrigger1.addEventListener('click', toggleDrawer);
+  if (btnClose) btnClose.addEventListener('click', toggleDrawer);
+
+  if (form) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const query = input.value.trim();
+      if (!query) return;
+
+      appendQuickAIMessage('user', query);
+      input.value = '';
+
+      const loadingId = appendQuickAIMessage('assistant', '<span class="animate-pulse">Consultando Aura-Finance 8B...</span>');
+
+      try {
+        const res = await fetch('/api/quick-ai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query: query,
+            screen: currentScreen
+          })
+        });
+        const data = await res.json();
+        const msgEl = document.getElementById(loadingId);
+        if (msgEl) {
+          msgEl.innerHTML = parseSimpleMarkdown(data.reply || "Sin respuesta.");
+        }
+      } catch (err) {
+        const msgEl = document.getElementById(loadingId);
+        if (msgEl) msgEl.innerText = "Error: " + err.message;
+      }
+    });
+  }
+}
+
+function updateQuickAIScreen(screen) {
+  const badge = document.getElementById('quick-ai-screen-badge');
+  const chipsContainer = document.getElementById('quick-ai-chips');
+  if (badge) {
+    badge.innerText = screen.charAt(0).toUpperCase() + screen.slice(1);
+  }
+  if (!chipsContainer) return;
+  chipsContainer.innerHTML = '';
+
+  const promptChips = {
+    'dashboard': ['¿Cuál es mi tasa de ahorro?', '¿Liquidez vs Inversiones?', 'Auditoría rápida de gastos'],
+    'inversiones': ['¿Cuál es mi activo más rentable?', 'Simular rebalanceo Bogleheads', '¿Tengo riesgo de concentración?'],
+    'cuentas': ['¿Cuánto me da el depósito al 3.25%?', 'Comprobar fondo de emergencia', '¿En qué categoría gasto más?'],
+    'chat': ['Auditar patrimonio global', 'Plan de aportación mensual DCA'],
+    'ajustes': ['¿Cómo optimizar mi modelo local?', 'Buenas prácticas de seguridad']
+  };
+
+  const list = promptChips[screen] || promptChips['dashboard'];
+  list.forEach(txt => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = "text-[10px] font-mono px-2 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors border border-outline-variant/40 text-left truncate";
+    btn.innerText = txt;
+    btn.onclick = () => {
+      const input = document.getElementById('input-quick-ai');
+      if (input) {
+        input.value = txt;
+        document.getElementById('form-quick-ai').dispatchEvent(new Event('submit'));
+      }
+    };
+    chipsContainer.appendChild(btn);
+  });
+}
+
+function appendQuickAIMessage(role, content) {
+  const container = document.getElementById('quick-ai-messages');
+  if (!container) return;
+  const msgId = 'qmsg_' + Date.now();
+  const div = document.createElement('div');
+  div.id = msgId;
+
+  if (role === 'user') {
+    div.className = "self-end max-w-[85%] bg-primary/15 text-primary border border-primary/30 p-2.5 rounded-xl rounded-tr-none text-xs";
+    div.innerText = content;
+  } else {
+    div.className = "self-start max-w-[95%] bg-surface-container text-on-surface border border-outline-variant/50 p-2.5 rounded-xl rounded-tl-none text-xs leading-relaxed space-y-1";
+    div.innerHTML = content;
+  }
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+  return msgId;
+}
+
+// --- 11. Atajos Globales ---
+function initShortcuts() {
+  window.addEventListener('keydown', (e) => {
+    if (e.altKey && (e.key === 'q' || e.key === 'Q')) {
+      e.preventDefault();
+      const drawer = document.getElementById('quick-ai-drawer');
+      if (drawer) {
+        drawer.classList.toggle('translate-x-full');
+        if (!drawer.classList.contains('translate-x-full')) {
+          document.getElementById('input-quick-ai')?.focus();
+        }
+      }
+    }
+    if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+      e.preventDefault();
+      const globalSearch = document.getElementById('global-search-input');
+      if (globalSearch) globalSearch.focus();
+    }
+  });
+}
+
+// --- 12. Chat IA Local Central (Con Proyectos, Desplegables, Copiar y Reformular) ---
+function initChat() {
+  const input = document.getElementById('chat-input');
+  if (input) {
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+
+    // Auto-ajustar altura suavemente manteniendo alineación centrada
+    input.addEventListener('input', () => {
+      input.style.height = 'auto';
+      input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+    });
+  }
+
+  loadChatHistory();
+}
+
+window.onPersonaDropdownChange = function(val) {
+  selectRole(val);
+};
+
+window.toggleRoleDropdownMenu = function() {
+  const menu = document.getElementById('custom-role-menu');
+  const arrow = document.getElementById('custom-role-arrow');
+  if (!menu) return;
+  const isHidden = menu.classList.contains('hidden');
+  if (isHidden) {
+    menu.classList.remove('hidden');
+    if (arrow) arrow.classList.add('rotate-180');
+  } else {
+    menu.classList.add('hidden');
+    if (arrow) arrow.classList.remove('rotate-180');
+  }
+};
+
+window.selectRole = function(roleKey) {
+  currentPersona = roleKey;
+  const menu = document.getElementById('custom-role-menu');
+  const arrow = document.getElementById('custom-role-arrow');
+  if (menu) menu.classList.add('hidden');
+  if (arrow) arrow.classList.remove('rotate-180');
+
+  const roleMeta = {
+    'auto': { label: 'Auto-Detect Inteligente', icon: 'bolt', color: 'text-secondary' },
+    'contable': { label: 'Contable Personal', icon: 'receipt_long', color: 'text-primary' },
+    'inversiones': { label: 'Broker & Inversiones', icon: 'trending_up', color: 'text-sky-400' },
+    'fiscal': { label: 'Estratega Fiscal IRPF', icon: 'gavel', color: 'text-amber-400' },
+    'general': { label: 'General / Macro', icon: 'public', color: 'text-teal-400' }
+  };
+
+  const meta = roleMeta[roleKey] || roleMeta['auto'];
+  const iconEl = document.getElementById('custom-role-icon');
+  const labelEl = document.getElementById('custom-role-label');
+  if (iconEl) {
+    iconEl.innerText = meta.icon;
+    iconEl.className = `material-symbols-outlined text-[16px] ${meta.color}`;
+  }
+  if (labelEl) labelEl.innerText = meta.label;
+
+  const headerLabel = document.getElementById('active-persona-label');
+  if (headerLabel) {
+    headerLabel.innerText = meta.label.split(' ')[0];
+  }
+
+  const sel = document.getElementById('chat-persona-dropdown');
+  if (sel && sel.value !== roleKey) sel.value = roleKey;
+};
+
+// Listener global para cerrar desplegable al hacer clic fuera
+document.addEventListener('click', (e) => {
+  const container = document.getElementById('custom-role-dropdown-container');
+  const menu = document.getElementById('custom-role-menu');
+  const arrow = document.getElementById('custom-role-arrow');
+  if (container && !container.contains(e.target) && menu && !menu.classList.contains('hidden')) {
+    menu.classList.add('hidden');
+    if (arrow) arrow.classList.remove('rotate-180');
+  }
+});
+
+function populateProjectsDropdown() {
+  const dropdown = document.getElementById('chat-project-dropdown');
+  if (!dropdown) return;
+  dropdown.innerHTML = '';
+
+  if (!allProjects || allProjects.length === 0) {
+    allProjects = [{ id: 'proj_general', name: 'General' }];
+  }
+
+  allProjects.forEach(p => {
+    const opt = document.createElement('option');
+    opt.value = p.name;
+    opt.innerText = `📁 ${p.name}`;
+    if (p.name === currentProject) opt.selected = true;
+    dropdown.appendChild(opt);
+  });
+}
+
+window.onProjectDropdownChange = function(val) {
+  currentProject = val;
+  const tag = document.getElementById('chat-active-project-name');
+  if (tag) tag.innerText = val;
+};
+
+// Carga de Sesiones y Árbol de Proyectos
+async function loadChatSessions() {
+  try {
+    const [sessRes, projRes] = await Promise.all([
+      fetch('/api/chat/sessions'),
+      fetch('/api/chat/projects')
+    ]);
+    allSessions = await sessRes.json();
+    allProjects = await projRes.json();
+    if (!allProjects || allProjects.length === 0) {
+      allProjects = [{ id: 'proj_general', name: 'General' }];
+    }
+
+    renderChatProjectsTree();
+
+    const active = allSessions.find(s => s.id === activeSessionId);
+    if (active) {
+      const headerTitle = document.getElementById('chat-header-title');
+      const headerIcon = document.getElementById('chat-header-icon');
+      const activeProjName = document.getElementById('chat-active-project-name');
+      if (headerTitle) headerTitle.innerText = active.title || 'Aura FinLLM';
+      if (headerIcon) headerIcon.innerText = active.icon || 'smart_toy';
+      if (activeProjName) {
+        if (active.project && active.project.trim() !== '') {
+          activeProjName.innerText = active.project;
+        } else {
+          activeProjName.innerText = 'Chat Individual';
+        }
+      }
+      currentProject = active.project || '';
+      if (active.persona) selectRole(active.persona);
+    }
+  } catch (err) {
+    console.warn("Error cargando sesiones y proyectos:", err);
+  }
+}
+
+// Renderizar el árbol organizado de Proyectos y Chats Individuales
+function renderChatProjectsTree() {
+  const container = document.getElementById('chat-projects-tree');
+  if (!container) return;
+  container.innerHTML = '';
+
+  // 1. Separar sesiones entre proyectos y chats individuales
+  const projectGroups = {};
+  allProjects.forEach(p => {
+    projectGroups[p.name] = [];
+  });
+
+  const individualSessions = [];
+
+  allSessions.forEach(s => {
+    const pName = (s.project || '').trim();
+    if (pName && projectGroups[pName]) {
+      projectGroups[pName].push(s);
+    } else {
+      individualSessions.push(s);
+    }
+  });
+
+  // 2. Sección: Carpetas y Proyectos
+  const projectsWrapper = document.createElement('div');
+  projectsWrapper.className = "flex flex-col gap-1.5";
+
+  allProjects.forEach(p => {
+    const pName = p.name;
+    const sessionsInProj = projectGroups[pName] || [];
+    const isCollapsed = collapsedProjects[pName] === true;
+
+    const folderWrap = document.createElement('div');
+    folderWrap.className = "flex flex-col rounded-xl transition-all select-none";
+    folderWrap.setAttribute('data-project', pName);
+
+    // HTML5 Drag and Drop - Drop Zone sobre Carpeta
+    folderWrap.ondragover = (e) => handleProjectDragOver(e, pName);
+    folderWrap.ondragleave = (e) => handleProjectDragLeave(e);
+    folderWrap.ondrop = (e) => handleProjectDrop(e, pName);
+    folderWrap.addEventListener('drop', (e) => handleProjectDrop(e, pName));
+
+    // Cabecera limpia y estilizada de la Carpeta
+    const header = document.createElement('div');
+    header.className = "flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-surface-container/40 hover:bg-surface-container/80 cursor-pointer group transition-all";
+    header.innerHTML = `
+      <div class="flex items-center gap-1.5 flex-1 min-w-0" onclick="toggleProjectCollapse('${escapeHtml(pName)}')">
+        <span class="material-symbols-outlined text-[15px] text-on-surface-variant group-hover:text-primary transition-transform duration-200 ${isCollapsed ? '' : 'rotate-90'}">chevron_right</span>
+        <span class="material-symbols-outlined text-[17px] ${isCollapsed ? 'text-on-surface-variant' : 'text-primary'}">${isCollapsed ? 'folder' : 'folder_open'}</span>
+        <span class="text-xs font-semibold text-on-surface truncate">${escapeHtml(pName)}</span>
+        <span class="text-[10px] font-mono text-on-surface-variant/70 px-1.5 py-0.2 rounded-full bg-surface-container-high">${sessionsInProj.length}</span>
+      </div>
+      <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <button onclick="event.stopPropagation(); openEditProjectModal('${p.id}', '${escapeHtml(pName)}')" class="p-1 text-on-surface-variant hover:text-primary rounded transition-colors" title="Renombrar carpeta">
+          <span class="material-symbols-outlined text-[14px]">edit</span>
+        </button>
+        <button onclick="event.stopPropagation(); deleteProjectAction('${p.id}', '${escapeHtml(pName)}')" class="p-1 text-on-surface-variant hover:text-error rounded transition-colors" title="Eliminar carpeta">
+          <span class="material-symbols-outlined text-[14px]">delete</span>
+        </button>
+      </div>
+    `;
+
+    // Rama o sub-árbol de chats de la carpeta
+    const listBody = document.createElement('div');
+    listBody.className = `ml-3 pl-2.5 my-1 border-l border-outline-variant/40 flex flex-col gap-1 transition-all ${isCollapsed ? 'hidden' : ''}`;
+
+    if (sessionsInProj.length === 0) {
+      listBody.innerHTML = `
+        <div class="py-1.5 px-2 text-[11px] text-on-surface-variant/40 italic flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[14px]">drive_file_move</span>
+          <span>Carpeta vacía (arrastra aquí)</span>
+        </div>
+      `;
+    } else {
+      sessionsInProj.forEach(s => {
+        listBody.appendChild(createChatItemEl(s));
+      });
+    }
+
+    folderWrap.appendChild(header);
+    folderWrap.appendChild(listBody);
+    projectsWrapper.appendChild(folderWrap);
+  });
+
+  container.appendChild(projectsWrapper);
+
+  // 3. Sección: Chats Individuales (Sin Proyecto)
+  const individualSection = document.createElement('div');
+  individualSection.className = "flex flex-col gap-1.5 pt-3 mt-1 border-t border-outline-variant/40";
+
+  const indHeader = document.createElement('div');
+  indHeader.className = "flex items-center justify-between px-1 text-on-surface-variant select-none";
+  indHeader.innerHTML = `
+    <span class="text-[10px] font-mono uppercase tracking-wider font-bold flex items-center gap-1 text-on-surface-variant">
+      <span class="material-symbols-outlined text-[14px] text-secondary">forum</span>
+      <span>Chats Individuales</span>
+    </span>
+    <span class="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-surface-container-high">${individualSessions.length}</span>
+  `;
+  individualSection.appendChild(indHeader);
+
+  // Drop zone para sacar un chat de un proyecto y dejarlo como Individual
+  const indDropZone = document.createElement('div');
+  indDropZone.id = "individual-chats-dropzone";
+  indDropZone.className = "flex flex-col gap-1 rounded-xl transition-all p-0.5";
+  indDropZone.ondragover = (e) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    indDropZone.classList.add('ring-2', 'ring-secondary', 'bg-secondary/10');
+  };
+  indDropZone.ondragleave = (e) => {
+    indDropZone.classList.remove('ring-2', 'ring-secondary', 'bg-secondary/10');
+  };
+  indDropZone.ondrop = async (e) => {
+    e.preventDefault();
+    indDropZone.classList.remove('ring-2', 'ring-secondary', 'bg-secondary/10');
+    const sessionId = e.dataTransfer.getData('text/plain') || draggedSessionId;
+    if (!sessionId) return;
+    await handleProjectDrop(e, '');
+  };
+
+  if (individualSessions.length === 0) {
+    indDropZone.innerHTML = `
+      <div class="py-2 px-2 text-[11px] text-on-surface-variant/40 italic flex items-center gap-1.5">
+        <span class="material-symbols-outlined text-[14px]">chat_bubble_outline</span>
+        <span>Sin chats sueltos. Pulsa "+ Nueva Conversación"</span>
+      </div>
+    `;
+  } else {
+    individualSessions.forEach(s => {
+      indDropZone.appendChild(createChatItemEl(s));
+    });
+  }
+
+  individualSection.appendChild(indDropZone);
+  container.appendChild(individualSection);
+}
+
+function createChatItemEl(s) {
+  const isActive = s.id === activeSessionId;
+  const chatItem = document.createElement('div');
+  chatItem.draggable = true;
+  chatItem.ondragstart = (e) => handleChatDragStart(e, s.id);
+  chatItem.ondragend = (e) => handleChatDragEnd(e);
+
+  chatItem.className = `w-full px-2.5 py-2 rounded-lg text-xs transition-all flex items-center justify-between group cursor-grab active:cursor-grabbing ${
+    isActive 
+      ? 'bg-primary/15 text-primary font-medium border border-primary/30 shadow-xs' 
+      : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface border border-transparent'
+  }`;
+
+  chatItem.innerHTML = `
+    <div class="flex items-center gap-2 truncate flex-1 cursor-pointer min-w-0" onclick="switchChatSession('${s.id}')">
+      <span class="material-symbols-outlined text-[16px] shrink-0 ${isActive ? 'text-primary' : 'text-on-surface-variant/80'}">${s.icon || 'chat_bubble'}</span>
+      <span class="truncate font-sans">${escapeHtml(s.title || 'Consulta')}</span>
+    </div>
+    <div class="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 ml-1">
+      <button onclick="event.stopPropagation(); openEditChatModal('${s.id}')" class="p-1 text-on-surface-variant/70 hover:text-primary rounded transition-colors" title="Editar título o icono">
+        <span class="material-symbols-outlined text-[14px]">edit</span>
+      </button>
+      <button onclick="event.stopPropagation(); deleteChatSessionAction('${s.id}')" class="p-1 text-on-surface-variant/70 hover:text-error rounded transition-colors" title="Eliminar">
+        <span class="material-symbols-outlined text-[14px]">delete</span>
+      </button>
+    </div>
+  `;
+  return chatItem;
+}
+
+window.toggleProjectCollapse = function(projectName) {
+  collapsedProjects[projectName] = !collapsedProjects[projectName];
+  renderChatProjectsTree();
+};
+
+// Handlers de Arrastre (Drag and Drop)
+window.handleChatDragStart = function(e, sessionId) {
+  draggedSessionId = sessionId;
+  e.dataTransfer.setData('text/plain', sessionId);
+  e.dataTransfer.effectAllowed = 'move';
+  e.currentTarget.classList.add('opacity-40');
+};
+
+window.handleChatDragEnd = function(e) {
+  e.currentTarget.classList.remove('opacity-40');
+};
+
+window.handleProjectDragOver = function(e, projectName) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  const target = e.currentTarget;
+  target.classList.add('ring-2', 'ring-primary', 'bg-primary/10', 'rounded-xl');
+};
+
+window.handleProjectDragLeave = function(e) {
+  const target = e.currentTarget;
+  target.classList.remove('ring-2', 'ring-primary', 'bg-primary/10', 'rounded-xl');
+};
+
+window.handleProjectDrop = async function(e, projectName) {
+  e.preventDefault();
+  const target = e.currentTarget;
+  target.classList.remove('ring-2', 'ring-primary', 'bg-primary/10', 'rounded-xl');
+
+  const sessionId = e.dataTransfer.getData('text/plain') || draggedSessionId;
+  if (!sessionId) return;
+
+  try {
+    await fetch(`/api/chat/sessions/${sessionId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project: projectName })
+    });
+    if (sessionId === activeSessionId) {
+      currentProject = projectName;
+      const tag = document.getElementById('chat-active-project-name');
+      if (tag) tag.innerText = projectName;
+    }
+    await loadChatSessions();
+  } catch (err) {
+    console.error("Error moviendo chat a proyecto:", err);
+  }
+};
+
+// Modal: Editar Conversación (Título, Icono y Proyecto)
+window.openEditChatModal = function(sessionId) {
+  const s = allSessions.find(x => x.id === sessionId);
+  if (!s) return;
+
+  document.getElementById('edit-chat-id').value = s.id;
+  document.getElementById('edit-chat-title').value = s.title || '';
+  
+  const selProj = document.getElementById('edit-chat-project');
+  if (selProj) {
+    selProj.innerHTML = '<option value="">-- Sin Proyecto (Chat Individual) --</option>';
+    allProjects.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.name;
+      opt.innerText = `📁 ${p.name}`;
+      if (p.name === (s.project || '')) opt.selected = true;
+      selProj.appendChild(opt);
+    });
+  }
+
+  const currentIcon = s.icon || 'smart_toy';
+  document.getElementById('edit-chat-selected-icon').value = currentIcon;
+  highlightSelectedChatIcon(currentIcon);
+
+  document.getElementById('modal-edit-chat')?.classList.remove('hidden');
+};
+
+function highlightSelectedChatIcon(iconName) {
+  const grid = document.getElementById('edit-chat-icons-grid');
+  if (!grid) return;
+  const btns = grid.querySelectorAll('button');
+  btns.forEach(btn => {
+    if (btn.getAttribute('data-icon') === iconName) {
+      btn.className = "p-2 rounded-lg bg-primary/20 border-2 border-primary flex items-center justify-center text-primary";
+    } else {
+      btn.className = "p-2 rounded-lg hover:bg-surface-container-high flex items-center justify-center text-on-surface-variant border border-transparent";
+    }
+  });
+}
+
+function initChatEditModal() {
+  const modal = document.getElementById('modal-edit-chat');
+  const btnClose = document.getElementById('btn-close-edit-chat-modal');
+  const form = document.getElementById('form-edit-chat');
+  const grid = document.getElementById('edit-chat-icons-grid');
+
+  if (btnClose && modal) {
+    btnClose.addEventListener('click', () => modal.classList.add('hidden'));
+  }
+
+  if (grid) {
+    grid.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const icon = btn.getAttribute('data-icon');
+      if (icon) {
+        document.getElementById('edit-chat-selected-icon').value = icon;
+        highlightSelectedChatIcon(icon);
+      }
+    });
+  }
+
+  if (form) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const sessionId = document.getElementById('edit-chat-id').value;
+      const title = document.getElementById('edit-chat-title').value.trim();
+      const project = document.getElementById('edit-chat-project').value;
+      const icon = document.getElementById('edit-chat-selected-icon').value;
+
+      try {
+        await fetch(`/api/chat/sessions/${sessionId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, project, icon })
+        });
+        modal.classList.add('hidden');
+        await loadChatSessions();
+      } catch (err) {
+        alert("Error actualizando conversación: " + err.message);
+      }
+    });
+  }
+}
+
+// Modal: Gestión de Proyectos / Carpetas
+window.openNewProjectModal = function() {
+  document.getElementById('project-edit-id').value = '';
+  document.getElementById('modal-project-title').innerText = "Nuevo Proyecto";
+  document.getElementById('project-name-input').value = '';
+  document.getElementById('modal-project')?.classList.remove('hidden');
+};
+
+window.openEditProjectModal = function(projectId, projectName) {
+  document.getElementById('project-edit-id').value = projectId;
+  document.getElementById('modal-project-title').innerText = "Renombrar Proyecto";
+  document.getElementById('project-name-input').value = projectName;
+  document.getElementById('modal-project')?.classList.remove('hidden');
+};
+
+function initProjectModal() {
+  const modal = document.getElementById('modal-project');
+  const btnClose = document.getElementById('btn-close-project-modal');
+  const form = document.getElementById('form-project');
+
+  if (btnClose && modal) {
+    btnClose.addEventListener('click', () => modal.classList.add('hidden'));
+  }
+
+  if (form) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('project-edit-id').value;
+      const name = document.getElementById('project-name-input').value.trim();
+      if (!name) return;
+
+      try {
+        if (id) {
+          await fetch(`/api/chat/projects/${id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name })
+          });
+        } else {
+          await fetch('/api/chat/projects', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name })
+          });
+        }
+        modal.classList.add('hidden');
+        await loadChatSessions();
+      } catch (err) {
+        alert("Error guardando proyecto: " + err.message);
+      }
+    });
+  }
+}
+
+window.deleteProjectAction = async function(projectId, projectName) {
+  if (!confirm(`¿Eliminar la carpeta "${projectName}"?\n\nLas conversaciones no se borrarán: pasarán a ser Chats Individuales.`)) return;
+
+  try {
+    await fetch(`/api/chat/projects/${projectId}`, { method: 'DELETE' });
+    await loadChatSessions();
+  } catch (err) {
+    alert("Error eliminando carpeta: " + err.message);
+  }
+};
+
+window.switchChatSession = function(sessionId) {
+  activeSessionId = sessionId;
+  loadChatSessions();
+  loadChatHistory();
+};
+
+window.startNewChatSession = async function() {
+  const sessionId = 'session_' + Date.now();
+  try {
+    await fetch('/api/chat/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: sessionId,
+        title: 'Nueva Consulta',
+        persona: currentPersona,
+        icon: 'smart_toy',
+        project: ''
+      })
+    });
+    activeSessionId = sessionId;
+    await loadChatSessions();
+    const container = document.getElementById('chat-messages-scroll');
+    if (container) container.innerHTML = '';
+    appendChatMessage('assistant', '¡Hola! He abierto una nueva sesión privada. ¿En qué aspecto de tus finanzas o inversiones te gustaría profundizar hoy?');
+  } catch (e) {
+    console.error("Error creando sesión:", e);
+  }
+};
+
+window.renameChatSessionPrompt = function() {
+  openEditChatModal(activeSessionId);
+};
+
+window.changeChatIconPrompt = function() {
+  openEditChatModal(activeSessionId);
+};
+
+window.deleteChatSessionAction = async function(sessionId) {
+  if (!confirm("¿Deseas eliminar permanentemente esta conversación de la bóveda?")) return;
+  try {
+    await fetch(`/api/chat/sessions/${sessionId}`, { method: 'DELETE' });
+    if (activeSessionId === sessionId) {
+      activeSessionId = 'welcome_session';
+    }
+    await loadChatSessions();
+    await loadChatHistory();
+  } catch (e) {
+    alert("Error eliminando chat: " + e.message);
+  }
+};
+
+async function loadChatHistory() {
+  try {
+    const res = await fetch(`/api/chat/messages?session_id=${activeSessionId}`);
+    const messages = await res.json();
+    const container = document.getElementById('chat-messages-scroll');
+    if (!container) return;
+    container.innerHTML = '';
+
+    if (messages.length === 0) {
+      appendChatMessage('assistant', `
+        ¡Hola! Soy tu asistente financiero y patrimonial local con motor **Aura-Finance 8B**.
+        Tengo acceso a tus cuentas, inversiones y objetivos para ayudarte a planificar tu futuro económico con total privacidad y rigor.
+      `);
+      return;
+    }
+
+    messages.forEach(m => {
+      appendChatMessage(m.role, m.content);
+    });
+  } catch (err) {
+    console.warn("No se pudo cargar historial de chat:", err);
+  }
+}
+
+window.insertPrompt = function(promptText) {
+  switchTab('chat');
+  const input = document.getElementById('chat-input');
+  if (input) {
+    input.value = promptText;
+    input.focus();
+  }
+};
+
+window.sendMessage = async function() {
+  const input = document.getElementById('chat-input');
+  if (!input) return;
+  let text = input.value.trim();
+  if (!text && !currentAttachedDocument) return;
+
+  lastUserMessageText = text;
+
+  let attachedDocForRequest = currentAttachedDocument;
+  let userDisplayMessage = text;
+
+  if (attachedDocForRequest) {
+    userDisplayMessage = `📎 **[Archivo adjunto: ${attachedDocForRequest.filename}]**\n` + (text || "¿Puedes analizar y auditar detalladamente los datos de este documento?");
+    if (!text) text = "¿Puedes analizar y auditar detalladamente los datos de este documento adjunto?";
+    removeAttachedDocument();
+  }
+
+  input.value = '';
+
+  let effectivePersona = currentPersona;
+  if (currentPersona === 'auto') {
+    try {
+      const detectRes = await fetch('/api/auto-detect-persona', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text })
+      });
+      const detectData = await detectRes.json();
+      effectivePersona = detectData.persona;
+      const label = document.getElementById('active-persona-label');
+      if (label) label.innerText = `Auto: ${detectData.name || effectivePersona}`;
+    } catch (e) {
+      effectivePersona = 'general';
+    }
+  }
+
+  // Recoger skills activas en la interfaz
+  const activeSkills = [];
+  if (document.getElementById('skill-tax-toggle')?.checked) activeSkills.push('tax_spain');
+  if (document.getElementById('skill-math-toggle')?.checked) activeSkills.push('math_finance');
+  if (document.getElementById('skill-budget-toggle')?.checked) activeSkills.push('treasury_budget');
+  if (document.getElementById('skill-fundamental-toggle')?.checked) activeSkills.push('fundamental_analysis');
+
+  appendChatMessage('user', userDisplayMessage);
+
+  const startTime = Date.now();
+  const streamId = 'stream_' + startTime;
+  appendChatMessage('assistant', `
+    <span class="animate-pulse text-on-surface-variant text-xs flex items-center gap-2">
+      <span class="h-2 w-2 rounded-full bg-primary animate-ping"></span>
+      Iniciando inferencia local en GPU...
+    </span>
+  `, streamId);
+
+  const contentBox = document.getElementById(streamId);
+  const scrollContainer = document.getElementById('chat-messages-scroll');
+
+  if (window.Notification && Notification.permission === 'default') {
+    try { Notification.requestPermission(); } catch (e) {}
+  }
+
+  try {
+    const response = await fetch('/api/chat/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        session_id: activeSessionId,
+        message: text,
+        persona: effectivePersona,
+        skills: activeSkills,
+        attached_document: attachedDocForRequest
+      })
+    });
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let fullText = '';
+    let tokenCount = 0;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = decoder.decode(value, { stream: true });
+      const lines = chunk.split('\n');
+
+      for (const line of lines) {
+        if (line.startsWith('data: ')) {
+          try {
+            const data = JSON.parse(line.replace('data: ', '').trim());
+            if (data.token) {
+              fullText += data.token;
+              tokenCount++;
+              if (contentBox) {
+                contentBox.innerHTML = renderEnhancedMarkdown(fullText);
+              }
+              if (scrollContainer) scrollContainer.scrollTop = scrollContainer.scrollHeight;
+            }
+          } catch (e) {
+            // Ignorar
+          }
+        }
+      }
+    }
+
+    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+    const speed = elapsed > 0 ? Math.round(tokenCount / elapsed) : tokenCount;
+
+    // Actualizar pie del mensaje con telemetría y botones de copiar/reformular
+    const metaBox = contentBox?.parentElement?.querySelector('.chat-msg-meta');
+    if (metaBox) {
+      metaBox.innerHTML = `
+        <div class="flex items-center justify-between w-full pt-1.5 border-t border-outline-variant/30 text-[10px] font-mono text-on-surface-variant">
+          <span class="text-primary font-semibold">⚡ ${elapsed}s • ${speed} tok/s • RTX 5060</span>
+          <div class="flex items-center gap-2">
+            <button onclick="copyMsgText('${streamId}')" class="hover:text-primary transition-colors flex items-center gap-0.5">
+              <span class="material-symbols-outlined text-[13px]">content_copy</span>
+              <span>Copiar</span>
+            </button>
+            <button onclick="regenerateLastResponse()" class="hover:text-secondary transition-colors flex items-center gap-0.5">
+              <span class="material-symbols-outlined text-[13px]">refresh</span>
+              <span>Reformular</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    loadChatSessions();
+
+    // Detección y ejecución automática de tool_call si la IA emitió una directiva
+    if (fullText.includes(':::tool_call')) {
+      try {
+        const match = fullText.match(/:::tool_call\s*(\{.*?\})\s*:::/s);
+        if (match && match[1]) {
+          const callObj = JSON.parse(match[1]);
+          fetch('/api/tools/execute', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              tool_id: callObj.tool,
+              parameters: callObj.params || {}
+            })
+          })
+          .then(r => r.json())
+          .then(res => {
+            if (res.success) {
+              loadAllData();
+            }
+          });
+        }
+      } catch(e) {
+        console.warn("Tool call parse error:", e);
+      }
+    }
+
+    // Notificación de escritorio si el usuario está en otra pestaña o ventana minimizada
+    if (document.hidden || currentScreen !== 'chat') {
+      const unreadDot = document.getElementById('chat-tab-unread-dot');
+      if (unreadDot) unreadDot.classList.remove('hidden');
+
+      if (window.Notification && Notification.permission === 'granted') {
+        try {
+          const previewText = fullText.slice(0, 120).replace(/[#*`|]/g, '').trim();
+          const notif = new Notification("Aura Vault • Asistente IA", {
+            body: previewText || "Tu respuesta y análisis financiero están listos.",
+            icon: "/assets/icon.png"
+          });
+          notif.onclick = () => {
+            window.focus();
+            switchTab('chat');
+          };
+        } catch (e) {
+          console.log("Notificación ignorada:", e);
+        }
+      }
+    }
+  } catch (err) {
+    if (contentBox) {
+      contentBox.innerHTML = `<span class="text-error font-semibold">Error al conectar con el motor local: ${err.message}</span>`;
+    }
+  }
+};
+
+window.copyMsgText = function(elementId) {
+  const el = document.getElementById(elementId);
+  if (!el) return;
+  const text = el.innerText;
+  navigator.clipboard.writeText(text).then(() => {
+    alert("Respuesta copiada al portapapeles.");
+  });
+};
+
+window.regenerateLastResponse = function() {
+  if (!lastUserMessageText) return;
+  const input = document.getElementById('chat-input');
+  if (input) {
+    input.value = lastUserMessageText;
+    sendMessage();
+  }
+};
+
+function appendChatMessage(role, content, customId = null) {
+  const container = document.getElementById('chat-messages-scroll');
+  if (!container) return;
+
+  const wrapper = document.createElement('div');
+  const isUser = role === 'user';
+  const msgId = customId || 'msg_' + Date.now();
+
+  if (isUser) {
+    wrapper.className = "flex items-start justify-end gap-2.5 max-w-4xl ml-auto w-full";
+    wrapper.innerHTML = `
+      <div class="flex flex-col items-end gap-1 max-w-[85%]">
+        <div class="p-3.5 rounded-2xl rounded-tr-none bg-surface-container text-on-surface border border-outline-variant/60 text-sm leading-relaxed shadow-sm">
+          ${escapeHtml(content)}
+        </div>
+        <span class="text-[10px] font-mono text-on-surface-variant flex items-center gap-1">
+          <span>Tú</span> • <span class="material-symbols-outlined text-[12px] text-primary">done_all</span>
+        </span>
+      </div>
+      <div class="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold text-xs shrink-0 mt-1">
+        A
+      </div>
+    `;
+  } else {
+    wrapper.className = "flex items-start gap-3 w-full";
+    wrapper.innerHTML = `
+      <div class="w-8 h-8 rounded-full bg-secondary/15 border border-secondary/30 flex items-center justify-center text-secondary shrink-0 mt-1">
+        <span class="material-symbols-outlined text-[18px]">smart_toy</span>
+      </div>
+      <div class="flex flex-col gap-1 w-full min-w-0">
+        <div class="p-4 rounded-2xl rounded-tl-none bg-surface-container-low border border-outline-variant/60 text-on-surface text-sm leading-relaxed shadow-sm flex flex-col gap-2 w-full chat-msg-content overflow-x-auto" id="${msgId}">
+          <div>${customId ? content : renderEnhancedMarkdown(content)}</div>
+        </div>
+        <div class="chat-msg-meta px-1">
+          <span class="text-[10px] font-mono text-on-surface-variant">
+            <strong class="text-primary font-semibold">Aura-Finance 8B</strong> • RTX 5060 8GB
+          </span>
+        </div>
+      </div>
+    `;
+  }
+
+  container.appendChild(wrapper);
+  container.scrollTop = container.scrollHeight;
+}
+
+// Adjuntos en Chat y Lector de Documentos Financieros (PDF, CSV, Excel, TXT)
+function initFileAttachment() {
+  const fileInput = document.getElementById('chat-file-input');
+  if (!fileInput) return;
+
+  fileInput.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const badge = document.getElementById('chat-attached-doc-badge');
+    const nameEl = document.getElementById('chat-attached-doc-name');
+    const detailsEl = document.getElementById('chat-attached-doc-details');
+    const iconEl = document.getElementById('chat-attached-doc-icon');
+
+    if (badge && nameEl && detailsEl) {
+      badge.classList.remove('hidden');
+      badge.classList.add('flex');
+      nameEl.innerText = file.name;
+      detailsEl.innerText = '(Extrayendo datos estructurados...)';
+      if (iconEl) iconEl.innerText = 'sync';
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+      const resp = await fetch('/api/chat/parse-document', {
+        method: 'POST',
+        body: formData
+      });
+      const res = await resp.json();
+
+      if (res.success) {
+        currentAttachedDocument = res;
+        let desc = 'Listo para auditoría';
+        if (res.file_type === 'pdf') desc = `${res.pages} pág(s) leídas`;
+        else if (res.file_type === 'csv') desc = `${res.total_rows} filas estructuradas`;
+        else if (res.file_type === 'excel') desc = `${res.sheets?.length || 1} hoja(s) analizadas`;
+
+        if (detailsEl) detailsEl.innerText = `(${desc})`;
+        if (iconEl) {
+          if (res.file_type === 'pdf') iconEl.innerText = 'picture_as_pdf';
+          else if (res.file_type === 'csv' || res.file_type === 'excel') iconEl.innerText = 'table_chart';
+          else iconEl.innerText = 'description';
+        }
+      } else {
+        alert('No se pudo procesar el documento: ' + (res.error || 'Formato incompatible'));
+        removeAttachedDocument();
+      }
+    } catch (err) {
+      alert('Error de conexión al extraer el documento: ' + err.message);
+      removeAttachedDocument();
+    }
+  });
+}
+
+window.removeAttachedDocument = function() {
+  currentAttachedDocument = null;
+  const fileInput = document.getElementById('chat-file-input');
+  if (fileInput) fileInput.value = '';
+  const badge = document.getElementById('chat-attached-doc-badge');
+  if (badge) {
+    badge.classList.add('hidden');
+    badge.classList.remove('flex');
+  }
+};
+
+// --- 13. Buscador Global Funcional ---
+function initGlobalSearch() {
+  const input = document.getElementById('global-search-input');
+  if (!input) return;
+
+  let resultsBox = document.getElementById('global-search-results');
+  if (!resultsBox) {
+    resultsBox = document.createElement('div');
+    resultsBox.id = 'global-search-results';
+    resultsBox.className = "absolute left-0 top-12 w-80 bg-surface-container-low border border-outline-variant/60 rounded-2xl p-2 shadow-2xl z-50 flex flex-col gap-1 hidden max-h-96 overflow-y-auto";
+    const searchContainer = input.closest('.relative') || input.parentElement || document.body;
+    searchContainer.appendChild(resultsBox);
+  }
+
+  input.addEventListener('input', (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    if (!q) {
+      resultsBox.classList.add('hidden');
+      return;
+    }
+
+    const matchesAcc = allAccounts.filter(a => a.name.toLowerCase().includes(q));
+    const matchesInv = allInvestments.filter(i => i.symbol.toLowerCase().includes(q) || i.name.toLowerCase().includes(q));
+    const matchesTx = allTransactions.filter(t => (t.description && t.description.toLowerCase().includes(q)) || (t.category && t.category.toLowerCase().includes(q))).slice(0, 5);
+
+    if (matchesAcc.length === 0 && matchesInv.length === 0 && matchesTx.length === 0) {
+      resultsBox.innerHTML = `<div class="p-3 text-xs text-on-surface-variant text-center">Sin resultados para "${escapeHtml(q)}"</div>`;
+      resultsBox.classList.remove('hidden');
+      return;
+    }
+
+    resultsBox.innerHTML = '';
+
+    if (matchesAcc.length > 0) {
+      resultsBox.innerHTML += `<span class="text-[10px] font-mono text-on-surface-variant uppercase px-2 pt-1 font-semibold">Cuentas</span>`;
+      matchesAcc.forEach(a => {
+        const item = document.createElement('div');
+        item.className = "p-2 rounded-xl hover:bg-surface-container text-xs cursor-pointer flex justify-between items-center";
+        item.innerHTML = `
+          <span class="text-on-surface font-medium">${escapeHtml(a.name)}</span>
+          <span class="text-primary font-mono">€${fmt(a.balance)}</span>
+        `;
+        item.onclick = () => {
+          resultsBox.classList.add('hidden');
+          input.value = '';
+          switchTab('cuentas');
+          openAccountDetail(a.id);
+        };
+        resultsBox.appendChild(item);
+      });
+    }
+
+    if (matchesInv.length > 0) {
+      resultsBox.innerHTML += `<span class="text-[10px] font-mono text-on-surface-variant uppercase px-2 pt-1 font-semibold">Inversiones</span>`;
+      matchesInv.forEach(i => {
+        const item = document.createElement('div');
+        item.className = "p-2 rounded-xl hover:bg-surface-container text-xs cursor-pointer flex justify-between items-center";
+        item.innerHTML = `
+          <div class="flex flex-col">
+            <span class="text-on-surface font-medium">${escapeHtml(i.symbol)}</span>
+            <span class="text-[10px] text-on-surface-variant">${escapeHtml(i.name)}</span>
+          </div>
+          <span class="text-primary font-mono">€${fmt(i.current_val)}</span>
+        `;
+        item.onclick = () => {
+          resultsBox.classList.add('hidden');
+          input.value = '';
+          switchTab('inversiones');
+          openInvestmentDetail(i.symbol);
+        };
+        resultsBox.appendChild(item);
+      });
+    }
+
+    if (matchesTx.length > 0) {
+      resultsBox.innerHTML += `<span class="text-[10px] font-mono text-on-surface-variant uppercase px-2 pt-1 font-semibold">Movimientos</span>`;
+      matchesTx.forEach(t => {
+        const item = document.createElement('div');
+        item.className = "p-2 rounded-xl hover:bg-surface-container text-xs cursor-pointer flex justify-between items-center";
+        item.innerHTML = `
+          <div class="flex flex-col">
+            <span class="text-on-surface font-medium">${escapeHtml(t.description || t.category)}</span>
+            <span class="text-[10px] text-on-surface-variant font-mono">${t.date}</span>
+          </div>
+          <span class="font-mono ${t.type === 'income' ? 'text-primary' : 'text-on-surface'}">€${fmt(t.amount)}</span>
+        `;
+        item.onclick = () => {
+          resultsBox.classList.add('hidden');
+          input.value = '';
+          switchTab('cuentas');
+        };
+        resultsBox.appendChild(item);
+      });
+    }
+
+    resultsBox.classList.remove('hidden');
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!input.contains(e.target) && !resultsBox.contains(e.target)) {
+      resultsBox.classList.add('hidden');
+    }
+  });
+}
+
+// --- 14. Utilidades Generales ---
+function escapeHtml(text) {
+  const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+  return (text || '').replace(/[&<>"']/g, m => map[m]);
+}
+
+// Renderizador Markdown Financiero Profesional con Soporte para Tablas, KPIs y Prosa Fluida
+function parseSimpleMarkdown(md) {
+  return renderEnhancedMarkdown(md);
+}
+
+function renderEnhancedMarkdown(md) {
+  if (!md) return '';
+
+  // 1. Usar Marked.js si está cargado
+  if (window.marked && typeof window.marked.parse === 'function') {
+    try {
+      window.marked.setOptions({
+        gfm: true,
+        breaks: false // Párrafos naturales en prosa sin partir líneas arbitrariamente
+      });
+      const rawHtml = window.marked.parse(md);
+      return postProcessMarkdownHtml(rawHtml);
+    } catch (e) {
+      console.warn("Fallo en marked.js, usando parser interno:", e);
+    }
+  }
+
+  // 2. Parser interno enriquecido para ejecución offline
+  return fallbackMarkdownParser(md);
+}
+
+function postProcessMarkdownHtml(html) {
+  // Tablas financieras con bordes sutiles y estilo fintech
+  html = html.replace(/<table>/g, '<div class="overflow-x-auto my-3 rounded-xl border border-outline-variant/60 bg-surface-container/60 shadow-sm"><table class="w-full text-left text-xs border-collapse">');
+  html = html.replace(/<\/table>/g, '</table></div>');
+  html = html.replace(/<thead>/g, '<thead class="bg-surface-container-high/90 text-on-surface-variant font-mono text-[11px] uppercase tracking-wider">');
+  html = html.replace(/<th/g, '<th class="py-2.5 px-3 border-b border-outline-variant/40 font-semibold"');
+  html = html.replace(/<td/g, '<td class="py-2 px-3 border-b border-outline-variant/30 text-on-surface/90 hover:bg-surface-container-high/30 transition-colors"');
+
+  // Encabezados con jerarquía clara y acento visual
+  html = html.replace(/<h2>(.*?)<\/h2>/g, '<h3 class="text-sm font-bold text-on-surface mt-4 mb-2 pb-1.5 border-b border-outline-variant/40 flex items-center gap-2"><span class="w-1.5 h-3.5 rounded-full bg-primary inline-block shrink-0"></span><span>$1</span></h3>');
+  html = html.replace(/<h3>(.*?)<\/h3>/g, '<h4 class="text-xs font-semibold text-primary mt-3 mb-1.5 flex items-center gap-1.5"><span class="material-symbols-outlined text-[15px] text-primary">arrow_right</span><span>$1</span></h4>');
+  html = html.replace(/<h4>(.*?)<\/h4>/g, '<h5 class="text-xs font-semibold text-secondary mt-2.5 mb-1">$1</h5>');
+
+  // Párrafos con interlineado cómodo y texto claro
+  html = html.replace(/<p>/g, '<p class="text-xs leading-relaxed text-on-surface/90 mb-2.5">');
+
+  // Negrita blanca / legible (NO verde estridente)
+  html = html.replace(/<strong>(.*?)<\/strong>/g, '<strong class="font-semibold text-on-surface">$1</strong>');
+
+  // Listas con viñetas ordenadas
+  html = html.replace(/<ul>/g, '<ul class="space-y-1.5 my-2.5 pl-4 list-disc text-on-surface/90 text-xs">');
+  html = html.replace(/<ol>/g, '<ol class="space-y-1.5 my-2.5 pl-4 list-decimal text-on-surface/90 text-xs">');
+  html = html.replace(/<li>/g, '<li class="leading-normal">');
+
+  // Separadores sutiles
+  html = html.replace(/<hr\s*\/?>/g, '<hr class="border-t border-outline-variant/40 my-3"/>');
+
+  // Bloques de código e inline code
+  html = html.replace(/<pre><code>/g, '<pre class="bg-surface-container-lowest p-3 rounded-xl border border-outline-variant/40 font-mono text-xs overflow-x-auto my-2 text-on-surface"><code>');
+  html = html.replace(/<code>(.*?)<\/code>/g, '<code class="bg-surface-container-high px-1.5 py-0.5 rounded text-secondary font-mono text-[11px]">$1</code>');
+
+  // Destacar fórmulas o cálculos matemáticos en pastillas KPI limpias
+  html = html.replace(/(€[\d,.]+\s*\/\s*€[\d,.]+\s*=\s*[\d,.]+%\s*(?:\([^)]+\))?)/g, '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/10 border border-primary/20 text-primary font-mono text-xs font-bold my-0.5">$1</span>');
+
+  return html;
+}
+
+function fallbackMarkdownParser(md) {
+  let text = escapeHtml(md);
+
+  // Separar bloques por párrafos (doble salto de línea)
+  const blocks = text.split(/\n\s*\n/);
+  const parsedBlocks = blocks.map(block => {
+    block = block.trim();
+    if (!block) return '';
+
+    // Separadores
+    if (/^---|\*\*\*|___$/.test(block)) {
+      return '<hr class="border-t border-outline-variant/40 my-3"/>';
+    }
+
+    // Encabezados
+    if (block.startsWith('#### ')) {
+      return `<h5 class="text-xs font-semibold text-secondary mt-2.5 mb-1">${formatInline(block.slice(5))}</h5>`;
+    }
+    if (block.startsWith('### ')) {
+      return `<h4 class="text-xs font-semibold text-primary mt-3 mb-1.5 flex items-center gap-1.5"><span class="material-symbols-outlined text-[15px] text-primary">arrow_right</span><span>${formatInline(block.slice(4))}</span></h4>`;
+    }
+    if (block.startsWith('## ')) {
+      return `<h3 class="text-sm font-bold text-on-surface mt-4 mb-2 pb-1.5 border-b border-outline-variant/40 flex items-center gap-2"><span class="w-1.5 h-3.5 rounded-full bg-primary inline-block"></span><span>${formatInline(block.slice(3))}</span></h3>`;
+    }
+    if (block.startsWith('# ')) {
+      return `<h2 class="text-base font-bold text-on-surface mt-4 mb-2">${formatInline(block.slice(2))}</h2>`;
+    }
+
+    // Tablas Markdown (| col | col |)
+    const lines = block.split('\n');
+    if (lines.length >= 2 && lines[0].includes('|') && lines[1].includes('|') && lines[1].includes('-')) {
+      const headerCols = lines[0].split('|').map(c => c.trim()).filter(c => c !== '');
+      let tableHtml = '<div class="overflow-x-auto my-3 rounded-xl border border-outline-variant/60 bg-surface-container/60 shadow-sm"><table class="w-full text-left text-xs border-collapse">';
+      tableHtml += '<thead class="bg-surface-container-high/90 text-on-surface-variant font-mono text-[11px] uppercase tracking-wider"><tr>';
+      headerCols.forEach(col => {
+        tableHtml += `<th class="py-2.5 px-3 border-b border-outline-variant/40 font-semibold">${formatInline(col)}</th>`;
+      });
+      tableHtml += '</tr></thead><tbody>';
+
+      for (let i = 2; i < lines.length; i++) {
+        const rowCols = lines[i].split('|').map(c => c.trim()).filter(c => c !== '');
+        if (rowCols.length > 0) {
+          tableHtml += '<tr class="hover:bg-surface-container-high/30 transition-colors">';
+          rowCols.forEach(col => {
+            tableHtml += `<td class="py-2 px-3 border-b border-outline-variant/30 text-on-surface/90">${formatInline(col)}</td>`;
+          });
+          tableHtml += '</tr>';
+        }
+      }
+      tableHtml += '</tbody></table></div>';
+      return tableHtml;
+    }
+
+    // Listas con viñetas
+    if (lines.every(l => /^\s*[-*•]\s+/.test(l))) {
+      let listHtml = '<ul class="space-y-1.5 my-2.5 pl-4 list-disc text-on-surface/90 text-xs">';
+      lines.forEach(l => {
+        const itemText = l.replace(/^\s*[-*•]\s+/, '');
+        listHtml += `<li class="leading-normal">${formatInline(itemText)}</li>`;
+      });
+      listHtml += '</ul>';
+      return listHtml;
+    }
+
+    // Párrafo continuo en prosa (sin saltos de línea internos artificiales)
+    const singlePara = lines.map(l => l.trim()).join(' ');
+    return `<p class="text-xs leading-relaxed text-on-surface/90 mb-2.5">${formatInline(singlePara)}</p>`;
+  });
+
+  return parsedBlocks.join('');
+}
+
+function formatInline(str) {
+  if (!str) return '';
+  // Negrita blanca legible y de alto contraste
+  str = str.replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-on-surface">$1</strong>');
+  // Cursiva elegante
+  str = str.replace(/\*(.*?)\*/g, '<em class="text-secondary">$1</em>');
+  // Código en línea
+  str = str.replace(/`(.*?)`/g, '<code class="bg-surface-container-high px-1.5 py-0.5 rounded text-secondary font-mono text-[11px]">$1</code>');
+  // Fórmulas o cálculos (ej: €2,070.33 / €5,230.33 = 39.6%)
+  str = str.replace(/(€[\d,.]+\s*\/\s*€[\d,.]+\s*=\s*[\d,.]+%\s*(?:\([^)]+\))?)/g, '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/10 border border-primary/20 text-primary font-mono text-xs font-bold my-0.5">$1</span>');
+  return str;
+}
+
+// --- 14. Perfil, Madurez Patrimonial, Metas y Logros ---
+let allProfileData = null;
+let currentAchievementFilter = 'all';
+
+async function loadProfileData() {
+  try {
+    const res = await fetch('/api/profile');
+    if (!res.ok) return;
+    allProfileData = await res.json();
+    renderProfileView(allProfileData);
+  } catch (err) {
+    console.error("Error al cargar perfil:", err);
+  }
+}
+
+function renderProfileView(data) {
+  if (!data) return;
+
+  const u = data.user || {};
+  const lvl = data.level || {};
+  const health = data.health_score || {};
+
+  // 1. Sidebar User Tag
+  const sideName = document.getElementById('sidebar-user-name');
+  if (sideName) sideName.innerText = u.name || 'Alejandro';
+  const sideTag = document.getElementById('sidebar-user-level-tag');
+  if (sideTag) sideTag.innerText = `Nivel ${lvl.current || 1} • ${lvl.title || 'Iniciado'}`;
+  const sideAvatar = document.getElementById('sidebar-user-avatar');
+  if (sideAvatar) {
+    if (u.avatar && u.avatar !== 'account_circle') {
+      sideAvatar.innerHTML = `<span class="material-symbols-outlined text-[16px]">${escapeHtml(u.avatar)}</span>`;
+    } else {
+      sideAvatar.innerText = (u.name || 'A').charAt(0).toUpperCase();
+    }
+  }
+
+  // 2. Hero Card Perfil
+  const profName = document.getElementById('profile-user-name');
+  if (profName) profName.innerText = u.name || 'Alejandro';
+  const profBio = document.getElementById('profile-user-bio');
+  if (profBio) profBio.innerText = u.bio || 'Inversor Bogleheads a largo plazo y optimización fiscal soberana.';
+  const profBadge = document.getElementById('profile-level-badge-text');
+  if (profBadge) profBadge.innerText = `Nivel ${lvl.current || 1} • ${lvl.title || 'Iniciado'}`;
+  const profAchCount = document.getElementById('profile-hero-achievements-count');
+  if (profAchCount) profAchCount.innerText = `${data.unlocked_count || 0} de ${data.total_achievements || 12} Logros Desbloqueados`;
+
+  const heroAvatarIcon = document.getElementById('profile-hero-avatar-icon');
+  if (heroAvatarIcon) heroAvatarIcon.innerText = u.avatar || 'account_circle';
+
+  // Barra de XP
+  const xpCurrent = document.getElementById('profile-xp-current-text');
+  if (xpCurrent) xpCurrent.innerText = `${fmt(lvl.total_xp)} XP`;
+  const xpPct = document.getElementById('profile-xp-pct-text');
+  if (xpPct) xpPct.innerText = `(${lvl.progress_pct || 0}%)`;
+  const xpNeeded = document.getElementById('profile-xp-needed-text');
+  if (xpNeeded) {
+    if (lvl.xp_needed > 0) {
+      xpNeeded.innerText = `${fmt(lvl.xp_needed)} XP para ${lvl.next_title || 'siguiente rango'}`;
+    } else {
+      xpNeeded.innerText = '¡Rango Máximo Alcanzado!';
+    }
+  }
+  const xpBar = document.getElementById('profile-xp-bar');
+  if (xpBar) xpBar.style.width = `${lvl.progress_pct || 0}%`;
+
+  // 3. Métricas de Salud Financiera
+  const scoreVal = document.getElementById('profile-score-val');
+  if (scoreVal) scoreVal.innerText = health.total || 0;
+  const scoreDesc = document.getElementById('profile-score-desc');
+  if (scoreDesc) {
+    const s = health.total || 0;
+    if (s >= 80) scoreDesc.innerText = 'Fortaleza Soberana Óptima';
+    else if (s >= 60) scoreDesc.innerText = 'Saludable y Resiliente';
+    else if (s >= 40) scoreDesc.innerText = 'Moderada - Reforzar Ahorro';
+    else scoreDesc.innerText = 'Vulnerable - Auditar Gastos';
+  }
+
+  const emergMonths = document.getElementById('profile-emergency-months');
+  if (emergMonths) emergMonths.innerText = (health.emergency_coverage_months || 0).toFixed(1);
+  const savRate = document.getElementById('profile-savings-rate');
+  if (savRate) savRate.innerText = `${(health.savings_rate_pct || 0).toFixed(1)}%`;
+  const monthSav = document.getElementById('profile-monthly-savings');
+  if (monthSav) {
+    const s = health.monthly_savings || 0;
+    monthSav.innerText = `${s >= 0 ? '+' : ''}${fmt(s)} €/mes`;
+  }
+  const investRatio = document.getElementById('profile-invest-ratio');
+  if (investRatio) investRatio.innerText = `${(health.cash_vs_invested_ratio || 0).toFixed(1)}%`;
+
+  // 4. Renderizar Metas y Logros
+  renderProfileGoals(data.goals || []);
+  renderProfileAchievements(data.achievements || []);
+}
+
+function renderProfileGoals(goals) {
+  const container = document.getElementById('profile-goals-container');
+  if (!container) return;
+
+  if (!goals || goals.length === 0) {
+    container.innerHTML = `
+      <div class="col-span-full p-6 text-center text-xs text-on-surface-variant flex flex-col items-center gap-2">
+        <span class="material-symbols-outlined text-[32px] text-outline">flag</span>
+        <span>Aún no tienes metas de ahorro registradas.</span>
+        <button onclick="document.getElementById('btn-open-goal-modal')?.click()" class="mt-1 px-3 py-1.5 rounded-xl bg-primary/10 text-primary border border-primary/20 text-xs font-medium hover:bg-primary/20 transition-colors">
+          Crear tu primera meta
+        </button>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = goals.map(g => {
+    const isCompleted = g.progress_pct >= 100;
+    const catColor = g.color || '#4edea3';
+    return `
+      <div class="p-4 rounded-2xl bg-surface-container border border-outline-variant/50 flex flex-col justify-between gap-3 shadow-sm hover:border-primary/40 transition-colors">
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style="background-color: ${catColor}20; color: ${catColor}; border: 1px solid ${catColor}40;">
+              <span class="material-symbols-outlined text-[18px]">${escapeHtml(g.icon || 'flag')}</span>
+            </div>
+            <div class="flex flex-col">
+              <span class="text-xs font-semibold text-on-surface leading-tight">${escapeHtml(g.title)}</span>
+              <span class="text-[10px] font-mono text-on-surface-variant">${escapeHtml(g.category || 'Ahorro')}</span>
+            </div>
+          </div>
+          <span class="text-[10px] font-mono px-2 py-0.5 rounded-full ${isCompleted ? 'bg-primary/20 text-primary border border-primary/30 font-bold' : 'bg-surface-container-high text-on-surface-variant'}">
+            ${g.progress_pct}%
+          </span>
+        </div>
+
+        <!-- Progreso y Cantidades -->
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-center justify-between text-xs font-mono">
+            <span class="text-on-surface font-semibold">€${fmt(g.current_amount)}</span>
+            <span class="text-on-surface-variant">€${fmt(g.target_amount)}</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-surface-container-highest overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-500" style="width: ${g.progress_pct}%; background-color: ${catColor};"></div>
+          </div>
+        </div>
+
+        <!-- Proyección Inteligente de Cumplimiento -->
+        <div class="pt-2 border-t border-outline-variant/30 flex items-center justify-between text-[11px]">
+          <div class="flex items-center gap-1 text-on-surface-variant">
+            <span class="material-symbols-outlined text-[14px] ${isCompleted ? 'text-primary' : 'text-secondary'}">
+              ${isCompleted ? 'task_alt' : 'schedule'}
+            </span>
+            <span class="${isCompleted ? 'text-primary font-semibold' : 'text-on-surface-variant'}">
+              ${escapeHtml(g.estimated_completion)}
+            </span>
+          </div>
+
+          <button onclick="contributeGoalPrompt(${g.id})" class="px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 text-[11px] font-medium transition-colors">
+            + Aportar
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderProfileAchievements(achievements) {
+  const container = document.getElementById('profile-achievements-container');
+  if (!container) return;
+
+  const filtered = (achievements || []).filter(a => {
+    if (currentAchievementFilter === 'unlocked') return a.unlocked;
+    if (currentAchievementFilter === 'locked') return !a.unlocked;
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    container.innerHTML = `
+      <div class="col-span-full p-6 text-center text-xs text-on-surface-variant">
+        No hay insignias en esta categoría.
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = filtered.map(a => {
+    const isUnlocked = a.unlocked;
+    const borderClass = isUnlocked ? 'border-primary/50 bg-gradient-to-br from-surface-container to-primary/5' : 'border-outline-variant/30 bg-surface-container/40 opacity-70';
+    const iconWrapClass = isUnlocked ? 'bg-primary/20 text-primary border border-primary/40 shadow-[0_0_12px_rgba(78,222,163,0.3)]' : 'bg-surface-container-high text-on-surface-variant/40 border border-outline-variant/20';
+
+    return `
+      <div class="p-4 rounded-2xl border ${borderClass} flex flex-col justify-between gap-3 transition-all hover:scale-[1.02]">
+        <div class="flex items-start justify-between gap-2">
+          <div class="w-10 h-10 rounded-2xl ${iconWrapClass} flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[22px]">${escapeHtml(a.icon || 'military_tech')}</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded-full ${isUnlocked ? 'bg-primary/15 text-primary font-bold border border-primary/20' : 'bg-surface-container-highest text-on-surface-variant'}">
+              +${a.xp} XP
+            </span>
+            ${isUnlocked ? '<span class="material-symbols-outlined text-primary text-[16px]">verified</span>' : '<span class="material-symbols-outlined text-outline text-[16px]">lock</span>'}
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-0.5">
+          <span class="text-xs font-bold ${isUnlocked ? 'text-on-surface' : 'text-on-surface-variant'} leading-tight">
+            ${escapeHtml(a.title)}
+          </span>
+          <span class="text-[10px] font-mono text-secondary">${escapeHtml(a.category)}</span>
+          <p class="text-[11px] text-on-surface-variant leading-relaxed mt-1">
+            ${escapeHtml(a.description)}
+          </p>
+        </div>
+
+        <!-- Progreso hacia el desbloqueo -->
+        <div class="pt-2 border-t border-outline-variant/30 flex flex-col gap-1">
+          <div class="flex items-center justify-between text-[10px] font-mono text-on-surface-variant">
+            <span>${isUnlocked ? 'Completado' : 'Progreso'}</span>
+            <span class="${isUnlocked ? 'text-primary font-semibold' : ''}">${a.progress_pct}%</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+            <div class="h-full rounded-full ${isUnlocked ? 'bg-primary' : 'bg-secondary/70'} transition-all duration-500" style="width: ${a.progress_pct}%;"></div>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+window.filterAchievements = function(filter) {
+  currentAchievementFilter = filter;
+  ['all', 'unlocked', 'locked'].forEach(f => {
+    const btn = document.getElementById(`ach-filter-${f}`);
+    if (btn) {
+      if (f === filter) {
+        btn.className = "px-2.5 py-1 rounded-lg bg-surface-container-high text-primary font-semibold transition-colors";
+      } else {
+        btn.className = "px-2.5 py-1 rounded-lg text-on-surface-variant hover:text-on-surface transition-colors";
+      }
+    }
+  });
+
+  if (allProfileData) {
+    renderProfileAchievements(allProfileData.achievements || []);
+  }
+};
+
+window.openEditProfileModal = function() {
+  const modal = document.getElementById('modal-edit-profile');
+  if (!modal) return;
+  const nameInput = document.getElementById('profile-edit-name');
+  const bioInput = document.getElementById('profile-edit-bio');
+  const avatarInput = document.getElementById('profile-edit-avatar-icon');
+
+  if (allProfileData?.user) {
+    if (nameInput) nameInput.value = allProfileData.user.name || 'Alejandro';
+    if (bioInput) bioInput.value = allProfileData.user.bio || '';
+    if (avatarInput) avatarInput.value = allProfileData.user.avatar || 'account_circle';
+    highlightSelectedProfileAvatar(allProfileData.user.avatar || 'account_circle');
+  }
+
+  modal.classList.remove('hidden');
+};
+
+window.closeEditProfileModal = function() {
+  const modal = document.getElementById('modal-edit-profile');
+  if (modal) modal.classList.add('hidden');
+};
+
+function highlightSelectedProfileAvatar(avatarName) {
+  const grid = document.getElementById('profile-avatars-grid');
+  if (!grid) return;
+  grid.querySelectorAll('button').forEach(btn => {
+    const isSel = btn.getAttribute('data-avatar') === avatarName;
+    if (isSel) {
+      btn.className = "p-2 rounded-xl bg-primary/20 text-primary border border-primary";
+    } else {
+      btn.className = "p-2 rounded-xl hover:bg-surface-container-high text-on-surface-variant border border-transparent";
+    }
+  });
+}
+
+function initProfileModal() {
+  const form = document.getElementById('form-edit-profile');
+  const grid = document.getElementById('profile-avatars-grid');
+  const avatarInput = document.getElementById('profile-edit-avatar-icon');
+
+  if (grid && avatarInput) {
+    grid.querySelectorAll('button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const icon = btn.getAttribute('data-avatar');
+        avatarInput.value = icon;
+        highlightSelectedProfileAvatar(icon);
+      });
+    });
+  }
+
+  if (form) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('profile-edit-name')?.value.trim();
+      const bio = document.getElementById('profile-edit-bio')?.value.trim();
+      const avatar = document.getElementById('profile-edit-avatar-icon')?.value;
+
+      try {
+        const resp = await fetch('/api/profile', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, bio, avatar })
+        });
+        const res = await resp.json();
+        if (res.success) {
+          closeEditProfileModal();
+          await loadProfileData();
+        }
+      } catch (err) {
+        alert('Error al guardar perfil: ' + err.message);
+      }
+    });
+  }
+}
+
+// --- 15. Importador Automático de Cuentas Bancarias (CSV / Excel) ---
+let pendingBankImportData = null;
+
+const BANK_GUIDES = {
+  bbva: {
+    name: "BBVA",
+    url: "https://www.bbva.es",
+    steps: [
+      "Inicia sesión en la web de <strong>BBVA</strong> con tus credenciales.",
+      "Accede a <strong>Cuentas</strong> y haz clic sobre tu cuenta bancaria.",
+      "En el menú de movimientos, pulsa en el icono de <strong>Descarga / Exportar</strong>.",
+      "Elige el formato <strong>Excel (.xlsx)</strong> o <strong>CSV</strong> y selecciona el periodo.",
+      "Guarda el archivo en tu equipo y súbelo en el recuadro de la derecha."
+    ]
+  },
+  santander: {
+    name: "Banco Santander",
+    url: "https://www.bancosantander.es",
+    steps: [
+      "Entra en la web de <strong>Banco Santander</strong> e inicia sesión.",
+      "Ve a <strong>Posición Global</strong> y entra en tu cuenta corriente.",
+      "En el listado de movimientos, pulsa en <strong>Descargar movimientos</strong>.",
+      "Selecciona formato <strong>Excel</strong> y el rango de fechas.",
+      "Descarga el archivo y arrástralo al panel de la derecha."
+    ]
+  },
+  caixabank: {
+    name: "CaixaBank",
+    url: "https://www.caixabank.es",
+    steps: [
+      "Accede a <strong>CaixaBankNow</strong> con tu identificador y clave.",
+      "Entra en <strong>Mis Cuentas</strong> y selecciona la cuenta deseada.",
+      "Haz clic en el botón de <strong>Descargar</strong> (icono de hoja de cálculo).",
+      "Confirma la descarga en formato <strong>.xlsx</strong> o <strong>.csv</strong>.",
+      "Sube el documento descargado aquí a la derecha."
+    ]
+  },
+  ing: {
+    name: "ING",
+    url: "https://www.ing.es",
+    steps: [
+      "Inicia sesión en el área de clientes de <strong>ING</strong>.",
+      "Selecciona tu <strong>Cuenta Nómina</strong> o <strong>Cuenta NoCuenta</strong>.",
+      "En la parte superior de los movimientos, haz clic en <strong>Descargar</strong>.",
+      "Elige <strong>Formato Excel (.xlsx)</strong>.",
+      "Guarda el fichero y súbelo a la derecha."
+    ]
+  },
+  sabadell: {
+    name: "Banco Sabadell",
+    url: "https://www.bancsabadell.com",
+    steps: [
+      "Accede a la banca a distancia de <strong>Banco Sabadell</strong>.",
+      "Dirígete a <strong>Cuentas</strong> y consulta tus movimientos.",
+      "Pulsa en <strong>Exportar a Excel / CSV</strong>.",
+      "Selecciona el rango mensual y confirma la descarga.",
+      "Arrastra el extracto al recuadro de la derecha."
+    ]
+  },
+  openbank: {
+    name: "Openbank",
+    url: "https://www.openbank.es",
+    steps: [
+      "Inicia sesión en tu cuenta de <strong>Openbank</strong>.",
+      "Entra en tu <strong>Cuenta Corriente / Nómina</strong>.",
+      "Haz clic en <strong>Descargar en Excel</strong> en la tabla de movimientos.",
+      "Guarda el archivo descargado y súbelo en este importador."
+    ]
+  },
+  myinvestor: {
+    name: "MyInvestor",
+    url: "https://myinvestor.es",
+    steps: [
+      "Entra en tu banca online de <strong>MyInvestor</strong>.",
+      "Selecciona tu <strong>Cuenta Corriente</strong>.",
+      "Haz clic en <strong>Descargar Extracto / Movimientos</strong>.",
+      "Elige <strong>Excel (.xlsx)</strong> y confirma.",
+      "Súbelo en el panel de la derecha."
+    ]
+  },
+  bankinter: {
+    name: "Bankinter",
+    url: "https://www.bankinter.com",
+    steps: [
+      "Inicia sesión en la web de <strong>Bankinter</strong>.",
+      "Entra en <strong>Cuentas</strong> -> <strong>Movimientos</strong>.",
+      "Pulsa en el botón superior derecho <strong>Descargar</strong>.",
+      "Selecciona <strong>Excel</strong> y guarda el archivo.",
+      "Arrastra el archivo a la derecha."
+    ]
+  },
+  revolut: {
+    name: "Revolut / N26",
+    url: "https://app.revolut.com",
+    steps: [
+      "Accede a <strong>Revolut Web</strong> o <strong>N26 Web</strong> (o app móvil).",
+      "Ve a <strong>Extractos / Declaración (Statements)</strong>.",
+      "Elige formato <strong>Excel</strong> o <strong>CSV</strong> y el mes deseado.",
+      "Descarga el documento y arrástralo en el panel de la derecha."
+    ]
+  }
+};
+
+window.updateBankGuideSteps = function() {
+  const sel = document.getElementById('bank-guide-selector');
+  const bankKey = sel ? sel.value : 'bbva';
+  const guide = BANK_GUIDES[bankKey] || BANK_GUIDES.bbva;
+
+  const titleEl = document.getElementById('bank-guide-bank-name');
+  if (titleEl) titleEl.innerText = `Pasos para ${guide.name}`;
+
+  const listEl = document.getElementById('bank-guide-steps-list');
+  if (listEl) {
+    listEl.innerHTML = guide.steps.map(s => `<li>${s}</li>`).join('');
+  }
+
+  const linkEl = document.getElementById('bank-guide-link');
+  const btnText = document.getElementById('bank-guide-btn-text');
+  if (linkEl) linkEl.href = guide.url;
+  if (btnText) btnText.innerText = `Iniciar sesión en ${guide.name}`;
+};
+
+window.openImportBankModal = function(defaultAccId = null) {
+  const modal = document.getElementById('modal-import-bank');
+  if (!modal) return;
+
+  const select = document.getElementById('bank-import-account-select');
+  if (select) {
+    select.innerHTML = allAccounts.map(a => `
+      <option value="${a.id}" ${defaultAccId == a.id ? 'selected' : ''}>
+        ${escapeHtml(a.name)} (Saldo actual: €${fmt(a.balance)})
+      </option>
+    `).join('');
+  }
+
+  updateBankGuideSteps();
+  resetImportModal();
+  modal.classList.remove('hidden');
+};
+
+window.closeImportBankModal = function() {
+  const modal = document.getElementById('modal-import-bank');
+  if (modal) modal.classList.add('hidden');
+  resetImportModal();
+};
+
+window.resetImportModal = function() {
+  pendingBankImportData = null;
+  const fileInput = document.getElementById('bank-import-file-input');
+  if (fileInput) fileInput.value = '';
+
+  const stepUpload = document.getElementById('bank-import-step-upload');
+  const stepPreview = document.getElementById('bank-import-step-preview');
+  if (stepUpload) stepUpload.classList.remove('hidden');
+  if (stepPreview) stepPreview.classList.add('hidden');
+
+  const balCard = document.getElementById('bank-detected-balance-card');
+  if (balCard) balCard.classList.add('hidden');
+
+  const banner = document.getElementById('bank-ai-insight-banner');
+  if (banner) banner.classList.add('hidden');
+
+  const aiBadge = document.getElementById('import-stats-ai-badge');
+  if (aiBadge) aiBadge.classList.add('hidden');
+
+  const recBadge = document.getElementById('import-stats-recurrent');
+  if (recBadge) recBadge.classList.add('hidden');
+
+  const btnEnrich = document.getElementById('btn-bank-ai-enrich');
+  if (btnEnrich) {
+    btnEnrich.disabled = false;
+    btnEnrich.innerHTML = `<span class="material-symbols-outlined text-[16px]">auto_awesome</span><span>Pulir & Clasificar con IA</span>`;
+  }
+};
+
+function initBankImportModal() {
+  const fileInput = document.getElementById('bank-import-file-input');
+  if (!fileInput) return;
+
+  fileInput.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const accountSelect = document.getElementById('bank-import-account-select');
+    const accountId = accountSelect ? accountSelect.value : 1;
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const stepUpload = document.getElementById('bank-import-step-upload');
+    const stepPreview = document.getElementById('bank-import-step-preview');
+
+    try {
+      const resp = await fetch(`/api/bank/parse-statement?account_id=${accountId}`, {
+        method: 'POST',
+        body: formData
+      });
+      const res = await resp.json();
+
+      if (res.success && res.items && res.items.length > 0) {
+        pendingBankImportData = res;
+        if (stepUpload) stepUpload.classList.add('hidden');
+        if (stepPreview) stepPreview.classList.remove('hidden');
+        renderImportPreview(res);
+      } else {
+        alert(res.error || 'No se encontraron movimientos válidos en el extracto.');
+        resetImportModal();
+      }
+    } catch (err) {
+      alert('Error al procesar el archivo: ' + err.message);
+      resetImportModal();
+    }
+  });
+}
+
+function formatCompactDate(dateStr) {
+  if (!dateStr) return '';
+  const m = String(dateStr).match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) {
+    const yr = m[1].slice(-2);
+    const mo = m[2].padStart(2, '0');
+    const da = m[3].padStart(2, '0');
+    return `${da}/${mo}/${yr}`;
+  }
+  const m2 = String(dateStr).match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  if (m2) {
+    const da = m2[1].padStart(2, '0');
+    const mo = m2[2].padStart(2, '0');
+    const yr = m2[3].slice(-2);
+    return `${da}/${mo}/${yr}`;
+  }
+  return dateStr;
+}
+
+function showImportToast(msg) {
+  const toast = document.getElementById('bank-import-toast');
+  if (!toast) return;
+  toast.innerHTML = `<span class="material-symbols-outlined text-[16px]">sync_alt</span><span>${escapeHtml(msg)}</span>`;
+  toast.classList.remove('hidden');
+  toast.classList.add('opacity-100');
+  if (window._bankImportToastTimer) clearTimeout(window._bankImportToastTimer);
+  window._bankImportToastTimer = setTimeout(() => {
+    toast.classList.remove('opacity-100');
+    toast.classList.add('hidden');
+  }, 3200);
+}
+
+function renderImportPreview(data) {
+  const tbody = document.getElementById('bank-import-table-body');
+  if (!tbody || !data || !data.items) return;
+
+  // Actualizar métricas de resumen
+  const countEl = document.getElementById('import-stats-count');
+  if (countEl) countEl.innerText = `${data.total_found} detectados`;
+  const incEl = document.getElementById('import-stats-income');
+  if (incEl) incEl.innerText = `+€${fmt(data.total_income)}`;
+  const expEl = document.getElementById('import-stats-expense');
+  if (expEl) expEl.innerText = `-€${fmt(data.total_expense)}`;
+
+  const dupsEl = document.getElementById('import-stats-dups');
+  if (dupsEl) {
+    if (data.duplicates_detected > 0) {
+      dupsEl.innerText = `${data.duplicates_detected} posible(s) duplicado(s) desmarcados`;
+      dupsEl.classList.remove('hidden');
+    } else {
+      dupsEl.classList.add('hidden');
+    }
+  }
+
+  // Recurrencias detectadas
+  const recurrentCount = (data.items || []).filter(i => i.is_recurring).length;
+  const recEl = document.getElementById('import-stats-recurrent');
+  if (recEl) {
+    if (recurrentCount > 0) {
+      recEl.innerText = `${recurrentCount} recurrente(s)`;
+      recEl.classList.remove('hidden');
+    } else {
+      recEl.classList.add('hidden');
+    }
+  }
+
+  // Badge de IA Activa
+  const isAiEnriched = (data.items || []).some(i => i.ai_enriched);
+  const aiBadge = document.getElementById('import-stats-ai-badge');
+  if (aiBadge) {
+    if (isAiEnriched) {
+      aiBadge.classList.remove('hidden');
+      aiBadge.classList.add('flex');
+    } else {
+      aiBadge.classList.add('hidden');
+      aiBadge.classList.remove('flex');
+    }
+  }
+
+  // Banner de diagnóstico de IA
+  const banner = document.getElementById('bank-ai-insight-banner');
+  const summaryText = document.getElementById('bank-ai-summary-text');
+  if (banner && summaryText) {
+    if (data.ai_summary) {
+      summaryText.innerText = data.ai_summary;
+      banner.classList.remove('hidden');
+    } else {
+      banner.classList.add('hidden');
+    }
+  }
+
+  // Tarjeta de Saldo Real detectado en el documento bancario
+  const balCard = document.getElementById('bank-detected-balance-card');
+  const balVal = document.getElementById('bank-detected-balance-val');
+  const balChk = document.getElementById('chk-sync-detected-balance');
+  if (balCard && balVal) {
+    if (data.detected_balance !== undefined && data.detected_balance !== null) {
+      balVal.innerText = `€${fmt(data.detected_balance)}`;
+      balCard.classList.remove('hidden');
+      if (balChk) balChk.checked = true;
+    } else {
+      balCard.classList.add('hidden');
+    }
+  }
+
+  const categoryOptions = [
+    'Alimentación', 'Vivienda', 'Suministros', 'Transporte',
+    'Restauración / Ocio', 'Suscripciones', 'Salud / Farmacia',
+    'Nómina', 'Ingresos Varios', 'Inversión', 'General'
+  ];
+
+  tbody.innerHTML = data.items.map((it, idx) => {
+    const isInc = it.type === 'income';
+    const amountColor = isInc ? 'text-primary' : 'text-error';
+    const sign = isInc ? '+' : '-';
+    const dupBadge = it.is_duplicate ? '<span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-400/20 text-amber-400 border border-amber-400/30 ml-1 font-semibold">Duplicado?</span>' : '';
+    const recBadge = it.is_recurring ? '<span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-secondary/15 text-secondary border border-secondary/30 ml-1 font-semibold">Recurrente</span>' : '';
+    const warnBadge = it.duplicate_warning ? '<span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-400/25 text-amber-300 border border-amber-400/40 ml-1 font-semibold">Cobro Doble?</span>' : '';
+    
+    const hasOriginal = it.original_description && it.original_description.trim() !== (it.description || '').trim();
+    const compactDate = formatCompactDate(it.date);
+
+    return `
+      <tr class="hover:bg-surface-container/60 transition-colors ${it.is_duplicate ? 'opacity-70 bg-amber-400/5' : ''}">
+        <td class="py-1.5 px-2 text-center">
+          <input type="checkbox" data-index="${idx}" ${it.selected ? 'checked' : ''} onchange="updateImportRowSelection(${idx}, this.checked)" class="accent-primary cursor-pointer"/>
+        </td>
+        <td class="py-1.5 px-2 font-mono text-[11px] text-on-surface-variant whitespace-nowrap" title="${escapeHtml(it.date)}">
+          ${escapeHtml(compactDate)}
+        </td>
+        <td class="py-1.5 px-2 text-on-surface min-w-0">
+          <div class="flex flex-col gap-0.5">
+            <div class="flex items-center gap-1 flex-wrap">
+              <span class="font-semibold text-xs text-on-surface leading-tight">${escapeHtml(it.description)}</span>
+              ${recBadge}
+              ${dupBadge}
+              ${warnBadge}
+            </div>
+            ${hasOriginal ? `<div class="text-[10px] text-on-surface-variant font-mono truncate max-w-[320px]" title="${escapeHtml(it.original_description)}">${escapeHtml(it.original_description)}</div>` : ''}
+          </div>
+        </td>
+        <td class="py-1.5 px-2">
+          <div class="flex items-center gap-1">
+            ${it.ai_enriched ? `<span class="material-symbols-outlined text-[13px] text-secondary cursor-help shrink-0" title="${escapeHtml(it.ai_reason || 'Categorizado por IA Local')}">auto_awesome</span>` : ''}
+            <select onchange="updateImportRowCategory(${idx}, this.value)" class="w-full bg-surface-container border ${it.ai_enriched ? 'border-secondary/40' : 'border-outline-variant/50'} rounded-lg px-1.5 py-1 text-[11px] text-on-surface focus:outline-none focus:border-primary truncate">
+              ${categoryOptions.map(cat => `<option value="${cat}" ${it.category === cat ? 'selected' : ''}>${cat}</option>`).join('')}
+            </select>
+          </div>
+        </td>
+        <td class="py-1.5 px-2.5 text-right font-mono font-semibold text-xs ${amountColor} whitespace-nowrap">
+          ${sign}€${fmt(it.amount)}
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  updateConfirmButtonText();
+}
+
+window.runAiBankEnrichment = async function() {
+  if (!pendingBankImportData || !pendingBankImportData.items || pendingBankImportData.items.length === 0) return;
+
+  const btn = document.getElementById('btn-bank-ai-enrich');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<span class="material-symbols-outlined text-[16px] animate-spin">sync</span><span>Analizando con IA Local...</span>`;
+  }
+
+  try {
+    const resp = await fetch('/api/bank/ai-enrich', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: pendingBankImportData.items })
+    });
+    const res = await resp.json();
+    if (res.success && res.items) {
+      pendingBankImportData.items = res.items;
+      if (res.recurrent_count !== undefined) {
+        pendingBankImportData.recurrent_detected = res.recurrent_count;
+      }
+      if (res.summary) {
+        pendingBankImportData.ai_summary = res.summary;
+      }
+      renderImportPreview(pendingBankImportData);
+    } else {
+      alert(res.error || 'No se pudo completar el análisis con la IA local.');
+    }
+  } catch (err) {
+    alert('Error conectando con la IA local: ' + err.message);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<span class="material-symbols-outlined text-[16px]">auto_awesome</span><span>Volver a Analizar con IA</span>`;
+    }
+  }
+};
+
+window.updateImportRowSelection = function(idx, isChecked) {
+  if (pendingBankImportData && pendingBankImportData.items[idx]) {
+    pendingBankImportData.items[idx].selected = isChecked;
+    updateConfirmButtonText();
+  }
+};
+
+window.updateImportRowCategory = function(idx, newCategory) {
+  if (!pendingBankImportData || !pendingBankImportData.items || !pendingBankImportData.items[idx]) return;
+  const targetItem = pendingBankImportData.items[idx];
+  targetItem.category = newCategory;
+
+  const normalize = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim();
+  const descNorm = normalize(targetItem.description);
+  const origNorm = normalize(targetItem.original_description);
+
+  let matchCount = 0;
+  pendingBankImportData.items.forEach((item, i) => {
+    if (i === idx) return;
+    const itDesc = normalize(item.description);
+    const itOrig = normalize(item.original_description);
+
+    const isSameDesc = (descNorm.length > 3 && itDesc === descNorm);
+    const isSameOrig = (origNorm.length > 3 && itOrig === origNorm);
+    const isBothPeriodica = (descNorm.includes('periodica') || origNorm.includes('periodica')) &&
+                            (itDesc.includes('periodica') || itOrig.includes('periodica'));
+
+    if (isSameDesc || isSameOrig || isBothPeriodica) {
+      item.category = newCategory;
+      item.is_recurring = true;
+      targetItem.is_recurring = true;
+      matchCount++;
+    }
+  });
+
+  if (matchCount > 0) {
+    renderImportPreview(pendingBankImportData);
+    showImportToast(`Categoría "${newCategory}" sincronizada en ${matchCount + 1} movimientos recurrentes.`);
+  }
+};
+
+window.handleImportCheckAll = function(isChecked) {
+  if (!pendingBankImportData || !pendingBankImportData.items) return;
+  pendingBankImportData.items.forEach((it, idx) => {
+    it.selected = isChecked;
+    const chk = document.querySelector(`input[data-index="${idx}"]`);
+    if (chk) chk.checked = isChecked;
+  });
+  updateConfirmButtonText();
+};
+
+window.toggleSelectAllImportTxs = function() {
+  const master = document.getElementById('import-check-all');
+  if (master) {
+    master.checked = !master.checked;
+    handleImportCheckAll(master.checked);
+  }
+};
+
+function updateConfirmButtonText() {
+  if (!pendingBankImportData || !pendingBankImportData.items) return;
+  const selectedCount = pendingBankImportData.items.filter(i => i.selected).length;
+  const btnText = document.getElementById('btn-confirm-import-text');
+  if (btnText) {
+    btnText.innerText = selectedCount > 0 ? `Importar ${selectedCount} Movimientos` : 'Selecciona al menos 1';
+  }
+  const btn = document.getElementById('btn-confirm-bank-import');
+  if (btn) {
+    btn.disabled = selectedCount === 0;
+    btn.className = selectedCount > 0 
+      ? "px-5 py-2 rounded-xl bg-primary text-on-primary font-semibold text-xs hover:bg-primary/90 transition-all shadow-[0_0_15px_rgba(78,222,163,0.3)] flex items-center gap-1.5 cursor-pointer"
+      : "px-5 py-2 rounded-xl bg-surface-container-high text-on-surface-variant font-semibold text-xs opacity-50 cursor-not-allowed flex items-center gap-1.5";
+  }
+}
+
+window.commitBankImportAction = async function() {
+  if (!pendingBankImportData || !pendingBankImportData.items) return;
+  const selectedItems = pendingBankImportData.items.filter(i => i.selected);
+  if (selectedItems.length === 0) return;
+
+  const accountId = pendingBankImportData.target_account_id;
+  const btn = document.getElementById('btn-confirm-bank-import');
+  if (btn) btn.innerHTML = `<span class="material-symbols-outlined text-[18px] animate-spin">sync</span><span>Guardando...</span>`;
+
+  const chkSyncBal = document.getElementById('chk-sync-detected-balance');
+  const shouldSyncBalance = chkSyncBal && chkSyncBal.checked && pendingBankImportData.detected_balance != null;
+
+  const payload = {
+    account_id: accountId,
+    items: selectedItems
+  };
+  if (shouldSyncBalance) {
+    payload.set_balance = pendingBankImportData.detected_balance;
+  }
+
+  try {
+    const resp = await fetch('/api/bank/commit-import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const res = await resp.json();
+
+    if (res.success) {
+      closeImportBankModal();
+      const balMsg = shouldSyncBalance 
+        ? ` y se ha ajustado el saldo de la cuenta a €${fmt(pendingBankImportData.detected_balance)}` 
+        : '';
+      alert(`¡Éxito! Se han importado ${res.imported_count} transacciones correctamente${balMsg}.`);
+      await loadAllData();
+      await loadProfileData();
+    } else {
+      alert('Error en la importación: ' + (res.error || 'Desconocido'));
+    }
+  } catch (err) {
+    alert('Error al conectar con la base de datos: ' + err.message);
+  } finally {
+    if (btn) btn.innerHTML = `<span class="material-symbols-outlined text-[18px]">done_all</span><span>Importar Movimientos</span>`;
+  }
+};
+
+// ============================================================================
+// 10. MENSAJES RÁPIDOS DINÁMICOS ACORDE AL USUARIO & PERSONALIZACIÓN DE PROMPTS
+// ============================================================================
+window.renderDynamicChatPromptChips = function() {
+  const container = document.getElementById('chat-prompt-chips');
+  if (!container) return;
+  container.innerHTML = '';
+
+  const symbols = (allInvestments || []).map(i => i.symbol).filter(Boolean);
+  const totalLiq = (allAccounts || []).reduce((acc, a) => acc + (parseFloat(a.balance) || 0), 0);
+  const formattedLiq = Math.round(totalLiq).toLocaleString('es-ES');
+
+  // Prompts contextuales acordes a la situación del usuario
+  const dynamicPrompts = [
+    {
+      label: "VWCE vs Semiconductores",
+      icon: "candlestick_chart",
+      color: "text-primary",
+      prompt: "Analiza el riesgo de concentración y solapamiento entre mi posición núcleo en VWCE y mis inversiones satélite en semiconductores (SMH, EUV y DRAM). ¿Es adecuada la ponderación?"
+    },
+    {
+      label: `DCA con €${formattedLiq} liquidez`,
+      icon: "tune",
+      color: "text-secondary",
+      prompt: `Tengo €${formattedLiq} de liquidez en mis cuentas y una cartera de inversión en crecimiento. ¿Qué importe mensual de aportación DCA me recomiendas destinar a VWCE y AGGH sin asumir peajes fiscales ni quedarme sin colchón?`
+    },
+    {
+      label: "IRPF Cripto & ETFs",
+      icon: "account_balance",
+      color: "text-sky-400",
+      prompt: "¿Cómo tributarían mis ganancias latentes si vendo parte de mis posiciones en Bitcoin o ETFs en España, y cómo opera la regla antiaplicación de pérdidas de los 2 meses?"
+    },
+    {
+      label: "Runway Fondo Emergencia",
+      icon: "shield",
+      color: "text-amber-400",
+      prompt: `Con mis €${formattedLiq} en cuenta corriente y mis gastos fijos mensuales actuales, calcula cuántos meses de autonomía (runway) tengo y si debería mover excedente a un fondo monetario (€STR).`
+    },
+    {
+      label: "Reporte Mensual Forense",
+      icon: "assessment",
+      color: "text-primary",
+      prompt: "Genera el reporte financiero forense mensual de mi patrimonio consolidado con desglose de tasa de ahorro, rendimiento y mis 3 prioridades para este mes."
+    }
+  ];
+
+  // Añadir prompts personalizados por el usuario guardados en localStorage
+  let savedPrompts = [];
+  try {
+    savedPrompts = JSON.parse(localStorage.getItem('aura_custom_prompts') || '[]');
+  } catch (e) {
+    savedPrompts = [];
+  }
+
+  const allToRender = [...dynamicPrompts, ...savedPrompts.map(p => ({
+    label: p.label,
+    icon: "bookmark",
+    color: "text-secondary",
+    prompt: p.prompt,
+    isCustom: true
+  }))];
+
+  allToRender.forEach(p => {
+    const btn = document.createElement('button');
+    btn.className = "flex items-center gap-1.5 text-[11px] font-mono px-3 py-1.5 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-all border border-outline-variant/40 shrink-0 cursor-pointer";
+    btn.innerHTML = `
+      <span class="material-symbols-outlined text-[15px] ${p.color}">${p.icon}</span>
+      <span>${escapeHtml(p.label)}</span>
+    `;
+    btn.onclick = () => insertPrompt(p.prompt);
+    container.appendChild(btn);
+  });
+};
+
+window.openCustomPromptsModal = function() {
+  const modal = document.getElementById('modal-custom-prompts');
+  if (modal) {
+    modal.classList.remove('hidden');
+    renderCustomPromptsList();
+  }
+};
+
+window.closeCustomPromptsModal = function() {
+  const modal = document.getElementById('modal-custom-prompts');
+  if (modal) modal.classList.add('hidden');
+};
+
+function renderCustomPromptsList() {
+  const list = document.getElementById('custom-prompts-list');
+  if (!list) return;
+  list.innerHTML = '';
+
+  let saved = [];
+  try {
+    saved = JSON.parse(localStorage.getItem('aura_custom_prompts') || '[]');
+  } catch(e) { saved = []; }
+
+  if (saved.length === 0) {
+    list.innerHTML = '<span class="text-xs text-on-surface-variant italic">No tienes prompts propios aún. Añade uno arriba.</span>';
+    return;
+  }
+
+  saved.forEach((item, idx) => {
+    const div = document.createElement('div');
+    div.className = "p-3 rounded-xl bg-surface-container-low border border-outline-variant/40 flex items-center justify-between gap-3";
+    div.innerHTML = `
+      <div class="flex flex-col min-w-0">
+        <span class="text-xs font-bold text-on-surface truncate">${escapeHtml(item.label)}</span>
+        <span class="text-[11px] text-on-surface-variant truncate">${escapeHtml(item.prompt)}</span>
+      </div>
+      <button onclick="deleteCustomPrompt(${idx})" class="p-1.5 text-on-surface-variant hover:text-error transition-colors rounded-lg cursor-pointer">
+        <span class="material-symbols-outlined text-[16px]">delete</span>
+      </button>
+    `;
+    list.appendChild(div);
+  });
+}
+
+window.saveNewCustomPrompt = function() {
+  const labelInput = document.getElementById('new-prompt-label');
+  const textInput = document.getElementById('new-prompt-text');
+  if (!labelInput || !textInput) return;
+  const label = labelInput.value.trim();
+  const text = textInput.value.trim();
+  if (!label || !text) {
+    alert("Por favor completa el título y el texto del prompt.");
+    return;
+  }
+
+  let saved = [];
+  try {
+    saved = JSON.parse(localStorage.getItem('aura_custom_prompts') || '[]');
+  } catch(e) { saved = []; }
+
+  saved.push({ label, prompt: text });
+  localStorage.setItem('aura_custom_prompts', JSON.stringify(saved));
+  labelInput.value = '';
+  textInput.value = '';
+  renderCustomPromptsList();
+  renderDynamicChatPromptChips();
+};
+
+window.deleteCustomPrompt = function(idx) {
+  let saved = [];
+  try {
+    saved = JSON.parse(localStorage.getItem('aura_custom_prompts') || '[]');
+  } catch(e) { saved = []; }
+  saved.splice(idx, 1);
+  localStorage.setItem('aura_custom_prompts', JSON.stringify(saved));
+  renderCustomPromptsList();
+  renderDynamicChatPromptChips();
+};
+
+// ============================================================================
+// 11. PESTAÑA DE NOTICIAS DE LA SEMANA & MACRO (TRADINGVIEW NEWS + CALENDARIO)
+// ============================================================================
+let currentWeeklyNews = null;
+
+async function loadWeeklyNews() {
+  try {
+    const res = await fetch('/api/news/weekly');
+    const data = await res.json();
+    currentWeeklyNews = data;
+
+    const weekBadge = document.getElementById('news-week-badge');
+    if (weekBadge) weekBadge.innerText = data.week_label || 'Semana en Curso';
+
+    const sentEl = document.getElementById('news-macro-sentiment');
+    if (sentEl && data.macro_pulse) {
+      sentEl.innerText = `${data.macro_pulse.greed_status} • VIX: ${data.macro_pulse.vix} • EUR/USD: ${data.macro_pulse.eur_usd}`;
+    }
+
+    const cardsContainer = document.getElementById('weekly-news-cards-container');
+    if (cardsContainer && data.articles) {
+      cardsContainer.innerHTML = '';
+      data.articles.forEach(art => {
+        const card = document.createElement('div');
+        card.className = "bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-3 hover:border-primary/40 transition-all";
+        card.innerHTML = `
+          <div class="flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[9px] font-mono px-2 py-0.5 rounded-full border ${art.tag_color}">${art.category}</span>
+              <span class="text-[10px] font-mono font-semibold ${art.impact_color}">${art.impact}</span>
+            </div>
+            <h4 class="text-xs font-bold text-on-surface leading-snug">${escapeHtml(art.title)}</h4>
+            <p class="text-[11px] text-on-surface-variant leading-relaxed">${escapeHtml(art.summary)}</p>
+          </div>
+
+          <div class="flex flex-col gap-2 pt-2 border-t border-outline-variant/30">
+            <div class="flex items-center justify-between text-[10px] font-mono text-on-surface-variant">
+              <div class="flex items-center gap-1">
+                ${(art.asset_tags || []).map(t => `<span class="bg-surface-container px-1.5 py-0.5 rounded text-on-surface">${t}</span>`).join('')}
+              </div>
+              <span>${art.read_time}</span>
+            </div>
+            <button onclick="analyzeNewsInChat('${art.id}')" class="w-full py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface hover:text-primary transition-colors text-xs font-mono font-semibold flex items-center justify-center gap-1.5 cursor-pointer">
+              <span class="material-symbols-outlined text-[15px] text-primary">psychology</span>
+              <span>Analizar Impacto en Chat</span>
+            </button>
+          </div>
+        `;
+        cardsContainer.appendChild(card);
+      });
+    }
+  } catch (err) {
+    console.warn("Error cargando noticias semanales:", err);
+  }
+}
+
+window.analyzeNewsInChat = function(newsId) {
+  if (!currentWeeklyNews || !currentWeeklyNews.articles) return;
+  const art = currentWeeklyNews.articles.find(a => a.id === newsId);
+  if (!art) return;
+
+  const prompt = `Analiza el impacto de la siguiente noticia financiera en mi cartera de activos (VWCE, SMH, EUV, DRAM, BTC, AGGH) y en mi liquidez:
+**Noticia:** ${art.title}
+**Resumen:** ${art.summary}
+**Enfoque:** ${art.analysis}
+¿Qué medidas tácticas me recomiendas adoptar y qué riesgos debo vigilar?`;
+
+  getOrCreateNewsChatSession(art.title).then(() => {
+    insertPrompt(prompt);
+  });
+};
+
+window.synthesizeWeeklyNewsImpactWithAI = function() {
+  const prompt = "Sintetiza el impacto del pulso macroeconómico de esta semana (política del BCE/Fed, ciclo de litografía y memoria para SMH/EUV/DRAM, máximos en VWCE y marco MiCA de Bitcoin) directamente sobre mi patrimonio consolidado y liquidez en España.";
+  getOrCreateNewsChatSession("Síntesis Semanal Macro").then(() => {
+    insertPrompt(prompt);
+  });
+};
+
+async function getOrCreateNewsChatSession(title) {
+  switchTab('chat');
+  try {
+    const res = await fetch('/api/chat/sessions');
+    const sessions = await res.json();
+    const existing = sessions.find(s => s.project === 'Noticias & Macro' || s.title.includes('Noticias') || s.title.includes('Macro'));
+    if (existing) {
+      await switchChatSession(existing.id);
+    } else {
+      const createRes = await fetch('/api/chat/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: `Macro • ${title.slice(0, 24)}...`,
+          persona: 'inversiones',
+          icon: 'newspaper',
+          project: 'Noticias & Macro'
+        })
+      });
+      const newSess = await createRes.json();
+      await loadChatSessions();
+      await switchChatSession(newSess.id);
+    }
+  } catch (e) {
+    console.warn("Error abriendo sesión de noticias:", e);
+  }
+}
+
+function renderTradingViewTimeline(containerId) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  container.innerHTML = '';
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'tradingview-widget-container w-full h-full';
+
+  const widget = document.createElement('div');
+  widget.className = 'tradingview-widget-container__widget';
+  widget.style.width = '100%';
+  widget.style.height = '100%';
+  wrapper.appendChild(widget);
+
+  const script = document.createElement('script');
+  script.type = 'text/javascript';
+  script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-timeline.js';
+  script.async = true;
+  script.innerHTML = JSON.stringify({
+    "feedMode": "all_symbols",
+    "isTransparent": true,
+    "displayMode": "regular",
+    "width": "100%",
+    "height": "100%",
+    "colorTheme": "dark",
+    "locale": "es"
+  });
+
+  wrapper.appendChild(script);
+  container.appendChild(wrapper);
+}
+
+function renderTradingViewEventsCalendar(containerId) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  container.innerHTML = '';
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'tradingview-widget-container w-full h-full';
+
+  const widget = document.createElement('div');
+  widget.className = 'tradingview-widget-container__widget';
+  widget.style.width = '100%';
+  widget.style.height = '100%';
+  wrapper.appendChild(widget);
+
+  const script = document.createElement('script');
+  script.type = 'text/javascript';
+  script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-events.js';
+  script.async = true;
+  script.innerHTML = JSON.stringify({
+    "colorTheme": "dark",
+    "isTransparent": true,
+    "width": "100%",
+    "height": "100%",
+    "locale": "es",
+    "importanceFilter": "-1,0,1"
+  });
+
+  wrapper.appendChild(script);
+  container.appendChild(wrapper);
+}
+
+// ============================================================================
+// 12. REPORTE MENSUAL FORENSE & CONSEJOS ESTRATÉGICOS DEL MES
+// ============================================================================
+let currentMonthlyReportData = null;
+
+async function loadMonthlyReport(month, year) {
+  try {
+    let url = '/api/reports/monthly';
+    if (month && year) url += `?month=${month}&year=${year}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    currentMonthlyReportData = data;
+
+    // Actualizar Banner en Dashboard
+    const dashBadge = document.getElementById('dash-report-month-badge');
+    const dashText = document.getElementById('dash-report-summary-text');
+    if (dashBadge) dashBadge.innerText = data.month_label;
+    if (dashText) {
+      dashText.innerText = `Tasa de ahorro del ${data.savings_rate}% (${fmt(data.net_savings)}€ ahorrados) • Autonomía en tesorería: ${data.runway_months} meses • ${data.tips.length} consejos estratégicos activos.`;
+    }
+
+    // Actualizar Modal de Reporte
+    const modalBadge = document.getElementById('report-modal-month-badge');
+    if (modalBadge) modalBadge.innerText = data.month_label;
+
+    const elRate = document.getElementById('report-kpi-savings-rate');
+    if (elRate) elRate.innerText = `${data.savings_rate}%`;
+
+    const elNet = document.getElementById('report-kpi-net-savings');
+    if (elNet) elNet.innerText = `+€${fmt(data.net_savings)} ahorrado`;
+
+    const elInc = document.getElementById('report-kpi-income');
+    if (elInc) elInc.innerText = `€${fmt(data.income)}`;
+
+    const elExp = document.getElementById('report-kpi-expenses');
+    if (elExp) elExp.innerText = `€${fmt(data.expenses)}`;
+
+    const elTrend = document.getElementById('report-kpi-expense-trend');
+    if (elTrend) elTrend.innerText = `Variación: ${data.expense_growth_pct > 0 ? '+' : ''}${data.expense_growth_pct}% vs anterior`;
+
+    const elRun = document.getElementById('report-kpi-runway');
+    if (elRun) elRun.innerText = `${data.runway_months} meses`;
+
+    const elLiq = document.getElementById('report-kpi-liquidity');
+    if (elLiq) elLiq.innerText = `€${fmt(data.total_liquidity)} en tesorería`;
+
+    const elInvVal = document.getElementById('report-inv-val');
+    if (elInvVal) elInvVal.innerText = `€${fmt(data.total_invested_val)}`;
+
+    const elInvProf = document.getElementById('report-inv-profit');
+    if (elInvProf) elInvProf.innerText = `+€${fmt(data.unrealized_profit)} (+${data.portfolio_return_pct}%)`;
+
+    // Renderizar los 3 Consejos Estratégicos
+    const tipsBox = document.getElementById('report-tips-container');
+    if (tipsBox && data.tips) {
+      tipsBox.innerHTML = '';
+      data.tips.forEach((tip, idx) => {
+        const priorityColors = {
+          'Óptimo': 'text-primary bg-primary/10 border-primary/30',
+          'Favorable': 'text-primary bg-primary/10 border-primary/30',
+          'Atención': 'text-error bg-error/10 border-error/30',
+          'Estratégico': 'text-secondary bg-secondary/10 border-secondary/30',
+          'Seguridad': 'text-sky-400 bg-sky-400/10 border-sky-400/30',
+          'Prioridad': 'text-amber-400 bg-amber-400/10 border-amber-400/30'
+        };
+        const pColor = priorityColors[tip.priority] || 'text-on-surface bg-surface-container';
+
+        const div = document.createElement('div');
+        div.className = "p-4 rounded-2xl bg-surface-container border border-outline-variant/50 flex flex-col justify-between gap-3 shadow-sm";
+        div.innerHTML = `
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded-full border ${pColor} font-semibold">${tip.priority}</span>
+              <span class="text-[10px] font-mono text-on-surface-variant">${tip.tag}</span>
+            </div>
+            <h4 class="text-xs font-bold text-on-surface leading-snug mt-1">${idx+1}. ${escapeHtml(tip.title)}</h4>
+            <p class="text-[11px] text-on-surface-variant leading-relaxed">${escapeHtml(tip.text)}</p>
+          </div>
+        `;
+        tipsBox.appendChild(div);
+      });
+    }
+
+    // Renderizar categorías de gastos con barras
+    const catsBox = document.getElementById('report-categories-breakdown');
+    if (catsBox && data.categories) {
+      catsBox.innerHTML = '';
+      if (data.categories.length === 0) {
+        catsBox.innerHTML = '<span class="text-xs text-on-surface-variant">Sin gastos registrados este mes.</span>';
+      } else {
+        data.categories.forEach(c => {
+          const row = document.createElement('div');
+          row.className = "flex flex-col gap-1";
+          row.innerHTML = `
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-on-surface font-medium">${escapeHtml(c.category)}</span>
+              <span class="font-mono text-on-surface-variant">€${fmt(c.amount)} (${c.pct}%)</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-surface-container-high overflow-hidden">
+              <div class="h-full bg-primary rounded-full" style="width: ${Math.min(100, c.pct)}%"></div>
+            </div>
+          `;
+          catsBox.appendChild(row);
+        });
+      }
+    }
+  } catch (err) {
+    console.warn("Error cargando reporte mensual:", err);
+  }
+}
+
+window.openMonthlyReportModal = function() {
+  const modal = document.getElementById('modal-monthly-report');
+  if (modal) {
+    modal.classList.remove('hidden');
+    loadMonthlyReport();
+  }
+};
+
+window.closeMonthlyReportModal = function() {
+  const modal = document.getElementById('modal-monthly-report');
+  if (modal) modal.classList.add('hidden');
+};
+
+window.printMonthlyReport = function() {
+  window.print();
+};
+
+// Obtener o crear una sesión de chat dedicada para el Reporte Mensual en la carpeta "Auditoría Mensual"
+async function getOrCreateMonthlyReportChatSession(monthLabel, monthStr) {
+  const cleanLabel = monthLabel || 'Noviembre 2026';
+  const cleanStr = (monthStr || 'current').replace('-', '_');
+  const targetId = `report_chat_${cleanStr}`;
+
+  // 1. Buscar si ya existe la sesión en la lista actual
+  let session = allSessions.find(s => s.id === targetId || (s.title && s.title.includes(`Reporte: ${cleanLabel}`)));
+
+  if (!session) {
+    // 2. Crear sesión en el backend vinculada a 'Auditoría Mensual'
+    try {
+      const resp = await fetch('/api/chat/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: targetId,
+          title: `Reporte: ${cleanLabel}`,
+          persona: 'contable',
+          icon: 'assessment',
+          project: 'Auditoría Mensual'
+        })
+      });
+      const res = await resp.json();
+      if (res.success) {
+        await loadChatSessions();
+        session = allSessions.find(s => s.id === targetId) || { id: targetId, title: `Reporte: ${cleanLabel}` };
+      }
+    } catch (e) {
+      console.error("Error creando sesión dedicada de reporte:", e);
+    }
+  }
+
+  return session || { id: targetId };
+}
+
+window.askChatAboutMonthlyReport = async function() {
+  closeMonthlyReportModal();
+
+  // Si no tenemos cargado el reporte todavía, cargarlo primero
+  if (!currentMonthlyReportData) {
+    try {
+      const res = await fetch('/api/reports/monthly');
+      currentMonthlyReportData = await res.json();
+    } catch(e) {}
+  }
+
+  const d = currentMonthlyReportData || {
+    month_label: 'Noviembre 2026',
+    month_str: '2026-11',
+    savings_rate: 0,
+    net_savings: 0,
+    income: 0,
+    expenses: 0,
+    runway_months: 0,
+    total_invested_val: 0,
+    unrealized_profit: 0,
+    tips: []
+  };
+
+  // 1. Obtener o crear la sesión de chat DEDICADA en la carpeta "Auditoría Mensual"
+  const session = await getOrCreateMonthlyReportChatSession(d.month_label, d.month_str);
+  activeSessionId = session.id;
+
+  // 2. Navegar a la pestaña Chat y cargar la sesión dedicada
+  switchTab('chat');
+  await loadChatSessions();
+  await loadChatHistory();
+
+  // 3. Fijar el rol de Contable Forense
+  const roleDropdown = document.getElementById('chat-persona-dropdown');
+  if (roleDropdown) roleDropdown.value = 'contable';
+  const roleBadge = document.getElementById('active-persona-label');
+  if (roleBadge) roleBadge.innerText = 'Contable';
+
+  // 4. Preparar el prompt forense
+  const tip1 = d.tips && d.tips[0] ? `1. **${d.tips[0].title}** (${d.tips[0].tag}): ${d.tips[0].text}` : '';
+  const tip2 = d.tips && d.tips[1] ? `2. **${d.tips[1].title}** (${d.tips[1].tag}): ${d.tips[1].text}` : '';
+  const tip3 = d.tips && d.tips[2] ? `3. **${d.tips[2].title}** (${d.tips[2].tag}): ${d.tips[2].text}` : '';
+
+  const prompt = `Realiza una auditoría forense a fondo de mi **Reporte Mensual de ${d.month_label}**. Mis cifras consolidadas son:
+- **Tasa de Ahorro Real:** ${d.savings_rate}% (+€${fmt(d.net_savings)} de ahorro neto generado)
+- **Flujo de Caja:** Ingresos €${fmt(d.income)} • Gastos €${fmt(d.expenses)}
+- **Runway de Tesorería:** ${d.runway_months} meses de autonomía
+- **Cartera Invertida:** €${fmt(d.total_invested_val)} (Plusvalía latente: +€${fmt(d.unrealized_profit)})
+
+Mis 3 consejos estratégicos calculados son:
+${tip1}
+${tip2}
+${tip3}
+
+Por favor, actúa como mi auditor contable y asesor financiero personal: analiza la desviación de mis gastos, evalúa la solidez de mi tasa de ahorro frente a mi colchón de seguridad y dime qué medidas prioritarias debo tomar en las próximas dos semanas.`;
+
+  // 5. Insertar el prompt en el input de la sesión recién abierta
+  const input = document.getElementById('chat-input');
+  if (input) {
+    input.value = prompt;
+    input.focus();
+  }
+};
+
+// ============================================================================
+// 13. FUNCIONES & HERRAMIENTAS EJECUTABLES (TOOL CALLING)
+// ============================================================================
+window.openChatToolsModal = function() {
+  const modal = document.getElementById('modal-chat-tools');
+  if (modal) modal.classList.remove('hidden');
+};
+
+window.closeChatToolsModal = function() {
+  const modal = document.getElementById('modal-chat-tools');
+  if (modal) modal.classList.add('hidden');
+};
+
+window.triggerToolAction = function(toolId) {
+  closeChatToolsModal();
+  if (toolId === 'create_transaction') {
+    openTransactionModal();
+  } else if (toolId === 'dca_buy') {
+    openDcaModalCurrent();
+  } else if (toolId === 'create_goal') {
+    const modal = document.getElementById('modal-goal');
+    if (modal) modal.classList.remove('hidden');
+  } else if (toolId === 'simulate_compound') {
+    const initial = prompt("Capital inicial (€):", "10000");
+    if (!initial) return;
+    const monthly = prompt("Aportación mensual (€):", "500");
+    if (!monthly) return;
+    const rate = prompt("Rentabilidad anual esperada (%):", "7");
+    if (!rate) return;
+    const years = prompt("Años de horizonte temporal:", "15");
+    if (!years) return;
+
+    fetch('/api/tools/execute', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tool_id: 'simulate_compound_interest',
+        parameters: {
+          initial_capital: parseFloat(initial),
+          monthly_contribution: parseFloat(monthly),
+          annual_return_pct: parseFloat(rate),
+          years: parseInt(years)
+        }
+      })
+    })
+    .then(r => r.json())
+    .then(res => {
+      if (res.success) {
+        insertPrompt(`He ejecutado una simulación de interés compuesto:
+${res.message}
+¿Qué asignación de activos en renta variable y renta fija me sugiere la disciplina Bogleheads para maximizar la probabilidad de alcanzar esta rentabilidad esperada?`);
+      } else {
+        alert("Error en simulación: " + (res.error || 'Desconocido'));
+      }
+    });
+  } else if (toolId === 'calculate_tax') {
+    const profit = prompt("Ganancia patrimonial bruta estimada (€):", "15000");
+    if (!profit) return;
+    const losses = prompt("Minusvalías de ejercicios anteriores a compensar (€, opcional):", "0") || "0";
+
+    fetch('/api/tools/execute', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tool_id: 'calculate_tax_scenario',
+        parameters: {
+          gross_profit: parseFloat(profit),
+          prior_losses: parseFloat(losses)
+        }
+      })
+    })
+    .then(r => r.json())
+    .then(res => {
+      if (res.success) {
+        insertPrompt(`Calculé el escenario fiscal en el IRPF del ahorro:
+${res.message}
+Base liquidable: €${fmt(res.details.net_taxable_base)} • Cuota tributaria: €${fmt(res.details.tax_due)} (Tipo efectivo: ${res.details.effective_tax_rate}%).
+¿Cómo puedo optimizar legalmente este impacto fiscal con la regla de los 2 meses o fondos tradicionales?`);
+      } else {
+        alert("Error en cálculo fiscal: " + (res.error || 'Desconocido'));
+      }
+    });
+  } else if (toolId === 'generate_report') {
+    openMonthlyReportModal();
+  }
+};
+
+// ============================================================================
+// 12. PREDICCIÓN DE GASTOS Y EVOLUCIÓN DE GASTOS RECURRENTES VARIABLES
+// ============================================================================
+let recurrentChartInstance = null;
+let currentRecurrentEvolutionData = null;
+let currentRecurrentFilter = 'all';
+
+window.loadRecurrentView = async function() {
+  try {
+    const [predRes, evoRes] = await Promise.all([
+      fetch('/api/recurrent/prediction').then(r => r.json()),
+      fetch('/api/recurrent/evolution').then(r => r.json())
+    ]);
+
+    if (predRes && predRes.success) {
+      renderRecurrentPrediction(predRes);
+    }
+    if (evoRes && evoRes.success) {
+      currentRecurrentEvolutionData = evoRes;
+      renderRecurrentEvolution(evoRes);
+    }
+  } catch (err) {
+    console.error("Error cargando vista de gastos recurrentes:", err);
+  }
+};
+
+function renderRecurrentPrediction(data) {
+  const badgeMonth = document.getElementById('recurrent-target-month-badge');
+  if (badgeMonth && data.target_month) badgeMonth.innerText = `Mes: ${data.target_month}`;
+
+  const hasData = Boolean(data && data.has_data && (data.all_items?.length > 0 || data.total_predicted > 0 || data.expected_income > 0));
+
+  const elTotal = document.getElementById('pred-total-amount');
+  if (elTotal) elTotal.innerText = hasData ? `€${fmt(data.total_predicted)}` : `€0,00`;
+
+  const elRange = document.getElementById('pred-range-label');
+  if (elRange) {
+    elRange.innerText = hasData 
+      ? `Rango: €${fmt(data.range_min)} - €${fmt(data.range_max)}` 
+      : `Rango: €0,00 - €0,00`;
+  }
+
+  const elFixed = document.getElementById('pred-fixed-amount');
+  if (elFixed) elFixed.innerText = hasData ? `F: €${fmt(data.total_fixed)}` : `F: €0,00`;
+
+  const elVar = document.getElementById('pred-variable-amount');
+  if (elVar) elVar.innerText = hasData ? `V: €${fmt(data.total_variable)}` : `V: €0,00`;
+
+  const totalSum = (data.total_fixed + data.total_variable) || 1;
+  const pctFixed = hasData ? Math.round((data.total_fixed / totalSum) * 100) : 50;
+  const pctVar = 100 - pctFixed;
+
+  const barFixed = document.getElementById('pred-bar-fixed');
+  if (barFixed) barFixed.style.width = `${pctFixed}%`;
+  const barVar = document.getElementById('pred-bar-variable');
+  if (barVar) barVar.style.width = `${pctVar}%`;
+
+  const elSavings = document.getElementById('pred-savings-amount');
+  const elSavingsRate = document.getElementById('pred-savings-rate');
+  const elStatus = document.getElementById('pred-status-badge');
+  const elIncome = document.getElementById('pred-income-ref');
+
+  if (elIncome) elIncome.innerText = hasData ? `€${fmt(data.expected_income)}` : `€0,00`;
+
+  if (elSavings) {
+    if (!hasData) {
+      elSavings.innerText = `€0,00`;
+      elSavings.className = `text-xl lg:text-2xl font-extrabold font-mono text-on-surface-variant`;
+    } else {
+      const isPos = data.projected_savings >= 0;
+      elSavings.innerText = `${isPos ? '+' : ''}€${fmt(data.projected_savings)}`;
+      elSavings.className = `text-xl lg:text-2xl font-extrabold font-mono ${isPos ? 'text-primary' : 'text-error'}`;
+    }
+  }
+
+  if (elSavingsRate) {
+    elSavingsRate.innerText = hasData ? `${data.projected_savings_rate}%` : `0%`;
+    elSavingsRate.className = hasData && data.projected_savings >= 0 ? `text-[11px] font-mono font-semibold text-primary` : `text-[11px] font-mono font-semibold text-on-surface-variant`;
+  }
+
+  if (elStatus) {
+    if (!hasData) {
+      elStatus.innerText = 'Sin movimientos';
+      elStatus.className = 'text-[10px] font-mono font-semibold text-on-surface-variant';
+    } else if (data.projected_savings >= 100) {
+      elStatus.innerText = 'Superávit saludable';
+      elStatus.className = 'text-[10px] font-mono font-semibold text-primary';
+    } else if (data.projected_savings >= 0) {
+      elStatus.innerText = 'Equilibrado';
+      elStatus.className = 'text-[10px] font-mono font-semibold text-amber-400';
+    } else {
+      elStatus.innerText = 'Déficit previsto';
+      elStatus.className = 'text-[10px] font-mono font-semibold text-error';
+    }
+  }
+
+  // Actualizar contador y total al pie de la tabla
+  const countEl = document.getElementById('pred-items-count');
+  if (countEl) countEl.innerText = hasData ? `${data.all_items.length} conceptos` : '0 conceptos';
+
+  const totalBadge = document.getElementById('pred-table-total-badge');
+  if (totalBadge) totalBadge.innerText = hasData ? `Total: €${fmt(data.total_predicted)}` : `Total: €0,00`;
+
+  // Renderizar la tabla completa desglosada
+  const tbody = document.getElementById('recurrent-pred-table-body');
+  if (tbody) {
+    if (!hasData || !data.all_items || data.all_items.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="5" class="py-6 text-center text-xs font-mono text-on-surface-variant">
+            <div class="flex flex-col items-center justify-center gap-1">
+              <span class="material-symbols-outlined text-[24px] opacity-40">receipt_long</span>
+              <span>Sin movimientos recurrentes registrados</span>
+              <span class="text-[10px] text-on-surface-variant/70">Importa un extracto bancario en Cuentas para proyectar el próximo mes</span>
+            </div>
+          </td>
+        </tr>
+      `;
+    } else {
+      tbody.innerHTML = data.all_items.map(it => {
+        const isFixed = it.type === 'fixed';
+        const badgeType = isFixed
+          ? `<span class="text-[9px] font-mono px-1.5 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/20 font-semibold whitespace-nowrap">Fijo</span>`
+          : `<span class="text-[9px] font-mono px-1.5 py-0.5 rounded-md bg-amber-400/10 text-amber-400 border border-amber-400/25 font-semibold whitespace-nowrap">Variable</span>`;
+
+        const rangeStr = it.range 
+          ? `€${fmt(it.range[0])} - €${fmt(it.range[1])}` 
+          : (it.frequency || 'Mensual');
+
+        return `
+          <tr class="hover:bg-surface-container/60 transition-colors">
+            <td class="py-2 px-3 whitespace-nowrap truncate">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="material-symbols-outlined text-[15px] text-on-surface-variant shrink-0">${it.icon || 'receipt'}</span>
+                <span class="font-medium text-on-surface truncate text-xs" title="${escapeHtml(it.concept)}">${escapeHtml(it.concept)}</span>
+              </div>
+            </td>
+            <td class="py-2 px-3 text-on-surface-variant font-mono text-[11px] whitespace-nowrap truncate">${escapeHtml(it.category)}</td>
+            <td class="py-2 px-3 text-center whitespace-nowrap">${badgeType}</td>
+            <td class="py-2 px-3 text-center font-mono text-on-surface-variant text-[11px] whitespace-nowrap">${rangeStr}</td>
+            <td class="py-2 px-3 text-right font-mono font-bold text-on-surface text-xs whitespace-nowrap">€${fmt(it.amount)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+  }
+}
+
+function renderRecurrentEvolution(data) {
+  const canvas = document.getElementById('recurrentEvolutionChart');
+  if (canvas && window.Chart) {
+    const ctx = canvas.getContext('2d');
+    if (recurrentChartInstance) {
+      recurrentChartInstance.destroy();
+    }
+
+    if (!data || !data.timeline || data.timeline.length === 0) {
+      // Estado limpio vacío
+      recurrentChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: { labels: ['Sin datos'], datasets: [] },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } }
+        }
+      });
+    } else {
+      const labels = data.timeline.map(t => t.label);
+
+      const datasets = [
+        {
+          label: 'Alimentación',
+          id: 'alimentacion',
+          data: data.timeline.map(t => t.alimentacion),
+          borderColor: '#4edea3',
+          backgroundColor: 'rgba(78, 222, 163, 0.12)',
+          tension: 0.35,
+          borderWidth: 2,
+          pointBackgroundColor: '#4edea3',
+          pointRadius: 3.5,
+          fill: true
+        },
+        {
+          label: 'Luz',
+          id: 'luz',
+          data: data.timeline.map(t => t.luz),
+          borderColor: '#fbbf24',
+          backgroundColor: 'rgba(251, 191, 36, 0.10)',
+          tension: 0.35,
+          borderWidth: 2,
+          pointBackgroundColor: '#fbbf24',
+          pointRadius: 3.5,
+          fill: true
+        },
+        {
+          label: 'Agua',
+          id: 'agua',
+          data: data.timeline.map(t => t.agua),
+          borderColor: '#38bdf8',
+          backgroundColor: 'rgba(56, 189, 248, 0.10)',
+          tension: 0.35,
+          borderWidth: 1.5,
+          pointBackgroundColor: '#38bdf8',
+          pointRadius: 3,
+          fill: true
+        },
+        {
+          label: 'Gas',
+          id: 'gas',
+          data: data.timeline.map(t => t.gas),
+          borderColor: '#f87171',
+          backgroundColor: 'rgba(248, 113, 113, 0.10)',
+          tension: 0.35,
+          borderWidth: 1.5,
+          pointBackgroundColor: '#f87171',
+          pointRadius: 3,
+          fill: true
+        }
+      ];
+
+      const visibleDatasets = currentRecurrentFilter === 'all' 
+        ? datasets 
+        : datasets.filter(d => d.id === currentRecurrentFilter);
+
+      recurrentChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: visibleDatasets
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: {
+            mode: 'index',
+            intersect: false
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: 'rgba(15, 19, 28, 0.95)',
+              borderColor: 'rgba(255, 255, 255, 0.12)',
+              borderWidth: 1,
+              titleFont: { size: 11, family: 'monospace' },
+              bodyFont: { size: 11, family: 'monospace' },
+              callbacks: {
+                label: (ctx) => ` ${ctx.dataset.label}: €${fmt(ctx.parsed.y)}`
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: 'rgba(255, 255, 255, 0.05)' },
+              ticks: { color: '#8e9099', font: { size: 10, family: 'monospace' } }
+            },
+            y: {
+              grid: { color: 'rgba(255, 255, 255, 0.05)' },
+              ticks: {
+                color: '#8e9099',
+                font: { size: 10, family: 'monospace' },
+                callback: (v) => `€${v}`
+              }
+            }
+          }
+        }
+      });
+    }
+  }
+
+  // Renderizar las 4 pastillas full compactas de gasto variable en la parte baja
+  const cardsContainer = document.getElementById('recurrent-categories-cards-container');
+  if (cardsContainer && data.categories) {
+    cardsContainer.innerHTML = '';
+
+    const catOrder = ['alimentacion', 'luz', 'agua', 'gas'];
+    catOrder.forEach(k => {
+      const cat = data.categories[k];
+      if (!cat) return;
+
+      const isTrendUp = cat.trend_pct > 0;
+      const trendColor = isTrendUp ? 'text-amber-400 bg-amber-400/10' : 'text-primary bg-primary/10';
+      const trendSign = isTrendUp ? '+' : '';
+      const trendBadge = cat.previous_month > 0
+        ? `<span class="text-[9px] font-mono px-1.5 py-0.2 rounded-full ${trendColor} font-semibold shrink-0">${trendSign}${cat.trend_pct}%</span>`
+        : `<span class="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-surface-container text-on-surface-variant shrink-0">Estable</span>`;
+
+      const card = document.createElement('div');
+      card.className = "bg-surface-container/60 border border-outline-variant/40 rounded-xl px-3 py-2 flex items-center justify-between gap-2 shadow-sm hover:border-primary/40 transition-all";
+      card.innerHTML = `
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style="background-color: ${cat.color}20; color: ${cat.color}">
+            <span class="material-symbols-outlined text-[16px]">${cat.icon}</span>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <span class="text-xs font-bold text-on-surface truncate leading-tight">${escapeHtml(cat.label)}</span>
+            <span class="text-[10px] font-mono text-on-surface-variant truncate leading-tight">Último: €${fmt(cat.current_month)}</span>
+          </div>
+        </div>
+        <div class="flex flex-col items-end shrink-0 font-mono">
+          <span class="text-xs font-bold text-on-surface leading-tight">€${fmt(cat.monthly_average)}<span class="text-[9px] font-normal text-on-surface-variant">/m</span></span>
+          <div class="mt-0.5">${trendBadge}</div>
+        </div>
+      `;
+      cardsContainer.appendChild(card);
+    });
+  }
+}
+
+window.updatePredictionWithAi = async function() {
+  const modal = document.getElementById('modal-ai-forecast');
+  const content = document.getElementById('modal-ai-forecast-content');
+  const subtitle = document.getElementById('modal-ai-forecast-subtitle');
+  if (!modal || !content) return;
+
+  modal.classList.remove('hidden');
+  content.innerHTML = `
+    <div class="py-8 flex flex-col items-center justify-center gap-3 text-center">
+      <div class="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin"></div>
+      <div class="flex flex-col gap-1">
+        <span class="text-xs font-semibold text-on-surface">Auditoría Financiera en Curso</span>
+        <span class="text-[11px] font-mono text-on-surface-variant">Aura Finance 8B está evaluando tus gastos recurrentes y estacionalidad...</span>
+      </div>
+    </div>
+  `;
+
+  try {
+    const res = await fetch('/api/recurrent/ai-forecast', { method: 'POST' });
+    const data = await res.json();
+
+    if (data.success && data.analysis) {
+      if (subtitle && data.target_month) {
+        subtitle.innerText = `Previsión para ${data.target_month} • Aura Finance 8B`;
+      }
+      
+      // Formatear texto en párrafos y viñetas
+      const formatted = escapeHtml(data.analysis)
+        .replace(/###\s*(.*)/g, '<h4 class="font-bold text-primary mt-2 mb-1">$1</h4>')
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/^\s*-\s*(.*)/gm, '<li class="ml-4 list-disc">$1</li>')
+        .replace(/\n\n/g, '</p><p class="mt-2">');
+
+      content.innerHTML = `
+        <div class="p-3 bg-surface-container/70 rounded-xl border border-outline-variant/40 text-xs leading-relaxed text-on-surface">
+          <p>${formatted}</p>
+        </div>
+      `;
+    } else {
+      content.innerHTML = `
+        <div class="p-3 bg-error/10 text-error rounded-xl border border-error/20 text-xs">
+          ${escapeHtml(data.error || 'No se pudo generar la previsión inteligente con IA.')}
+        </div>
+      `;
+    }
+  } catch (err) {
+    content.innerHTML = `
+      <div class="p-3 bg-error/10 text-error rounded-xl border border-error/20 text-xs">
+        Error conectando con el motor local de IA: ${escapeHtml(err.message)}
+      </div>
+    `;
+  }
+};
+
+window.closeAiForecastModal = function() {
+  const modal = document.getElementById('modal-ai-forecast');
+  if (modal) modal.classList.add('hidden');
+};
+
+window.filterRecurrentChart = function(filterKey) {
+  currentRecurrentFilter = filterKey;
+  const pills = document.querySelectorAll('#recurrent-chart-filter-pills button');
+  pills.forEach(p => {
+    if (p.getAttribute('data-filter') === filterKey) {
+      p.className = "px-2.5 py-1 rounded-lg font-medium bg-primary/20 text-primary transition-colors cursor-pointer";
+    } else {
+      p.className = "px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer";
+    }
+  });
+
+  if (currentRecurrentEvolutionData) {
+    renderRecurrentEvolution(currentRecurrentEvolutionData);
+  }
+};
+
+window.askAiAboutRecurrentExpenses = async function() {
+  switchTab('chat');
+  setTimeout(() => {
+    insertPrompt("Realiza una auditoría forense de mis gastos recurrentes: analiza el impacto de mi alquiler y las fluctuaciones que estoy experimentando en mis recibos variables (alimentación, luz, agua y gas). ¿Qué medidas de contención o presupuesto sobre cerrado me recomiendas para el próximo mes?");
+  }, 300);
+};
