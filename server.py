@@ -693,6 +693,125 @@ async def handle_account_detail_stats(request):
         return web.json_response({"error": "Account not found"}, status=404)
     return web.json_response(data)
 
+async def handle_account_ai_analysis(request):
+    account_id_str = request.match_info.get("id", "").strip()
+    try:
+        account_id = int(account_id_str)
+    except (ValueError, TypeError):
+        return web.json_response({"success": False, "error": "ID de cuenta inválido"}, status=400)
+
+    stats = get_account_detail_stats(account_id)
+    if not stats or not stats.get("account"):
+        return web.json_response({"success": False, "error": f"Cuenta con ID {account_id} no encontrada"}, status=404)
+
+    acc = stats["account"]
+    current_income = float(stats.get("current_income", 0.0))
+    current_expense = float(stats.get("current_expense", 0.0))
+    monthly_savings = float(stats.get("monthly_savings", 0.0))
+    income_pct = float(stats.get("income_change_pct", 0.0))
+    expense_pct = float(stats.get("expense_change_pct", 0.0))
+    categories = stats.get("categories", [])
+    recent_txs = stats.get("transactions", [])[:20]
+
+    summary = get_net_worth_summary()
+    total_liquidity = float(summary.get("liquidity", 0.0))
+    net_worth = float(summary.get("net_worth", 0.0))
+
+    balance = float(acc.get("balance", 0.0))
+    acc_type = acc.get("type", "checking")
+    acc_category = acc.get("category", "operativa")
+    acc_name = acc.get("name", "Cuenta")
+
+    # Ratio de liquidez y burn rate
+    weight_liquidity = round((balance / total_liquidity * 100), 1) if total_liquidity > 0 else 0.0
+    weight_networth = round((balance / net_worth * 100), 1) if net_worth > 0 else 0.0
+
+    if current_expense > 0:
+        months_runway = balance / current_expense
+        runway_desc = f"{months_runway:.1f} meses de cobertura al ritmo de gasto actual de esta cuenta"
+    else:
+        runway_desc = "Sin gastos registrados este mes (cobertura ilimitada sin salidas)"
+
+    top_categories_str = "\n".join([f"  - {c.get('category', 'Otros')}: €{float(c.get('total', 0)):,.2f}" for c in categories[:5]]) or "  - Sin categorías registradas"
+
+    tx_summary_lines = []
+    for tx in recent_txs[:10]:
+        sign = "+" if tx.get("type") == "income" else "-"
+        tx_summary_lines.append(f"  - {tx.get('date')}: {sign}€{float(tx.get('amount', 0)):,.2f} | {tx.get('category', '')} | {tx.get('description', '')}")
+    tx_summary_str = "\n".join(tx_summary_lines) or "  - Sin movimientos recientes"
+
+    knowledge_context = knowledge_service.get_relevant_knowledge(
+        f"gestión de tesorería colchón de emergencia flujo de caja cuentas bancarias {acc_name} {acc_type} ahorro e inversión",
+        active_skills=["personal_finance_spain", "tax_spain", "math_finance"]
+    )
+
+    financial_context = f"""
+DATOS DE LA CUENTA AUDITADA:
+- Nombre: {acc_name}
+- Tipo: {acc_type.upper()}
+- Propósito / Categoría de uso: {acc_category}
+- Saldo Actual Disponible: €{balance:,.2f}
+- Ingresos de este mes: €{current_income:,.2f} ({income_pct:+.1f}% vs mes anterior)
+- Gastos de este mes: €{current_expense:,.2f} ({expense_pct:+.1f}% vs mes anterior)
+- Flujo neto mensual (Ahorro/Desahorro): €{monthly_savings:+,.2f}
+- Cobertura estimada (Runway): {runway_desc}
+- Peso de esta cuenta en la liquidez total del usuario: {weight_liquidity}% (Liquidez global: €{total_liquidity:,.2f})
+- Peso sobre el patrimonio neto total: {weight_networth}% (Patrimonio neto global: €{net_worth:,.2f})
+
+TOP GASTOS POR CATEGORÍA EN ESTA CUENTA:
+{top_categories_str}
+
+ÚLTIMOS MOVIMIENTOS RECIENTES EN ESTA CUENTA:
+{tx_summary_str}
+"""
+
+    prompt = f"""
+Actúa como Auditor Contable Forense y Asesor Financiero Personal Senior experto en finanzas de particulares en España.
+Realiza un informe de auditoría, diagnóstico y optimización financiera para la cuenta '{acc_name}' ({acc_type}, propósito: {acc_category}).
+
+Estructura tu respuesta exactamente en estas 4 secciones en Markdown claro, usando párrafos fluidos y directos al grano:
+
+### 1. Diagnóstico de Salud & Flujo de Caja
+- Evalúa la solvencia actual de la cuenta: saldo disponible (€{balance:,.2f}) frente a los ingresos (€{current_income:,.2f}) y gastos (€{current_expense:,.2f}) de este mes.
+- Analiza si la cuenta genera superávit neto (€{monthly_savings:+,.2f}) o si sufre sangrado de capital, y calcula la sostenibilidad de la cobertura ({runway_desc}).
+
+### 2. Auditoría de Gastos & Fugas de Capital
+- Analiza las principales categorías de gasto registradas en esta cuenta.
+- Identifica posibles consumos innecesarios, gastos fijos desproporcionados o cargos que deberían optimizarse o renegociarse.
+
+### 3. Idoneidad del Rol & Arquitectura de Cuentas
+- Evalúa si el saldo actual y su operativa se corresponden con su función declarada ({acc_category} / {acc_type}):
+  * Si es Operativa/Nómina: ¿mantiene un colchón sano de 1 a 2 meses de gastos sin acumular exceso de liquidez ociosa castigada por la inflación?
+  * Si es Colchón de Emergencia/Ahorro: ¿es suficiente para 3 a 6 meses de gastos esenciales o está subdimensionada/sobredimensionada? Recomienda si conviene mover excedentes a fondos monetarios o cuentas remuneradas.
+  * Si es Meta/Proyecto/Inversión: ¿mantiene el ritmo de fondeo necesario?
+
+### 4. 3 Recomendaciones Estratégicas Accionables
+Proporciona exactamente 3 consejos concretos, realistas y matemáticamente fundamentados para ejecutar inmediatamente sobre esta cuenta.
+
+REGLA CRÍTICA: No inventes movimientos no listados. Todos los números deben coincidir estrictamente con los datos reales suministrados. Redacta párrafos continuos y limpios sin saltos de línea arbitrarios entre palabras.
+"""
+
+    try:
+        loop = asyncio.get_event_loop()
+        analysis_text = await loop.run_in_executor(
+            None,
+            lambda: ollama_svc.chat_complete(
+                prompt,
+                persona="contable",
+                financial_context=financial_context,
+                knowledge_context=knowledge_context
+            )
+        )
+    except Exception as e:
+        logger.error(f"Error generando análisis IA de cuenta {account_id}: {e}")
+        analysis_text = f"No se pudo completar el análisis en tiempo real debido a: {str(e)}"
+
+    return web.json_response({
+        "success": True,
+        "account": acc,
+        "analysis": analysis_text
+    })
+
 async def handle_delete_chat_session(request):
     session_id = request.match_info.get("id")
     delete_chat_session(session_id)
@@ -968,6 +1087,7 @@ def create_app():
     app.router.add_post("/api/goals/{id}/contribute", handle_contribute_goal)
     app.router.add_post("/api/auto-detect-persona", handle_detect_persona)
     app.router.add_get("/api/accounts/{id}/detail-stats", handle_account_detail_stats)
+    app.router.add_post("/api/accounts/{id}/ai-analysis", handle_account_ai_analysis)
     app.router.add_get("/api/chat/sessions", handle_chat_sessions)
     app.router.add_post("/api/chat/sessions", handle_create_chat_session)
     app.router.add_delete("/api/chat/sessions/{id}", handle_delete_chat_session)

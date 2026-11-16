@@ -917,12 +917,16 @@ class BankImportService:
             else:
                 seen_keys.add(dup_fingerprint)
 
-        if not ai_summary or not isinstance(ai_summary, str) or not ai_summary.strip() or ai_summary.strip() in ("{}", "[]", "None"):
+        if not ai_summary or not isinstance(ai_summary, str) or not ai_summary.strip() or ai_summary.strip() in ("{}", "[]", "None", "[object Object]", "[object object]"):
             final_summary = (
                 f"Se han categorizado y enriquecido con éxito {len(items)} movimientos mediante deduplicación semántica ({len(unique_merchants)} conceptos únicos analizados), detectando {recurrent_count} gasto(s) e ingreso(s) recurrentes."
             )
         else:
             final_summary = ai_summary.strip()
+            if final_summary in ("[object Object]", "[object object]"):
+                final_summary = (
+                    f"Se han categorizado y enriquecido con éxito {len(items)} movimientos mediante deduplicación semántica ({len(unique_merchants)} conceptos únicos analizados), detectando {recurrent_count} gasto(s) e ingreso(s) recurrentes."
+                )
 
         return {
             "success": True,

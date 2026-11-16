@@ -29,6 +29,7 @@ let allProjects = [];
 let allSessions = [];
 let collapsedProjects = {};
 let draggedSessionId = null;
+let accountAiAnalysisCache = {};
 
 // Formateador de moneda
 const fmt = (num) => new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num || 0);
@@ -1566,6 +1567,17 @@ window.openAccountDetail = async function(accountId) {
     }
     document.getElementById('acc-detail-balance').innerText = `€${fmt(acc.balance)}`;
 
+    // Panel de Auditoría IA de esta cuenta
+    const aiPanel = document.getElementById('acc-detail-ai-panel');
+    if (aiPanel) {
+      if (accountAiAnalysisCache[accountId]) {
+        renderAccountAiAnalysis(accountAiAnalysisCache[accountId]);
+        aiPanel.classList.remove('hidden');
+      } else {
+        aiPanel.classList.add('hidden');
+      }
+    }
+
     document.getElementById('acc-detail-income').innerText = `€${fmt(stats.current_income)}`;
     const incComp = document.getElementById('acc-detail-income-compare');
     if (incComp) {
@@ -1682,10 +1694,105 @@ window.closeAccountDetail = function() {
   activeAccountId = null;
   const hub = document.getElementById('accounts-level-hub');
   const detail = document.getElementById('accounts-level-detail');
+  const aiPanel = document.getElementById('acc-detail-ai-panel');
+  if (aiPanel) aiPanel.classList.add('hidden');
   if (hub && detail) {
     detail.classList.add('hidden');
     hub.classList.remove('hidden');
   }
+};
+
+window.auditActiveAccountWithAI = async function(forceRefresh = false) {
+  if (!activeAccountId) return;
+  const panel = document.getElementById('acc-detail-ai-panel');
+  const content = document.getElementById('acc-detail-ai-content');
+  if (!panel || !content) return;
+
+  panel.classList.remove('hidden');
+
+  if (!forceRefresh && accountAiAnalysisCache[activeAccountId]) {
+    renderAccountAiAnalysis(accountAiAnalysisCache[activeAccountId]);
+    return;
+  }
+
+  content.innerHTML = `
+    <div class="py-6 flex flex-col items-center justify-center gap-3 text-center">
+      <div class="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin"></div>
+      <div class="flex flex-col gap-1">
+        <span class="text-xs font-semibold text-on-surface">Auditoría Financiera en Curso</span>
+        <span class="text-[11px] font-mono text-on-surface-variant">Aura Finance 8B está auditando el flujo de caja, gastos recurrentes y solvencia de esta cuenta...</span>
+      </div>
+    </div>
+  `;
+
+  try {
+    const res = await fetch(`/api/accounts/${activeAccountId}/ai-analysis`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    const data = await res.json();
+    if (data.success && data.analysis) {
+      accountAiAnalysisCache[activeAccountId] = data.analysis;
+      renderAccountAiAnalysis(data.analysis);
+    } else {
+      content.innerHTML = `
+        <div class="p-3 bg-error/10 text-error rounded-xl border border-error/20 text-xs">
+          ${escapeHtml(data.error || 'No se pudo generar la auditoría de la cuenta con la IA local.')}
+        </div>
+      `;
+    }
+  } catch (err) {
+    content.innerHTML = `
+      <div class="p-3 bg-error/10 text-error rounded-xl border border-error/20 text-xs">
+        Error conectando con el motor local de IA: ${escapeHtml(err.message)}
+      </div>
+    `;
+  }
+};
+
+function renderAccountAiAnalysis(markdownText) {
+  const content = document.getElementById('acc-detail-ai-content');
+  if (!content) return;
+  
+  if (window.marked && typeof window.marked.parse === 'function') {
+    const parsedHtml = window.marked.parse(markdownText);
+    content.innerHTML = `
+      <div class="ai-analysis-rendered prose prose-invert max-w-none text-xs leading-relaxed space-y-2">
+        ${parsedHtml}
+      </div>
+    `;
+  } else {
+    const formatted = escapeHtml(markdownText)
+      .replace(/###\s*(.*)/g, '<h4 class="font-bold text-primary text-sm mt-3 mb-1.5 flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px]">chevron_right</span>$1</h4>')
+      .replace(/\*\*(.*?)\*\*/g, '<strong class="text-on-surface font-semibold">$1</strong>')
+      .replace(/^\s*-\s*(.*)/gm, '<li class="ml-4 list-disc text-on-surface/90 my-0.5">$1</li>')
+      .replace(/\n\n/g, '</p><p class="mt-2 text-on-surface/90">');
+    content.innerHTML = `<div class="text-xs leading-relaxed text-on-surface/90"><p>${formatted}</p></div>`;
+  }
+}
+
+window.closeAccountAiPanel = function() {
+  const panel = document.getElementById('acc-detail-ai-panel');
+  if (panel) panel.classList.add('hidden');
+};
+
+window.askChatAboutActiveAccount = async function() {
+  if (!activeAccountId) return;
+  const nameEl = document.getElementById('acc-detail-name');
+  const balEl = document.getElementById('acc-detail-balance');
+  const incEl = document.getElementById('acc-detail-income');
+  const expEl = document.getElementById('acc-detail-expense');
+
+  const accName = nameEl ? nameEl.innerText : 'Cuenta';
+  const accBal = balEl ? balEl.innerText : '€0,00';
+  const accInc = incEl ? incEl.innerText : '€0,00';
+  const accExp = expEl ? expEl.innerText : '€0,00';
+
+  switchTab('chat');
+  setTimeout(() => {
+    const prompt = `Realiza una auditoría forense y asesoramiento integral para mi cuenta "${accName}" (Saldo disponible: ${accBal}, Ingresos este mes: ${accInc}, Gastos este mes: ${accExp}). ¿Cómo va el flujo de caja de esta cuenta, qué riesgos detectas y qué 3 medidas prioritarias debo tomar para optimizar su rendimiento y evitar fugas de capital?`;
+    insertPrompt(prompt);
+  }, 250);
 };
 
 window.openTransferWithSource = function() {
@@ -4332,22 +4439,32 @@ function renderImportPreview(data) {
   const banner = document.getElementById('bank-ai-insight-banner');
   const summaryText = document.getElementById('bank-ai-summary-text');
   if (banner && summaryText) {
-    if (data.ai_summary) {
-      let text = data.ai_summary;
-      if (typeof text === 'object' && text !== null) {
-        if (typeof text.description === 'string') text = text.description;
-        else if (typeof text.overview === 'string') text = text.overview;
-        else if (typeof text.summary === 'string') text = text.summary;
-        else if (typeof text.analysis === 'string') text = text.analysis;
-        else if (typeof text.text === 'string') text = text.text;
-        else {
-          const parts = Object.entries(text)
-            .map(([k, v]) => typeof v === 'object' ? '' : `${k}: ${v}`)
-            .filter(Boolean);
-          text = parts.length > 0 ? parts.join(' • ') : JSON.stringify(text);
+    let cleanText = '';
+    const raw = data.ai_summary;
+    if (raw) {
+      if (typeof raw === 'string') {
+        cleanText = raw.trim();
+      } else if (typeof raw === 'object' && raw !== null) {
+        for (const k of ['summary', 'description', 'overview', 'analysis', 'diagnostico', 'text', 'mensaje']) {
+          if (typeof raw[k] === 'string' && raw[k].trim() && raw[k].trim() !== '[object Object]') {
+            cleanText = raw[k].trim();
+            break;
+          }
+        }
+        if (!cleanText) {
+          const parts = Object.entries(raw)
+            .filter(([_, v]) => typeof v === 'string' || typeof v === 'number')
+            .map(([k, v]) => `${k}: ${v}`)
+            .filter(s => !s.includes('[object Object]'));
+          cleanText = parts.join(' • ');
         }
       }
-      summaryText.innerText = String(text || '').trim();
+    }
+    if (cleanText === '[object Object]' || cleanText === '{}' || cleanText === '[]') {
+      cleanText = '';
+    }
+    if (cleanText) {
+      summaryText.innerText = cleanText;
       banner.classList.remove('hidden');
     } else {
       banner.classList.add('hidden');
