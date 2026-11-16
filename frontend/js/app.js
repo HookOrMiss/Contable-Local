@@ -2650,6 +2650,12 @@ function initShortcuts() {
         }
       }
     }
+    if (e.key === 'Escape') {
+      const aiHelp = document.getElementById('modal-ai-help');
+      if (aiHelp && !aiHelp.classList.contains('hidden')) {
+        closeAiHelpModal();
+      }
+    }
     if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
       e.preventDefault();
       const globalSearch = document.getElementById('global-search-input');
@@ -5304,6 +5310,62 @@ window.openChatToolsModal = function() {
 window.closeChatToolsModal = function() {
   const modal = document.getElementById('modal-chat-tools');
   if (modal) modal.classList.add('hidden');
+};
+
+// ============================================================================
+// VENTANA DE AYUDA Y GUÍA DE CAPACIDADES DE LA IA LOCAL
+// ============================================================================
+window.openAiHelpModal = function(initialTab = 'all') {
+  const modal = document.getElementById('modal-ai-help');
+  if (modal) {
+    modal.classList.remove('hidden');
+    switchAiHelpTab(initialTab);
+  }
+};
+
+window.closeAiHelpModal = function() {
+  const modal = document.getElementById('modal-ai-help');
+  if (modal) modal.classList.add('hidden');
+};
+
+window.switchAiHelpTab = function(tabName) {
+  const buttons = document.querySelectorAll('#ai-help-tabs-bar .ai-help-tab-btn');
+  buttons.forEach(btn => {
+    const isTarget = btn.getAttribute('data-tab') === tabName;
+    if (isTarget) {
+      btn.className = "ai-help-tab-btn active px-3 py-1.5 rounded-xl text-xs font-semibold bg-primary/20 text-primary border border-primary/30 transition-all cursor-pointer whitespace-nowrap";
+    } else {
+      btn.className = "ai-help-tab-btn px-3 py-1.5 rounded-xl text-xs font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-all cursor-pointer whitespace-nowrap";
+    }
+  });
+
+  const sections = {
+    where: document.getElementById('ai-help-section-where'),
+    tools: document.getElementById('ai-help-section-tools'),
+    roles: document.getElementById('ai-help-section-roles'),
+    privacy: document.getElementById('ai-help-section-privacy')
+  };
+
+  if (tabName === 'all') {
+    Object.values(sections).forEach(sec => sec && sec.classList.remove('hidden'));
+  } else {
+    Object.entries(sections).forEach(([key, sec]) => {
+      if (!sec) return;
+      if (key === tabName) {
+        sec.classList.remove('hidden');
+      } else {
+        sec.classList.add('hidden');
+      }
+    });
+  }
+};
+
+window.tryAiPromptFromHelp = function(promptText) {
+  closeAiHelpModal();
+  switchTab('chat');
+  setTimeout(() => {
+    insertPrompt(promptText);
+  }, 200);
 };
 
 window.triggerToolAction = function(toolId) {
