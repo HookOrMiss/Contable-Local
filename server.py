@@ -198,6 +198,70 @@ async def handle_chat_messages(request):
     conn.close()
     return web.json_response(messages)
 
+async def handle_inject_chat_audit(request):
+    """
+    Inyecta una auditoría ya realizada en el historial del chat:
+    guarda el mensaje de solicitud del usuario y la respuesta forense completa del asistente,
+    permitiendo continuar conversando fluidamente sobre las conclusiones obtenidas.
+    """
+    try:
+        data = await request.json()
+        title = data.get("title", "Auditoría IA")
+        icon = data.get("icon", "psychology")
+        persona = data.get("persona", "contable")
+        project = data.get("project", "General")
+        user_prompt = data.get("user_prompt", f"Solicito auditoría completa de {title}")
+        assistant_analysis = data.get("assistant_analysis", "")
+
+        if not assistant_analysis:
+            return web.json_response({"success": False, "error": "No hay análisis para inyectar"}, status=400)
+
+        session_id = data.get("session_id")
+        if not session_id:
+            import uuid
+            session_id = f"audit_{uuid.uuid4().hex[:12]}"
+
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        if project:
+            cursor.execute("SELECT id FROM chat_projects WHERE name = ?;", (project,))
+            if not cursor.fetchone():
+                cursor.execute("INSERT OR IGNORE INTO chat_projects (id, name, folder_path) VALUES (?, ?, '');", (f"proj_{session_id}", project))
+
+        cursor.execute("""
+            INSERT INTO chat_sessions (id, title, persona, icon, project, updated_at)
+            VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(id) DO UPDATE SET
+                title = excluded.title,
+                persona = excluded.persona,
+                icon = excluded.icon,
+                project = excluded.project,
+                updated_at = CURRENT_TIMESTAMP;
+        """, (session_id, title, persona, icon, project))
+
+        cursor.execute("""
+            INSERT INTO chat_messages (session_id, role, content)
+            VALUES (?, 'user', ?);
+        """, (session_id, user_prompt))
+
+        cursor.execute("""
+            INSERT INTO chat_messages (session_id, role, content)
+            VALUES (?, 'assistant', ?);
+        """, (session_id, assistant_analysis))
+
+        conn.commit()
+        conn.close()
+
+        return web.json_response({
+            "success": True,
+            "session_id": session_id,
+            "title": title
+        })
+    except Exception as e:
+        logger.error(f"Error inyectando auditoría en chat: {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
 async def handle_parse_document(request):
     """
     Parsea documentos adjuntos (PDF de extractos bancarios, CSV de movimientos,
@@ -1106,6 +1170,7 @@ def create_app():
     app.router.add_patch("/api/chat/projects/{id}", handle_update_chat_project)
     app.router.add_delete("/api/chat/projects/{id}", handle_delete_chat_project)
     app.router.add_get("/api/chat/messages", handle_chat_messages)
+    app.router.add_post("/api/chat/inject-audit", handle_inject_chat_audit)
     app.router.add_post("/api/chat/stream", handle_chat_stream)
     app.router.add_post("/api/chat/parse-document", handle_parse_document)
     app.router.add_post("/api/quick-ai", handle_quick_ai)

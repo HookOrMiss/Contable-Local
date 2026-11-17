@@ -1886,8 +1886,53 @@ window.refreshFloatingAudit = function() {
   }
 };
 
-window.askChatFromFloatingAudit = function() {
+window.askChatFromFloatingAudit = async function() {
+  const rawAnalysis = activeFloatingAudit.rawAnalysis;
   const prompt = activeFloatingAudit.chatPrompt;
+  const auditTitle = activeFloatingAudit.title || 'Auditoría IA';
+  const auditType = activeFloatingAudit.type || 'gen';
+  const auditIcon = activeFloatingAudit.icon || 'psychology';
+
+  if (rawAnalysis) {
+    const sessionId = `audit_${auditType}_${Date.now()}`;
+    const persona = auditType === 'investment' ? 'inversiones' : (auditType === 'recurrent' ? 'contable' : 'contable');
+    const project = 'Auditorías IA';
+    const userPrompt = prompt || `Solicito auditoría y diagnóstico estratégico sobre: ${auditTitle}`;
+
+    try {
+      const res = await fetch('/api/chat/inject-audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          session_id: sessionId,
+          title: `Auditoría: ${auditTitle}`,
+          icon: auditIcon,
+          persona: persona,
+          project: project,
+          user_prompt: userPrompt,
+          assistant_analysis: rawAnalysis
+        })
+      });
+      const data = await res.json();
+      if (data && data.success) {
+        closeFloatingAudit();
+        switchTab('chat');
+        activeSessionId = data.session_id;
+        await loadChatSessions();
+        await loadChatHistory();
+        const chatInput = document.getElementById('chat-input');
+        if (chatInput) {
+          chatInput.placeholder = `Pregunta cualquier duda sobre la auditoría de ${auditTitle}...`;
+          chatInput.focus();
+        }
+        return;
+      }
+    } catch (e) {
+      console.warn("Fallo inyección de auditoría en chat, usando fallback:", e);
+    }
+  }
+
+  // Fallback si no había análisis listo todavía
   closeFloatingAudit();
   switchTab('chat');
   setTimeout(() => {
@@ -5486,17 +5531,664 @@ Por favor, actúa como mi auditor contable y asesor financiero personal: analiza
 };
 
 // ============================================================================
-// 13. FUNCIONES & HERRAMIENTAS EJECUTABLES (TOOL CALLING)
+// 13. FUNCIONES & HERRAMIENTAS EJECUTABLES (TOOL CALLING & STEP WIZARD)
 // ============================================================================
+
+const CHAT_TOOLS_METADATA = {
+  'create_transaction': {
+    title: 'Registrar Transacción',
+    desc: 'Registra un ingreso o gasto real o previsto con imputación contable directa.',
+    icon: 'receipt_long',
+    badge: 'Contable',
+    color: 'text-primary',
+    bg: 'bg-primary/15'
+  },
+  'dca_buy': {
+    title: 'Aportación DCA a Activo',
+    desc: 'Simula o ejecuta compra de títulos calculando nuevo precio medio ponderado.',
+    icon: 'add_shopping_cart',
+    badge: 'Inversión',
+    color: 'text-secondary',
+    bg: 'bg-secondary/15'
+  },
+  'simulate_compound': {
+    title: 'Simular Interés Compuesto',
+    desc: 'Proyección matemática de ahorro mensual, rentabilidad compuesta y tabla de hitos.',
+    icon: 'trending_up',
+    badge: 'Simulador',
+    color: 'text-sky-400',
+    bg: 'bg-sky-400/15'
+  },
+  'calculate_tax': {
+    title: 'Calculadora IRPF del Ahorro',
+    desc: 'Simulación fiscal con tramos progresivos (19%-28%) y compensación de minusvalías.',
+    icon: 'calculate',
+    badge: 'Fiscalidad',
+    color: 'text-amber-400',
+    bg: 'bg-amber-400/15'
+  },
+  'create_goal': {
+    title: 'Nueva Meta de Ahorro',
+    desc: 'Fija un objetivo financiero con importe, plazo y esfuerzo de ahorro mensual.',
+    icon: 'savings',
+    badge: 'Metas',
+    color: 'text-tertiary',
+    bg: 'bg-tertiary/15'
+  },
+  'generate_report': {
+    title: 'Generar Reporte Forense',
+    desc: 'Auditoría mensual completa con desglose de caja, tasa de ahorro y 3 consejos clave.',
+    icon: 'assessment',
+    badge: 'Auditoría',
+    color: 'text-primary',
+    bg: 'bg-primary/15'
+  },
+  'rebalancing_audit': {
+    title: 'Rebalanceo (Regla 5/25)',
+    desc: 'Comprobación de bandas de asignación y cálculo de aportaciones DCA sin ventas.',
+    icon: 'balance',
+    badge: 'Estrategia',
+    color: 'text-secondary',
+    bg: 'bg-secondary/15'
+  },
+  'cashflow_runrate': {
+    title: 'Auditoría Runway & Colchón',
+    desc: 'Meses de cobertura de emergencia frente a gastos reales en distintos escenarios.',
+    icon: 'shield',
+    badge: 'Tesorería',
+    color: 'text-primary',
+    bg: 'bg-primary/15'
+  }
+};
+
+let activeToolWizard = {
+  toolId: null,
+  step: 1,
+  data: {},
+  generatedPrompt: ''
+};
+
 window.openChatToolsModal = function() {
   const modal = document.getElementById('modal-chat-tools');
   if (modal) modal.classList.remove('hidden');
+  backToToolsCatalog();
 };
 
 window.closeChatToolsModal = function() {
   const modal = document.getElementById('modal-chat-tools');
   if (modal) modal.classList.add('hidden');
 };
+
+window.backToToolsCatalog = function() {
+  const catalogView = document.getElementById('tools-catalog-view');
+  const wizardView = document.getElementById('tools-wizard-view');
+  if (catalogView) catalogView.classList.remove('hidden');
+  if (wizardView) wizardView.classList.add('hidden');
+  activeToolWizard = { toolId: null, step: 1, data: {}, generatedPrompt: '' };
+};
+
+window.triggerToolAction = function(toolId) {
+  openToolWizard(toolId);
+};
+
+window.openToolWizard = function(toolId) {
+  const meta = CHAT_TOOLS_METADATA[toolId];
+  if (!meta) return;
+
+  activeToolWizard.toolId = toolId;
+  activeToolWizard.step = 1;
+  activeToolWizard.data = {};
+  activeToolWizard.generatedPrompt = '';
+
+  const catalogView = document.getElementById('tools-catalog-view');
+  const wizardView = document.getElementById('tools-wizard-view');
+  if (catalogView) catalogView.classList.add('hidden');
+  if (wizardView) wizardView.classList.remove('hidden');
+
+  const iconEl = document.getElementById('tool-wizard-icon');
+  const iconBox = document.getElementById('tool-wizard-icon-box');
+  const titleEl = document.getElementById('tool-wizard-title');
+  const descEl = document.getElementById('tool-wizard-desc');
+
+  if (iconEl) iconEl.innerText = meta.icon;
+  if (iconBox) {
+    iconBox.className = `w-9 h-9 rounded-xl ${meta.bg} ${meta.color} flex items-center justify-center shrink-0`;
+  }
+  if (titleEl) titleEl.innerText = meta.title;
+  if (descEl) descEl.innerText = meta.desc;
+
+  renderToolWizardStep(1);
+};
+
+window.renderToolWizardStep = function(step) {
+  activeToolWizard.step = step;
+  const badge = document.getElementById('tool-wizard-step-badge');
+  const step1El = document.getElementById('tool-wizard-step-1');
+  const step2El = document.getElementById('tool-wizard-step-2');
+  const btnBackText = document.getElementById('tool-wizard-btn-back-text');
+  const btnNextText = document.getElementById('tool-wizard-btn-next-text');
+  const btnNextIcon = document.getElementById('tool-wizard-btn-next-icon');
+  const btnEditChat = document.getElementById('tool-wizard-btn-edit-chat');
+
+  if (step === 1) {
+    if (badge) badge.innerText = "Paso 1 de 2: Parámetros Clave";
+    if (step1El) step1El.classList.remove('hidden');
+    if (step2El) step2El.classList.add('hidden');
+    if (btnBackText) btnBackText.innerText = "Catálogo";
+    if (btnNextText) btnNextText.innerText = "Siguiente (Revisar)";
+    if (btnNextIcon) btnNextIcon.innerText = "navigate_next";
+    if (btnEditChat) btnEditChat.classList.add('hidden');
+
+    renderToolWizardStep1Content(activeToolWizard.toolId);
+  } else if (step === 2) {
+    if (badge) badge.innerText = "Paso 2 de 2: Confirmación & Ejecución";
+    if (step1El) step1El.classList.add('hidden');
+    if (step2El) step2El.classList.remove('hidden');
+    if (btnBackText) btnBackText.innerText = "Modificar Parámetros";
+    if (btnNextText) btnNextText.innerText = "Ejecutar con IA";
+    if (btnNextIcon) btnNextIcon.innerText = "rocket_launch";
+    if (btnEditChat) btnEditChat.classList.remove('hidden');
+
+    renderToolWizardStep2Content();
+  }
+};
+
+window.prevToolWizardStep = function() {
+  if (activeToolWizard.step === 2) {
+    renderToolWizardStep(1);
+  } else {
+    backToToolsCatalog();
+  }
+};
+
+window.nextToolWizardStep = function() {
+  if (activeToolWizard.step === 1) {
+    const success = collectToolWizardStep1Data(activeToolWizard.toolId);
+    if (success) {
+      renderToolWizardStep(2);
+    }
+  } else if (activeToolWizard.step === 2) {
+    executeToolWizard(true);
+  }
+};
+
+window.executeToolWizard = function(autoSend = true) {
+  const promptPreview = document.getElementById('tool-wizard-prompt-preview');
+  const prompt = promptPreview ? promptPreview.value.trim() : activeToolWizard.generatedPrompt;
+  closeChatToolsModal();
+  switchTab('chat');
+
+  setTimeout(() => {
+    const input = document.getElementById('chat-input');
+    if (input) {
+      input.value = prompt;
+      input.dispatchEvent(new Event('input'));
+      if (autoSend) {
+        sendMessage();
+      } else {
+        input.focus();
+      }
+    }
+  }, 200);
+};
+
+function renderToolWizardStep1Content(toolId) {
+  const container = document.getElementById('tool-wizard-step-1');
+  if (!container) return;
+
+  const accountsOptions = (allAccounts && allAccounts.length > 0)
+    ? allAccounts.map(a => `<option value="${escapeHtml(a.name)}">${escapeHtml(a.name)} (${formatCurrency(a.balance)})</option>`).join('')
+    : `<option value="Principal">Cuenta Principal</option>`;
+
+  if (toolId === 'create_transaction') {
+    container.innerHTML = `
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Tipo de Movimiento</label>
+          <div class="grid grid-cols-2 gap-2 bg-surface-container-lowest p-1 rounded-xl border border-outline-variant/50">
+            <button type="button" id="tw-tx-type-expense" onclick="setTwTxType('expense')" class="py-1.5 rounded-lg text-xs font-bold transition-all bg-error/15 text-error border border-error/30">Gasto</button>
+            <button type="button" id="tw-tx-type-income" onclick="setTwTxType('income')" class="py-1.5 rounded-lg text-xs font-bold transition-all text-on-surface-variant hover:text-on-surface">Ingreso</button>
+          </div>
+          <input type="hidden" id="tw-tx-type-val" value="expense">
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Importe (€)</label>
+          <input type="number" id="tw-tx-amount" step="0.01" min="0.01" value="45.00" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors" placeholder="0.00">
+        </div>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Concepto / Descripción</label>
+        <input type="text" id="tw-tx-desc" value="Compra semanal alimentación" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors" placeholder="Ej: Compra supermercado, Cena, Gasolina...">
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Categoría</label>
+          <select id="tw-tx-category" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+            <option value="Alimentación">Alimentación</option>
+            <option value="Vivienda">Vivienda</option>
+            <option value="Transporte">Transporte</option>
+            <option value="Ocio">Ocio</option>
+            <option value="Suministros">Suministros (Luz, Agua, Gas)</option>
+            <option value="Salud">Salud</option>
+            <option value="Suscripciones">Suscripciones & Software</option>
+            <option value="Nómina">Nómina / Salario</option>
+            <option value="Inversión">Inversión / Transferencia Broker</option>
+            <option value="Otros">Otros</option>
+          </select>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Cuenta Asociada</label>
+          <select id="tw-tx-account" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+            ${accountsOptions}
+          </select>
+        </div>
+      </div>
+    `;
+  } else if (toolId === 'dca_buy') {
+    const popularAssets = [
+      { symbol: 'VWCE', name: 'Vanguard FTSE All-World (Acc)', price: 132.50 },
+      { symbol: 'SMH', name: 'VanEck Semiconductor ETF', price: 248.80 },
+      { symbol: 'DRAM', name: 'Defiance Memory & Storage ETF', price: 29.40 },
+      { symbol: 'EUV', name: 'Defiance Lithography ETF', price: 34.20 },
+      { symbol: 'AMEX:SPY', name: 'SPDR S&P 500 ETF Trust', price: 585.10 },
+      { symbol: 'NASDAQ:QQQ', name: 'Invesco QQQ Trust (Nasdaq 100)', price: 508.30 },
+      { symbol: 'BTC', name: 'Bitcoin (Spot)', price: 89500.00 },
+      { symbol: 'AGGH', name: 'iShares Global Aggregate Bond', price: 4.85 }
+    ];
+
+    let combinedAssets = [...popularAssets];
+    if (allInvestments && allInvestments.length > 0) {
+      allInvestments.forEach(inv => {
+        if (!combinedAssets.some(a => a.symbol === inv.symbol)) {
+          combinedAssets.unshift({
+            symbol: inv.symbol,
+            name: inv.name,
+            price: inv.current_price || inv.avg_buy_price || 100.0
+          });
+        }
+      });
+    }
+
+    const assetOptionsHtml = combinedAssets.map(a => 
+      `<option value="${escapeHtml(a.symbol)}" data-price="${a.price}" data-name="${escapeHtml(a.name)}">${escapeHtml(a.symbol)} - ${escapeHtml(a.name)} (~${formatCurrency(a.price)})</option>`
+    ).join('');
+
+    container.innerHTML = `
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Activo a Comprar (DCA)</label>
+        <select id="tw-dca-asset" onchange="handleTwDcaAssetChange(this)" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+          ${assetOptionsHtml}
+        </select>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Importe a Invertir (€)</label>
+          <input type="number" id="tw-dca-amount" step="10" min="1" value="300" oninput="handleTwDcaAmountInput()" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Precio Estimado / Título (€)</label>
+          <input type="number" id="tw-dca-price" step="0.01" min="0.01" value="132.50" oninput="handleTwDcaPriceInput()" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Títulos Resultantes (Estimado)</label>
+          <input type="text" id="tw-dca-shares" value="2.26 títulos" readonly class="w-full bg-surface-container-lowest border border-outline-variant/40 rounded-xl px-3 py-2 text-xs text-secondary font-mono">
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Cuenta de Origen de Fondos</label>
+          <select id="tw-dca-account" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+            ${accountsOptions}
+          </select>
+        </div>
+      </div>
+    `;
+    handleTwDcaAmountInput();
+  } else if (toolId === 'simulate_compound') {
+    container.innerHTML = `
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Capital Inicial (€)</label>
+          <input type="number" id="tw-comp-init" step="100" min="0" value="1000" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Aportación Mensual (€)</label>
+          <input type="number" id="tw-comp-monthly" step="25" min="1" value="300" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Rentabilidad Anual Estimada (%)</label>
+          <input type="number" id="tw-comp-rate" step="0.5" min="0" max="100" value="7.0" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Horizonte Temporal (Años)</label>
+          <input type="number" id="tw-comp-years" step="1" min="1" max="50" value="15" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+        </div>
+      </div>
+    `;
+  } else if (toolId === 'calculate_tax') {
+    container.innerHTML = `
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Ganancia Patrimonial Bruta (€)</label>
+          <input type="number" id="tw-tax-gain" step="500" min="0" value="10000" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Pérdidas Compensables Previas (€)</label>
+          <input type="number" id="tw-tax-loss" step="250" min="0" value="0" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+        </div>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Tipo de Activo Fiscal</label>
+        <select id="tw-tax-asset" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+          <option value="Fondos Indexados / ETFs">Fondos Indexados / ETFs</option>
+          <option value="Acciones Individuales">Acciones Individuales</option>
+          <option value="Criptomonedas / Activos Digitales">Criptomonedas / Activos Digitales (MiCA)</option>
+          <option value="Dividendos y Rendimientos del Capital">Dividendos y Rendimientos del Capital Mobiliario</option>
+          <option value="Transmisión Inmobiliaria">Transmisión Inmobiliaria</option>
+        </select>
+      </div>
+    `;
+  } else if (toolId === 'create_goal') {
+    container.innerHTML = `
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Nombre del Objetivo</label>
+        <input type="text" id="tw-goal-title" value="Fondo de Emergencia 6 Meses" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors" placeholder="Ej: Viaje a Japón, Entrada de Casa...">
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Meta (€)</label>
+          <input type="number" id="tw-goal-target" step="100" min="1" value="6000" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Ahorro Actual (€)</label>
+          <input type="number" id="tw-goal-current" step="50" min="0" value="1000" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Plazo (Meses)</label>
+          <input type="number" id="tw-goal-months" step="1" min="1" max="120" value="12" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+        </div>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Categoría</label>
+        <select id="tw-goal-category" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+          <option value="Seguridad">Seguridad / Colchón</option>
+          <option value="Viajes">Viajes / Vacaciones</option>
+          <option value="Vivienda">Vivienda / Reforma</option>
+          <option value="Vehículo">Vehículo</option>
+          <option value="Inversión">Inversión Patrimonial</option>
+          <option value="Proyectos">Proyectos Personales</option>
+        </select>
+      </div>
+    `;
+  } else if (toolId === 'generate_report') {
+    container.innerHTML = `
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Periodo Contable</label>
+          <select id="tw-rep-period" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+            <option value="Mes en curso (auditoría en tiempo real)">Mes en curso (auditoría en tiempo real)</option>
+            <option value="Mes anterior (cierre definitivo consolidado)">Mes anterior (cierre definitivo consolidado)</option>
+            <option value="Último trimestre móvil (90 días)">Último trimestre móvil (90 días)</option>
+          </select>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Enfoque Analítico Prioritario</label>
+          <select id="tw-rep-focus" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+            <option value="Diagnóstico 360° Integral">Diagnóstico 360° Integral</option>
+            <option value="Detección de fugas de gasto y optimización">Detección de fugas de gasto y optimización</option>
+            <option value="Tasa de ahorro y salud del colchón">Tasa de ahorro y salud del colchón</option>
+            <option value="Rendimiento de cartera de inversión">Rendimiento de cartera de inversión</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Formato de Salida</label>
+        <select id="tw-rep-format" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+          <option value="Resumen ejecutivo con 3 medidas directas de optimización">Resumen ejecutivo con 3 medidas directas de optimización</option>
+          <option value="Auditoría forense exhaustiva partida a partida con tablas">Auditoría forense exhaustiva partida a partida con tablas</option>
+        </select>
+      </div>
+    `;
+  } else if (toolId === 'rebalancing_audit') {
+    container.innerHTML = `
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Criterio de Tolerancia</label>
+          <select id="tw-reb-rule" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+            <option value="Regla 5/25 de David Swensen (5% absoluto o 25% relativo)">Regla 5/25 de David Swensen (5% abs. / 25% rel.)</option>
+            <option value="Banda Estricta (±5% de desviación absoluta)">Banda Estricta (±5% de desviación absoluta)</option>
+            <option value="Banda Moderada (±10% de desviación absoluta)">Banda Moderada (±10% de desviación absoluta)</option>
+          </select>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Capital Fresco Disponible para DCA (€)</label>
+          <input type="number" id="tw-reb-capital" step="50" min="0" value="500" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+        </div>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Política de Rebalanceo</label>
+        <select id="tw-reb-policy" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+          <option value="Solo compras DCA sin ventas (0% impacto fiscal de IRPF)">Solo compras DCA sin ventas (0% impacto fiscal IRPF)</option>
+          <option value="Rebalanceo integral vendiendo activos sobreponderados">Rebalanceo integral vendiendo sobreponderados</option>
+        </select>
+      </div>
+    `;
+  } else if (toolId === 'cashflow_runrate') {
+    container.innerHTML = `
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Colchón Objetivo Deseado (Meses)</label>
+          <input type="number" id="tw-run-target" step="1" min="1" max="36" value="6" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Escenario de Gasto Base</label>
+          <select id="tw-run-scenario" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+            <option value="Gasto medio real histórico de los últimos meses">Gasto medio real histórico</option>
+            <option value="Gasto de subsistencia esencial (solo fijos, vivienda y comida)">Gasto de subsistencia esencial</option>
+            <option value="Gasto del mes de máximo consumo">Gasto del mes de máximo consumo</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Cuentas Líquidas Computadas</label>
+        <select id="tw-run-accounts" class="w-full bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors">
+          <option value="Todas las cuentas bancarias líquidas y remuneradas">Todas las cuentas bancarias líquidas y remuneradas</option>
+          <option value="Solo cuentas corrientes operativas de gasto">Solo cuentas corrientes operativas</option>
+          <option value="Solo cuentas de ahorro y depósitos de reserva">Solo cuentas de ahorro y depósitos</option>
+        </select>
+      </div>
+    `;
+  }
+}
+
+window.setTwTxType = function(type) {
+  const btnExp = document.getElementById('tw-tx-type-expense');
+  const btnInc = document.getElementById('tw-tx-type-income');
+  const valInput = document.getElementById('tw-tx-type-val');
+  if (valInput) valInput.value = type;
+
+  if (type === 'expense') {
+    if (btnExp) {
+      btnExp.className = "py-1.5 rounded-lg text-xs font-bold transition-all bg-error/15 text-error border border-error/30";
+    }
+    if (btnInc) {
+      btnInc.className = "py-1.5 rounded-lg text-xs font-bold transition-all text-on-surface-variant hover:text-on-surface";
+    }
+  } else {
+    if (btnExp) {
+      btnExp.className = "py-1.5 rounded-lg text-xs font-bold transition-all text-on-surface-variant hover:text-on-surface";
+    }
+    if (btnInc) {
+      btnInc.className = "py-1.5 rounded-lg text-xs font-bold transition-all bg-primary/15 text-primary border border-primary/30";
+    }
+  }
+};
+
+window.handleTwDcaAssetChange = function(selectEl) {
+  const opt = selectEl.options[selectEl.selectedIndex];
+  if (!opt) return;
+  const price = parseFloat(opt.getAttribute('data-price')) || 100;
+  const priceInput = document.getElementById('tw-dca-price');
+  if (priceInput) priceInput.value = price.toFixed(2);
+  handleTwDcaAmountInput();
+};
+
+window.handleTwDcaAmountInput = function() {
+  const amountInput = document.getElementById('tw-dca-amount');
+  const priceInput = document.getElementById('tw-dca-price');
+  const sharesInput = document.getElementById('tw-dca-shares');
+  if (!amountInput || !priceInput || !sharesInput) return;
+
+  const amount = parseFloat(amountInput.value) || 0;
+  const price = parseFloat(priceInput.value) || 1;
+  const shares = price > 0 ? (amount / price).toFixed(2) : '0';
+  sharesInput.value = `~${shares} títulos`;
+};
+
+window.handleTwDcaPriceInput = function() {
+  handleTwDcaAmountInput();
+};
+
+function collectToolWizardStep1Data(toolId) {
+  const d = {};
+  if (toolId === 'create_transaction') {
+    d.type = document.getElementById('tw-tx-type-val')?.value || 'expense';
+    d.typeLabel = d.type === 'expense' ? 'Gasto' : 'Ingreso';
+    d.amount = parseFloat(document.getElementById('tw-tx-amount')?.value) || 0;
+    d.desc = document.getElementById('tw-tx-desc')?.value.trim() || 'Movimiento contable';
+    d.category = document.getElementById('tw-tx-category')?.value || 'Alimentación';
+    d.account = document.getElementById('tw-tx-account')?.value || 'Principal';
+
+    if (d.amount <= 0) {
+      alert("Introduce un importe válido superior a 0 €.");
+      return false;
+    }
+
+    activeToolWizard.generatedPrompt = `Registra una transacción contable de tipo ${d.typeLabel.toLowerCase()} por importe de ${d.amount.toFixed(2)} € con concepto "${d.desc}", categoría "${d.category}", imputada en la cuenta "${d.account}". Ejecuta la operación y confirma saldos.`;
+  } else if (toolId === 'dca_buy') {
+    const assetSelect = document.getElementById('tw-dca-asset');
+    d.symbol = assetSelect?.value || 'VWCE';
+    d.amount = parseFloat(document.getElementById('tw-dca-amount')?.value) || 0;
+    d.price = parseFloat(document.getElementById('tw-dca-price')?.value) || 1;
+    d.shares = d.price > 0 ? (d.amount / d.price).toFixed(2) : '0';
+    d.account = document.getElementById('tw-dca-account')?.value || 'Principal';
+
+    if (d.amount <= 0) {
+      alert("Introduce un importe de aportación DCA superior a 0 €.");
+      return false;
+    }
+
+    activeToolWizard.generatedPrompt = `Ejecuta una simulación de compra DCA del activo ${d.symbol} por un importe de ${d.amount.toFixed(2)} € (aproximadamente ${d.shares} títulos a ~${d.price.toFixed(2)} €/título), debitando los fondos de la cuenta "${d.account}". Modela el impacto en el precio medio ponderado y el nuevo peso en cartera.`;
+  } else if (toolId === 'simulate_compound') {
+    d.init = parseFloat(document.getElementById('tw-comp-init')?.value) || 0;
+    d.monthly = parseFloat(document.getElementById('tw-comp-monthly')?.value) || 0;
+    d.rate = parseFloat(document.getElementById('tw-comp-rate')?.value) || 7;
+    d.years = parseInt(document.getElementById('tw-comp-years')?.value) || 15;
+
+    activeToolWizard.generatedPrompt = `Simula una proyección cuantitativa de interés compuesto con un capital inicial de ${d.init.toFixed(0)} €, aportación mensual de ${d.monthly.toFixed(0)} € a una rentabilidad anual esperada del ${d.rate}% durante ${d.years} años. Desglosa los hitos en una tabla Markdown con total aportado, intereses generados y capital final.`;
+  } else if (toolId === 'calculate_tax') {
+    d.gain = parseFloat(document.getElementById('tw-tax-gain')?.value) || 0;
+    d.loss = parseFloat(document.getElementById('tw-tax-loss')?.value) || 0;
+    d.asset = document.getElementById('tw-tax-asset')?.value || 'Fondos Indexados / ETFs';
+
+    activeToolWizard.generatedPrompt = `Calcula el escenario fiscal detallado del IRPF para una ganancia patrimonial bruta de ${d.gain.toFixed(0)} € en ${d.asset}, aplicando ${d.loss.toFixed(0)} € de pérdidas compensables previas. Desglosa los tramos del ahorro (19%, 21%, 23%, 27%, 28%), la cuota íntegra a pagar y el importe neto final libre de impuestos.`;
+  } else if (toolId === 'create_goal') {
+    d.title = document.getElementById('tw-goal-title')?.value.trim() || 'Meta de Ahorro';
+    d.target = parseFloat(document.getElementById('tw-goal-target')?.value) || 1000;
+    d.current = parseFloat(document.getElementById('tw-goal-current')?.value) || 0;
+    d.months = parseInt(document.getElementById('tw-goal-months')?.value) || 12;
+    d.category = document.getElementById('tw-goal-category')?.value || 'Seguridad';
+
+    activeToolWizard.generatedPrompt = `Crea un objetivo financiero de ahorro titulado "${d.title}" con una meta de ${d.target.toFixed(0)} €, capital inicial acumulado de ${d.current.toFixed(0)} €, plazo estimado de ${d.months} meses y categoría "${d.category}". Calcula el esfuerzo de ahorro mensual requerido para alcanzarlo con éxito.`;
+  } else if (toolId === 'generate_report') {
+    d.period = document.getElementById('tw-rep-period')?.value || 'Mes en curso';
+    d.focus = document.getElementById('tw-rep-focus')?.value || 'Diagnóstico 360° Integral';
+    d.format = document.getElementById('tw-rep-format')?.value || 'Resumen ejecutivo';
+
+    activeToolWizard.generatedPrompt = `Genera un informe forense mensual detallado del periodo '${d.period}' con enfoque prioritario en '${d.focus}'. Presenta el balance consolidado, la tasa de ahorro conseguida y 3 recomendaciones estratégicas directas para optimizar mis finanzas hoy.`;
+  } else if (toolId === 'rebalancing_audit') {
+    d.rule = document.getElementById('tw-reb-rule')?.value || 'Regla 5/25 de David Swensen';
+    d.capital = parseFloat(document.getElementById('tw-reb-capital')?.value) || 0;
+    d.policy = document.getElementById('tw-reb-policy')?.value || 'Solo compras DCA';
+
+    activeToolWizard.generatedPrompt = `Realiza una auditoría cuantitativa de rebalanceo de mi cartera según el criterio '${d.rule}'. Con un capital disponible para aportación fresca de ${d.capital.toFixed(0)} € bajo la política '${d.policy}', calcula qué activos están infraponderados y la orden de compra DCA recomendada para rebalancear sin incurrir en ventas.`;
+  } else if (toolId === 'cashflow_runrate') {
+    d.target = parseInt(document.getElementById('tw-run-target')?.value) || 6;
+    d.scenario = document.getElementById('tw-run-scenario')?.value || 'Gasto medio real histórico';
+    d.accounts = document.getElementById('tw-run-accounts')?.value || 'Todas las cuentas';
+
+    activeToolWizard.generatedPrompt = `Audita mi tesorería y liquidez disponible considerando '${d.accounts}'. Calcula el runway (meses de autonomía financiera) frente al '${d.scenario}', contrastándolo con mi objetivo de ${d.target} meses de colchón. Diagnostica si existe sobreliquidez o margen de contención.`;
+  }
+
+  activeToolWizard.data = d;
+  return true;
+}
+
+function renderToolWizardStep2Content() {
+  const summaryBox = document.getElementById('tool-wizard-params-summary');
+  const promptPreview = document.getElementById('tool-wizard-prompt-preview');
+  const d = activeToolWizard.data || {};
+  const toolId = activeToolWizard.toolId;
+
+  if (summaryBox) {
+    let chipsHtml = '';
+    const addChip = (label, value) => {
+      chipsHtml += `
+        <div class="p-2 rounded-xl bg-surface-container border border-outline-variant/30 flex flex-col gap-0.5">
+          <span class="text-[10px] text-on-surface-variant font-medium">${escapeHtml(label)}</span>
+          <span class="text-xs font-bold text-on-surface font-mono truncate">${escapeHtml(String(value))}</span>
+        </div>
+      `;
+    };
+
+    if (toolId === 'create_transaction') {
+      addChip('Tipo', d.typeLabel);
+      addChip('Importe', formatCurrency(d.amount));
+      addChip('Concepto', d.desc);
+      addChip('Categoría', d.category);
+      addChip('Cuenta', d.account);
+    } else if (toolId === 'dca_buy') {
+      addChip('Activo', d.symbol);
+      addChip('Aportación', formatCurrency(d.amount));
+      addChip('Precio Est.', formatCurrency(d.price));
+      addChip('Títulos Est.', `~${d.shares}`);
+      addChip('Cuenta Cargo', d.account);
+    } else if (toolId === 'simulate_compound') {
+      addChip('Capital Inicial', formatCurrency(d.init));
+      addChip('Aportación Mensual', formatCurrency(d.monthly));
+      addChip('Rentabilidad', `${d.rate}% / año`);
+      addChip('Horizonte', `${d.years} años`);
+    } else if (toolId === 'calculate_tax') {
+      addChip('Plusvalía Bruta', formatCurrency(d.gain));
+      addChip('Pérdidas Previas', formatCurrency(d.loss));
+      addChip('Tipo de Activo', d.asset);
+    } else if (toolId === 'create_goal') {
+      addChip('Meta', d.title);
+      addChip('Importe Objetivo', formatCurrency(d.target));
+      addChip('Ahorro Actual', formatCurrency(d.current));
+      addChip('Plazo', `${d.months} meses`);
+    } else if (toolId === 'generate_report') {
+      addChip('Periodo', d.period);
+      addChip('Enfoque', d.focus);
+    } else if (toolId === 'rebalancing_audit') {
+      addChip('Criterio', d.rule);
+      addChip('Capital DCA', formatCurrency(d.capital));
+      addChip('Política', d.policy);
+    } else if (toolId === 'cashflow_runrate') {
+      addChip('Objetivo Runway', `${d.target} meses`);
+      addChip('Escenario', d.scenario);
+      addChip('Cuentas', d.accounts);
+    }
+
+    summaryBox.innerHTML = chipsHtml;
+  }
+
+  if (promptPreview) {
+    promptPreview.value = activeToolWizard.generatedPrompt;
+  }
+}
 
 // ============================================================================
 // VENTANA DE AYUDA Y GUÍA DE CAPACIDADES DE LA IA LOCAL
@@ -5552,28 +6244,6 @@ window.tryAiPromptFromHelp = function(promptText) {
   setTimeout(() => {
     insertPrompt(promptText);
   }, 200);
-};
-
-window.triggerToolAction = function(toolId) {
-  closeChatToolsModal();
-  if (toolId === 'create_transaction') {
-    openTransactionModal();
-  } else if (toolId === 'dca_buy') {
-    openDcaModalCurrent();
-  } else if (toolId === 'create_goal') {
-    const modal = document.getElementById('modal-goal');
-    if (modal) modal.classList.remove('hidden');
-  } else if (toolId === 'simulate_compound') {
-    insertPrompt("Simula una proyección cuantitativa de interés compuesto aportando 300 € al mes al 7% anual durante 15 años y desglosa los hitos en una tabla.");
-  } else if (toolId === 'calculate_tax') {
-    insertPrompt("Calcula el escenario fiscal del IRPF para una plusvalía bruta de 10.000 € en inversiones y desglosa los tramos del ahorro en una tabla.");
-  } else if (toolId === 'rebalancing_audit') {
-    insertPrompt("Realiza una auditoría cuantitativa de rebalanceo de mi cartera con la regla 5/25 y calcula compras DCA recomendadas sin vender.");
-  } else if (toolId === 'cashflow_runrate') {
-    insertPrompt("Audita mi liquidez disponible y calcula cuántos meses de runway (colchón de emergencia) tengo frente a mi gasto medio real.");
-  } else if (toolId === 'generate_report') {
-    openMonthlyReportModal();
-  }
 };
 
 // ============================================================================
