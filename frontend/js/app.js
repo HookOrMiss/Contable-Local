@@ -705,26 +705,37 @@ function renderInvestments(summary, investments) {
   const pillsContainer = document.getElementById('tv-market-pills');
   if (pillsContainer) {
     pillsContainer.innerHTML = '';
-    // Benchmarks globales esenciales con símbolos 100% compatibles con widgets
+    // Benchmarks globales y ETFs líderes con símbolos 100% compatibles con widgets
     const benchmarks = [
       { sym: 'AMEX:SPY', label: 'S&P 500' },
       { sym: 'NASDAQ:QQQ', label: 'NASDAQ' },
-      { sym: 'TVC:IBEX35', label: 'IBEX 35' }
+      { sym: 'TVC:IBEX35', label: 'IBEX 35' },
+      { sym: 'XETR:VWCE', label: 'VWCE' },
+      { sym: 'NASDAQ:SMH', label: 'SMH (Semis)' },
+      { sym: 'CBOE:EUV', label: 'EUV (Litografía)' },
+      { sym: 'CBOE:DRAM', label: 'DRAM (Memoria)' }
     ];
 
     benchmarks.forEach(bm => {
       const btn = document.createElement('button');
-      const isActive = currentMarketSymbol === bm.sym;
-      btn.className = `px-2.5 py-1 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer ${isActive ? 'bg-primary/20 text-primary border border-primary/30' : 'bg-surface-container/60 text-on-surface-variant hover:text-on-surface'}`;
+      const isActive = currentMarketSymbol === bm.sym || resolveTradingViewSymbol(currentMarketSymbol) === resolveTradingViewSymbol(bm.sym);
+      btn.setAttribute('data-symbol', bm.sym);
+      btn.className = `px-2.5 py-1 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer ${isActive ? 'bg-primary/20 text-primary border border-primary/30 font-bold' : 'bg-surface-container/60 text-on-surface-variant hover:text-on-surface'}`;
       btn.innerText = bm.label;
       btn.onclick = () => switchMarketExplorerSymbol(bm.sym);
       pillsContainer.appendChild(btn);
     });
 
-    // Activos de la cartera del usuario
+    // Activos de la cartera del usuario (evitando duplicar los que ya están en benchmarks)
+    const benchmarkSymbols = new Set(benchmarks.map(b => resolveTradingViewSymbol(b.sym).toUpperCase()));
     investments.forEach(inv => {
+      const resolved = resolveTradingViewSymbol(inv.symbol).toUpperCase();
+      if (benchmarkSymbols.has(resolved) || benchmarkSymbols.has(inv.symbol.toUpperCase())) {
+        return; // Ya está disponible en la barra de exploración
+      }
       const btn = document.createElement('button');
-      const isActive = currentMarketSymbol === inv.symbol;
+      const isActive = currentMarketSymbol === inv.symbol || currentMarketSymbol === resolved;
+      btn.setAttribute('data-symbol', inv.symbol);
       btn.className = `px-2.5 py-1 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer flex items-center gap-1 ${isActive ? 'bg-secondary/20 text-secondary border border-secondary/40 font-bold' : 'bg-surface-container/60 text-on-surface-variant hover:text-on-surface'}`;
       btn.innerHTML = `
         <span class="w-1.5 h-1.5 rounded-full ${inv.profit >= 0 ? 'bg-primary' : 'bg-error'}"></span>
@@ -897,14 +908,20 @@ function renderTradingViewSymbolProfile(symbol, containerId) {
 
 window.switchMarketExplorerSymbol = function(symbol) {
   currentMarketSymbol = symbol;
+  const targetResolved = resolveTradingViewSymbol(symbol).toUpperCase();
   const pills = document.querySelectorAll('#tv-market-pills button');
   pills.forEach(b => {
-    const text = b.innerText.trim();
-    if (text.includes(symbol) || b.getAttribute('onclick')?.includes(symbol)) {
-      b.classList.add('bg-primary/20', 'text-primary', 'border', 'border-primary/30');
+    const btnSym = b.getAttribute('data-symbol');
+    const btnResolved = btnSym ? resolveTradingViewSymbol(btnSym).toUpperCase() : '';
+    const isTarget = (btnSym && (btnSym.toUpperCase() === symbol.toUpperCase() || btnResolved === targetResolved)) ||
+                     b.innerText.trim().toUpperCase() === symbol.toUpperCase() ||
+                     b.getAttribute('onclick')?.includes(symbol);
+
+    if (isTarget) {
+      b.classList.add('bg-primary/20', 'text-primary', 'border', 'border-primary/30', 'font-bold');
       b.classList.remove('bg-surface-container/60', 'text-on-surface-variant');
     } else {
-      b.classList.remove('bg-primary/20', 'text-primary', 'border', 'border-primary/30');
+      b.classList.remove('bg-primary/20', 'text-primary', 'border', 'border-primary/30', 'font-bold');
       b.classList.add('bg-surface-container/60', 'text-on-surface-variant');
     }
   });

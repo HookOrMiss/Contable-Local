@@ -535,9 +535,13 @@
               </div>
               <!-- Tickers interactivos dinámicos (Benchmark global + Tickers del usuario) -->
               <div class="flex items-center gap-1.5 flex-wrap" id="tv-market-pills">
-                <button onclick="switchMarketExplorerSymbol('AMEX:SPY')" class="px-2.5 py-1 rounded-lg text-xs font-mono font-medium bg-primary/20 text-primary border border-primary/30">S&P 500</button>
-                <button onclick="switchMarketExplorerSymbol('NASDAQ:QQQ')" class="px-2.5 py-1 rounded-lg text-xs font-mono font-medium text-on-surface-variant hover:text-on-surface bg-surface-container/50">NASDAQ</button>
-                <button onclick="switchMarketExplorerSymbol('TVC:IBEX35')" class="px-2.5 py-1 rounded-lg text-xs font-mono font-medium text-on-surface-variant hover:text-on-surface bg-surface-container/50">IBEX 35</button>
+                <button onclick="switchMarketExplorerSymbol('AMEX:SPY')" data-symbol="AMEX:SPY" class="px-2.5 py-1 rounded-lg text-xs font-mono font-medium bg-primary/20 text-primary border border-primary/30">S&P 500</button>
+                <button onclick="switchMarketExplorerSymbol('NASDAQ:QQQ')" data-symbol="NASDAQ:QQQ" class="px-2.5 py-1 rounded-lg text-xs font-mono font-medium text-on-surface-variant hover:text-on-surface bg-surface-container/50">NASDAQ</button>
+                <button onclick="switchMarketExplorerSymbol('TVC:IBEX35')" data-symbol="TVC:IBEX35" class="px-2.5 py-1 rounded-lg text-xs font-mono font-medium text-on-surface-variant hover:text-on-surface bg-surface-container/50">IBEX 35</button>
+                <button onclick="switchMarketExplorerSymbol('XETR:VWCE')" data-symbol="XETR:VWCE" class="px-2.5 py-1 rounded-lg text-xs font-mono font-medium text-on-surface-variant hover:text-on-surface bg-surface-container/50">VWCE</button>
+                <button onclick="switchMarketExplorerSymbol('NASDAQ:SMH')" data-symbol="NASDAQ:SMH" class="px-2.5 py-1 rounded-lg text-xs font-mono font-medium text-on-surface-variant hover:text-on-surface bg-surface-container/50">SMH (Semis)</button>
+                <button onclick="switchMarketExplorerSymbol('CBOE:EUV')" data-symbol="CBOE:EUV" class="px-2.5 py-1 rounded-lg text-xs font-mono font-medium text-on-surface-variant hover:text-on-surface bg-surface-container/50">EUV (Litografía)</button>
+                <button onclick="switchMarketExplorerSymbol('CBOE:DRAM')" data-symbol="CBOE:DRAM" class="px-2.5 py-1 rounded-lg text-xs font-mono font-medium text-on-surface-variant hover:text-on-surface bg-surface-container/50">DRAM (Memoria)</button>
               </div>
             </div>
 
