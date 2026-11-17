@@ -100,27 +100,122 @@ async def handle_get_investments(request):
     investments = get_investments()
     return web.json_response(investments)
 
+POPULAR_ASSETS_CATALOG = {
+    "VWCE": {"name": "Vanguard FTSE All-World UCITS ETF (Acc)", "asset_type": "etf", "price": 132.50},
+    "SMH": {"name": "VanEck Semiconductor ETF", "asset_type": "etf", "price": 248.80},
+    "DRAM": {"name": "Defiance Memory & Storage ETF", "asset_type": "etf", "price": 29.40},
+    "EUV": {"name": "Defiance Lithography & Semi Equip ETF", "asset_type": "etf", "price": 34.20},
+    "SPY": {"name": "SPDR S&P 500 ETF Trust", "asset_type": "etf", "price": 585.10},
+    "QQQ": {"name": "Invesco QQQ Trust (Nasdaq 100)", "asset_type": "etf", "price": 508.30},
+    "VUAA": {"name": "Vanguard S&P 500 UCITS ETF (Acc)", "asset_type": "etf", "price": 104.20},
+    "EQAC": {"name": "Amundi Nasdaq 100 UCITS ETF", "asset_type": "etf", "price": 45.60},
+    "AGGH": {"name": "iShares Global Aggregate Bond (EUR Hedged)", "asset_type": "bond", "price": 4.85},
+    "IWDA": {"name": "iShares Core MSCI World UCITS ETF", "asset_type": "etf", "price": 98.40},
+    "EMIM": {"name": "iShares Core MSCI Emerging Markets IMI", "asset_type": "etf", "price": 34.10},
+    "QDVE": {"name": "iShares S&P 500 Information Technology Sector", "asset_type": "etf", "price": 28.50},
+    "VVSM": {"name": "VanEck Semiconductor UCITS ETF EUR", "asset_type": "etf", "price": 44.20},
+    "IBEX": {"name": "IBEX 35 TR ETF", "asset_type": "etf", "price": 11600.00},
+    "BTC": {"name": "Bitcoin (Spot / MiCA)", "asset_type": "crypto", "price": 89500.00},
+    "ETH": {"name": "Ethereum (Spot / MiCA)", "asset_type": "crypto", "price": 3150.00},
+    "SOL": {"name": "Solana (Spot / MiCA)", "asset_type": "crypto", "price": 215.00},
+    "NVDA": {"name": "NVIDIA Corporation", "asset_type": "stock", "price": 138.25},
+    "AAPL": {"name": "Apple Inc.", "asset_type": "stock", "price": 210.50},
+    "MSFT": {"name": "Microsoft Corporation", "asset_type": "stock", "price": 395.00},
+    "GOOGL": {"name": "Alphabet Inc. (Google)", "asset_type": "stock", "price": 165.40},
+    "AMZN": {"name": "Amazon.com Inc.", "asset_type": "stock", "price": 192.10},
+    "META": {"name": "Meta Platforms Inc.", "asset_type": "stock", "price": 545.00},
+    "TSLA": {"name": "Tesla Inc.", "asset_type": "stock", "price": 295.00},
+    "ASML": {"name": "ASML Holding N.V.", "asset_type": "stock", "price": 680.00},
+    "TSM": {"name": "Taiwan Semiconductor Manufacturing Co.", "asset_type": "stock", "price": 175.00},
+    "SAN": {"name": "Banco Santander S.A.", "asset_type": "stock", "price": 4.45},
+    "BBVA": {"name": "Banco Bilbao Vizcaya Argentaria S.A.", "asset_type": "stock", "price": 9.20},
+    "ITX": {"name": "Inditex S.A. (Zara)", "asset_type": "stock", "price": 51.50},
+    "IBE": {"name": "Iberdrola S.A.", "asset_type": "stock", "price": 13.80}
+}
+
+async def handle_get_investments_catalog(request):
+    """Devuelve el catálogo de activos de referencia enriquecido con los precios de la cartera del usuario."""
+    catalog = dict(POPULAR_ASSETS_CATALOG)
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT symbol, name, asset_type, current_price, avg_buy_price FROM investments;")
+    for row in cursor.fetchall():
+        sym = row["symbol"].upper()
+        catalog[sym] = {
+            "name": row["name"],
+            "asset_type": row["asset_type"],
+            "price": float(row["current_price"] or row["avg_buy_price"] or 100.0)
+        }
+    conn.close()
+    return web.json_response(catalog)
+
 async def handle_create_investment(request):
     data = await request.json()
-    symbol = data.get("symbol", "").upper()
-    name = data.get("name", symbol)
+    symbol = data.get("symbol", "").strip().upper()
+    name = data.get("name", "").strip() or symbol
     asset_type = data.get("asset_type", "stock")
     quantity = float(data.get("quantity", 0))
     avg_buy_price = float(data.get("avg_buy_price", 0))
     current_price = float(data.get("current_price", avg_buy_price))
     allocation_target = float(data.get("allocation_target", 0))
     notes = data.get("notes", "")
+    account_id = data.get("account_id")
+    purchase_date = data.get("purchase_date") or datetime.now().strftime("%Y-%m-%d")
+
+    if not symbol or quantity <= 0 or avg_buy_price <= 0:
+        return web.json_response({"success": False, "error": "Datos incompletos: introduce símbolo, cantidad y precio válidos"}, status=400)
 
     conn = get_connection()
     cursor = conn.cursor()
-    cursor.execute("""
-        INSERT INTO investments (symbol, name, asset_type, quantity, avg_buy_price, current_price, currency, allocation_target, notes)
-        VALUES (?, ?, ?, ?, ?, ?, 'EUR', ?, ?);
-    """, (symbol, name, asset_type, quantity, avg_buy_price, current_price, allocation_target, notes))
+
+    # Si el activo ya existe en cartera, promediar la posición de forma inteligente
+    cursor.execute("SELECT * FROM investments WHERE UPPER(symbol) = UPPER(?)", (symbol,))
+    existing = cursor.fetchone()
+
+    if existing:
+        inv = dict(existing)
+        old_qty = float(inv["quantity"])
+        old_avg = float(inv["avg_buy_price"])
+        new_qty = round(old_qty + quantity, 6)
+        new_avg = round(((old_qty * old_avg) + (quantity * avg_buy_price)) / new_qty, 4) if new_qty > 0 else avg_buy_price
+        target = allocation_target if allocation_target > 0 else float(inv.get("allocation_target") or 0)
+        
+        cursor.execute("""
+            UPDATE investments
+            SET quantity = ?, avg_buy_price = ?, current_price = ?, allocation_target = ?, notes = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+        """, (new_qty, new_avg, current_price, target, notes or inv.get("notes", ""), inv["id"]))
+        inv_id = inv["id"]
+        is_update = True
+    else:
+        cursor.execute("""
+            INSERT INTO investments (symbol, name, asset_type, quantity, avg_buy_price, current_price, currency, allocation_target, notes)
+            VALUES (?, ?, ?, ?, ?, ?, 'EUR', ?, ?);
+        """, (symbol, name, asset_type, quantity, avg_buy_price, current_price, allocation_target, notes))
+        inv_id = cursor.lastrowid
+        is_update = False
+
+    # Si se seleccionó una cuenta de cargo, descontar fondos y asentar transacción contable
+    total_spent = round(quantity * avg_buy_price, 2)
+    if account_id and total_spent > 0:
+        cursor.execute("SELECT id, name FROM accounts WHERE id = ?", (account_id,))
+        acc = cursor.fetchone()
+        if acc:
+            cursor.execute("""
+                INSERT INTO transactions (account_id, amount, type, category, description, date)
+                VALUES (?, ?, 'expense', 'Inversión', ?, ?);
+            """, (account_id, total_spent, f"Compra {quantity} {symbol} a {avg_buy_price} €", purchase_date))
+            cursor.execute("UPDATE accounts SET balance = balance - ? WHERE id = ?;", (total_spent, account_id))
+
     conn.commit()
-    new_id = cursor.lastrowid
     conn.close()
-    return web.json_response({"success": True, "id": new_id})
+    return web.json_response({
+        "success": True,
+        "id": inv_id,
+        "symbol": symbol,
+        "is_update": is_update,
+        "total_spent": total_spent
+    })
 
 async def handle_get_transactions(request):
     limit = int(request.query.get("limit", 50))
@@ -1135,6 +1230,7 @@ def create_app():
     app.router.add_get("/api/accounts", handle_get_accounts)
     app.router.add_post("/api/accounts", handle_create_account)
     app.router.add_get("/api/investments", handle_get_investments)
+    app.router.add_get("/api/investments/catalog", handle_get_investments_catalog)
     app.router.add_post("/api/investments", handle_create_investment)
     app.router.add_get("/api/transactions", handle_get_transactions)
     app.router.add_post("/api/transactions", handle_create_transaction)

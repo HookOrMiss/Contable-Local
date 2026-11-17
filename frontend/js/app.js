@@ -1218,6 +1218,303 @@ function initDcaForm() {
   });
 }
 
+// ============================================================================
+// ALTA INTELIGENTE Y AUTOMATIZADA DE INVERSIONES
+// ============================================================================
+
+const ASSETS_LOCAL_CATALOG = {
+  'VWCE': { name: 'Vanguard FTSE All-World UCITS ETF (Acc)', asset_type: 'etf', price: 132.50 },
+  'SMH': { name: 'VanEck Semiconductor ETF', asset_type: 'etf', price: 248.80 },
+  'DRAM': { name: 'Defiance Memory & Storage ETF', asset_type: 'etf', price: 29.40 },
+  'EUV': { name: 'Defiance Lithography & Semi Equip ETF', asset_type: 'etf', price: 34.20 },
+  'SPY': { name: 'SPDR S&P 500 ETF Trust', asset_type: 'etf', price: 585.10 },
+  'QQQ': { name: 'Invesco QQQ Trust (Nasdaq 100)', asset_type: 'etf', price: 508.30 },
+  'VUAA': { name: 'Vanguard S&P 500 UCITS ETF (Acc)', asset_type: 'etf', price: 104.20 },
+  'EQAC': { name: 'Amundi Nasdaq 100 UCITS ETF', asset_type: 'etf', price: 45.60 },
+  'AGGH': { name: 'iShares Global Aggregate Bond (EUR Hedged)', asset_type: 'bond', price: 4.85 },
+  'IWDA': { name: 'iShares Core MSCI World UCITS ETF', asset_type: 'etf', price: 98.40 },
+  'EMIM': { name: 'iShares Core MSCI Emerging Markets IMI', asset_type: 'etf', price: 34.10 },
+  'QDVE': { name: 'iShares S&P 500 Information Technology Sector', asset_type: 'etf', price: 28.50 },
+  'VVSM': { name: 'VanEck Semiconductor UCITS ETF EUR', asset_type: 'etf', price: 44.20 },
+  'IBEX': { name: 'IBEX 35 TR ETF', asset_type: 'etf', price: 11600.00 },
+  'BTC': { name: 'Bitcoin (Spot / MiCA)', asset_type: 'crypto', price: 89500.00 },
+  'ETH': { name: 'Ethereum (Spot / MiCA)', asset_type: 'crypto', price: 3150.00 },
+  'SOL': { name: 'Solana (Spot / MiCA)', asset_type: 'crypto', price: 215.00 },
+  'NVDA': { name: 'NVIDIA Corporation', asset_type: 'stock', price: 138.25 },
+  'AAPL': { name: 'Apple Inc.', asset_type: 'stock', price: 210.50 },
+  'MSFT': { name: 'Microsoft Corporation', asset_type: 'stock', price: 395.00 },
+  'GOOGL': { name: 'Alphabet Inc. (Google)', asset_type: 'stock', price: 165.40 },
+  'AMZN': { name: 'Amazon.com Inc.', asset_type: 'stock', price: 192.10 },
+  'META': { name: 'Meta Platforms Inc.', asset_type: 'stock', price: 545.00 },
+  'TSLA': { name: 'Tesla Inc.', asset_type: 'stock', price: 295.00 },
+  'ASML': { name: 'ASML Holding N.V.', asset_type: 'stock', price: 680.00 },
+  'TSM': { name: 'Taiwan Semiconductor Manufacturing Co.', asset_type: 'stock', price: 175.00 },
+  'SAN': { name: 'Banco Santander S.A.', asset_type: 'stock', price: 4.45 },
+  'BBVA': { name: 'Banco Bilbao Vizcaya Argentaria S.A.', asset_type: 'stock', price: 9.20 },
+  'ITX': { name: 'Inditex S.A. (Zara)', asset_type: 'stock', price: 51.50 },
+  'IBE': { name: 'Iberdrola S.A.', asset_type: 'stock', price: 13.80 }
+};
+
+let invCurrentCalcMode = 'amount'; // 'amount' | 'qty'
+
+window.openInvestmentModal = function(preselectedSymbol = null) {
+  const modalInv = document.getElementById('modal-investment');
+  if (!modalInv) return;
+
+  // 1. Resetear fecha a hoy por defecto
+  const today = new Date().toISOString().split('T')[0];
+  const dateInput = document.getElementById('inv-purchase-date');
+  if (dateInput) {
+    dateInput.value = today;
+    handleInvDateChange(today);
+  }
+
+  // 2. Poblar opciones de datalist de catálogo
+  const datalist = document.getElementById('inv-catalog-list');
+  if (datalist) {
+    let optionsHtml = '';
+    Object.entries(ASSETS_LOCAL_CATALOG).forEach(([sym, info]) => {
+      optionsHtml += `<option value="${sym}">${sym} - ${info.name}</option>`;
+    });
+    datalist.innerHTML = optionsHtml;
+  }
+
+  // 3. Poblar cuentas de cargo disponibles
+  const accountSelect = document.getElementById('inv-charge-account');
+  if (accountSelect) {
+    let accHtml = '<option value="">No descontar (solo registrar activo en cartera)</option>';
+    if (allAccounts && allAccounts.length > 0) {
+      allAccounts.forEach(acc => {
+        accHtml += `<option value="${acc.id}">Descontar de ${escapeHtml(acc.name)} (${formatCurrency(acc.balance)})</option>`;
+      });
+    }
+    accountSelect.innerHTML = accHtml;
+  }
+
+  // 4. Modo por defecto: Por Importe
+  setInvCalcMode('amount');
+
+  // 5. Preseleccionar símbolo si se indicó, o por defecto VWCE
+  if (preselectedSymbol) {
+    selectAssetPreset(preselectedSymbol);
+  } else {
+    const symInput = document.getElementById('inv-symbol');
+    if (!symInput || !symInput.value) {
+      selectAssetPreset('VWCE');
+    } else {
+      updateInvCalculations();
+    }
+  }
+
+  modalInv.classList.remove('hidden');
+};
+
+window.closeInvestmentModal = function() {
+  const modalInv = document.getElementById('modal-investment');
+  if (modalInv) modalInv.classList.add('hidden');
+};
+
+window.setInvCalcMode = function(mode) {
+  invCurrentCalcMode = mode;
+  const btnAmount = document.getElementById('inv-mode-amount-btn');
+  const btnQty = document.getElementById('inv-mode-qty-btn');
+  const lblAmount = document.getElementById('lbl-inv-total-amount');
+  const lblQty = document.getElementById('lbl-inv-qty');
+
+  if (mode === 'amount') {
+    if (btnAmount) btnAmount.className = "px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all bg-secondary/15 text-secondary border border-secondary/30";
+    if (btnQty) btnQty.className = "px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all text-on-surface-variant hover:text-on-surface";
+    if (lblAmount) lblAmount.className = "text-[11px] font-mono text-secondary uppercase font-bold";
+    if (lblQty) lblQty.className = "text-[11px] font-mono text-on-surface-variant uppercase";
+    handleInvTotalAmountInput();
+  } else {
+    if (btnAmount) btnAmount.className = "px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all text-on-surface-variant hover:text-on-surface";
+    if (btnQty) btnQty.className = "px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all bg-secondary/15 text-secondary border border-secondary/30";
+    if (lblAmount) lblAmount.className = "text-[11px] font-mono text-on-surface-variant uppercase";
+    if (lblQty) lblQty.className = "text-[11px] font-mono text-secondary uppercase font-bold";
+    handleInvQtyInput();
+  }
+};
+
+window.handleInvDateChange = function(dateStr) {
+  const badge = document.getElementById('inv-date-badge');
+  const expl = document.getElementById('inv-date-explanation');
+  const btnSync = document.getElementById('btn-sync-current-price');
+  if (!dateStr) return;
+
+  const today = new Date().toISOString().split('T')[0];
+  const isToday = dateStr === today;
+
+  if (isToday) {
+    if (badge) {
+      badge.innerText = "Hoy (Mercado en vivo)";
+      badge.className = "text-[10px] font-mono px-2 py-0.5 rounded-full bg-secondary/15 text-secondary border border-secondary/30 font-medium";
+    }
+    if (expl) {
+      expl.innerText = "Compra en tiempo real: precio de adquisición sincronizado con mercado actual.";
+    }
+    if (btnSync) btnSync.classList.add('hidden');
+    syncCurrentWithBuyPrice();
+  } else {
+    const dateBuy = new Date(dateStr);
+    const dateNow = new Date(today);
+    const diffTime = dateNow - dateBuy;
+    const diffDays = Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
+    
+    if (badge) {
+      badge.innerText = diffDays > 0 ? `Histórica (hace ${diffDays} d)` : "Fecha seleccionada";
+      badge.className = "text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-400 border border-amber-400/30 font-medium";
+    }
+    if (expl) {
+      expl.innerText = diffDays > 0 
+        ? `Compra registrada hace ${diffDays} días. Fija tu precio histórico de compra para calcular plusvalía con la cotización actual.`
+        : "Fecha seleccionada.";
+    }
+    if (btnSync) btnSync.classList.remove('hidden');
+  }
+  updateInvCalculations();
+};
+
+window.handleInvTotalAmountInput = function() {
+  const totalInput = document.getElementById('inv-total-amount');
+  const buyPriceInput = document.getElementById('inv-buy-price');
+  const qtyInput = document.getElementById('inv-qty');
+  if (!totalInput || !buyPriceInput || !qtyInput) return;
+
+  const total = parseFloat(totalInput.value) || 0;
+  const price = parseFloat(buyPriceInput.value) || 1;
+  if (price > 0) {
+    const qty = total / price;
+    qtyInput.value = qty > 0 ? (qty % 1 === 0 ? qty : qty.toFixed(4)) : '0';
+  }
+  updateInvCalculations();
+};
+
+window.handleInvQtyInput = function() {
+  const totalInput = document.getElementById('inv-total-amount');
+  const buyPriceInput = document.getElementById('inv-buy-price');
+  const qtyInput = document.getElementById('inv-qty');
+  if (!totalInput || !buyPriceInput || !qtyInput) return;
+
+  const qty = parseFloat(qtyInput.value) || 0;
+  const price = parseFloat(buyPriceInput.value) || 0;
+  const total = qty * price;
+  totalInput.value = total > 0 ? total.toFixed(2) : '';
+  updateInvCalculations();
+};
+
+window.handleInvBuyPriceInput = function() {
+  const dateInput = document.getElementById('inv-purchase-date');
+  const today = new Date().toISOString().split('T')[0];
+  const isToday = !dateInput || dateInput.value === today;
+
+  if (isToday) {
+    const buyPriceInput = document.getElementById('inv-buy-price');
+    const currentPriceInput = document.getElementById('inv-current-price');
+    if (buyPriceInput && currentPriceInput) {
+      currentPriceInput.value = buyPriceInput.value;
+    }
+  }
+
+  if (invCurrentCalcMode === 'amount') {
+    handleInvTotalAmountInput();
+  } else {
+    handleInvQtyInput();
+  }
+};
+
+window.handleInvCurrentPriceInput = function() {
+  updateInvCalculations();
+};
+
+window.syncCurrentWithBuyPrice = function() {
+  const buyPriceInput = document.getElementById('inv-buy-price');
+  const currentPriceInput = document.getElementById('inv-current-price');
+  if (buyPriceInput && currentPriceInput) {
+    currentPriceInput.value = buyPriceInput.value;
+  }
+  updateInvCalculations();
+};
+
+window.updateInvCalculations = function() {
+  const qtyInput = document.getElementById('inv-qty');
+  const buyPriceInput = document.getElementById('inv-buy-price');
+  const currentPriceInput = document.getElementById('inv-current-price');
+  const valEl = document.getElementById('inv-pos-value');
+  const returnEl = document.getElementById('inv-pos-return');
+
+  if (!qtyInput || !buyPriceInput || !currentPriceInput || !valEl || !returnEl) return;
+
+  const qty = parseFloat(qtyInput.value) || 0;
+  const buyPrice = parseFloat(buyPriceInput.value) || 0;
+  const currentPrice = parseFloat(currentPriceInput.value) || buyPrice;
+
+  const cost = qty * buyPrice;
+  const currentVal = qty * currentPrice;
+  const profit = currentVal - cost;
+  const returnPct = cost > 0 ? ((profit / cost) * 100) : 0;
+
+  valEl.innerText = formatCurrency(currentVal);
+  if (profit >= 0) {
+    returnEl.className = "text-xs font-bold font-mono text-secondary";
+    returnEl.innerText = `+${formatCurrency(profit)} (+${returnPct.toFixed(2)}%)`;
+  } else {
+    returnEl.className = "text-xs font-bold font-mono text-error";
+    returnEl.innerText = `${formatCurrency(profit)} (${returnPct.toFixed(2)}%)`;
+  }
+};
+
+window.selectAssetPreset = function(symbol) {
+  const sym = symbol.toUpperCase().trim();
+  const info = ASSETS_LOCAL_CATALOG[sym] || (allInvestments ? allInvestments.find(i => i.symbol === sym) : null);
+
+  const symInput = document.getElementById('inv-symbol');
+  const nameInput = document.getElementById('inv-name');
+  const typeSelect = document.getElementById('inv-type');
+  const buyPriceInput = document.getElementById('inv-buy-price');
+  const currentPriceInput = document.getElementById('inv-current-price');
+  const totalInput = document.getElementById('inv-total-amount');
+
+  if (symInput) symInput.value = sym;
+  if (info) {
+    if (nameInput) nameInput.value = info.name || sym;
+    if (typeSelect) typeSelect.value = info.asset_type || 'stock';
+    const p = info.price || info.current_price || info.avg_buy_price || 100.0;
+    if (buyPriceInput) buyPriceInput.value = p.toFixed(2);
+    if (currentPriceInput) currentPriceInput.value = p.toFixed(2);
+  }
+
+  if (totalInput && !totalInput.value) {
+    totalInput.value = '500.00';
+  }
+
+  handleInvTotalAmountInput();
+};
+
+window.handleInvSymbolInput = function(rawVal) {
+  const sym = rawVal.toUpperCase().trim();
+  const info = ASSETS_LOCAL_CATALOG[sym] || (allInvestments ? allInvestments.find(i => i.symbol === sym) : null);
+  if (info) {
+    const nameInput = document.getElementById('inv-name');
+    const typeSelect = document.getElementById('inv-type');
+    const buyPriceInput = document.getElementById('inv-buy-price');
+    const currentPriceInput = document.getElementById('inv-current-price');
+
+    if (nameInput) nameInput.value = info.name || sym;
+    if (typeSelect) typeSelect.value = info.asset_type || 'stock';
+    const p = info.price || info.current_price || info.avg_buy_price;
+    if (p) {
+      if (buyPriceInput && (!buyPriceInput.value || parseFloat(buyPriceInput.value) === 0)) {
+        buyPriceInput.value = p.toFixed(2);
+      }
+      if (currentPriceInput && (!currentPriceInput.value || parseFloat(currentPriceInput.value) === 0)) {
+        currentPriceInput.value = p.toFixed(2);
+      }
+    }
+    handleInvTotalAmountInput();
+  }
+};
+
 window.closeInvestmentDetail = function() {
   const hub = document.getElementById('inv-level-hub');
   const detail = document.getElementById('inv-level-detail');
@@ -2193,7 +2490,7 @@ function initModals() {
     });
   }
 
-  // Modal Activo de Inversión
+  // Modal Activo de Inversión (Alta Inteligente y Automatizada)
   const modalInv = document.getElementById('modal-investment');
   const btnOpenInv1 = document.getElementById('btn-open-asset-modal');
   const btnOpenInv2 = document.getElementById('btn-open-asset-modal-2');
@@ -2201,20 +2498,34 @@ function initModals() {
   const formInv = document.getElementById('form-investment');
 
   [btnOpenInv1, btnOpenInv2].forEach(btn => {
-    if (btn) btn.addEventListener('click', () => modalInv.classList.remove('hidden'));
+    if (btn) btn.addEventListener('click', () => openInvestmentModal());
   });
-  if (btnCloseInv) btnCloseInv.addEventListener('click', () => modalInv.classList.add('hidden'));
+  if (btnCloseInv) btnCloseInv.addEventListener('click', () => closeInvestmentModal());
 
   if (formInv) {
     formInv.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const symbol = document.getElementById('inv-symbol').value.trim();
-      const name = document.getElementById('inv-name').value.trim();
+      const symbol = document.getElementById('inv-symbol').value.trim().toUpperCase();
+      const name = document.getElementById('inv-name').value.trim() || symbol;
       const assetType = document.getElementById('inv-type').value;
       const qty = parseFloat(document.getElementById('inv-qty').value);
       const buyPrice = parseFloat(document.getElementById('inv-buy-price').value);
-      const currentPrice = parseFloat(document.getElementById('inv-current-price').value);
+      const currentPrice = parseFloat(document.getElementById('inv-current-price').value) || buyPrice;
       const target = parseFloat(document.getElementById('inv-target').value) || 0;
+      const accountId = document.getElementById('inv-charge-account')?.value || null;
+      const purchaseDate = document.getElementById('inv-purchase-date')?.value || null;
+
+      if (!symbol || isNaN(qty) || qty <= 0 || isNaN(buyPrice) || buyPrice <= 0) {
+        alert("Por favor completa un símbolo válido, cantidad y precio de compra mayores a 0.");
+        return;
+      }
+
+      const submitBtn = document.getElementById('btn-save-investment');
+      const originalText = submitBtn ? submitBtn.innerHTML : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="material-symbols-outlined text-[18px] animate-spin">sync</span><span>Guardando en cartera...</span>';
+      }
 
       try {
         const res = await fetch('/api/investments', {
@@ -2227,16 +2538,29 @@ function initModals() {
             quantity: qty,
             avg_buy_price: buyPrice,
             current_price: currentPrice,
-            allocation_target: target
+            allocation_target: target,
+            account_id: accountId ? parseInt(accountId) : null,
+            purchase_date: purchaseDate
           })
         });
-        if (res.ok) {
-          modalInv.classList.add('hidden');
+        const data = await res.json();
+        if (data && data.success) {
+          closeInvestmentModal();
           formInv.reset();
           await loadAllData();
+          if (data.is_update) {
+            alert(`✅ Se ha actualizado y promediado la posición de ${symbol} en tu cartera.`);
+          }
+        } else {
+          alert("Error guardando activo: " + (data?.error || "Error desconocido"));
         }
       } catch (err) {
         alert("Error guardando activo: " + err.message);
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = originalText;
+        }
       }
     });
   }

@@ -1977,68 +1977,158 @@
   </div>
 
   <!-- ========================================== -->
-  <!-- MODAL: NUEVO ACTIVO DE INVERSIÓN           -->
+  <!-- MODAL: ALTA INTELIGENTE DE INVERSIÓN       -->
   <!-- ========================================== -->
-  <div id="modal-investment" class="fixed inset-0 bg-surface-container-lowest/80 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-surface-container-low border border-outline-variant/60 rounded-2xl w-full max-w-md p-6 shadow-2xl flex flex-col gap-4">
-      <div class="flex items-center justify-between">
-        <h3 class="text-base font-semibold text-on-surface flex items-center gap-2">
-          <span class="material-symbols-outlined text-primary">add_chart</span>
-          Añadir Activo de Inversión
-        </h3>
-        <button id="btn-close-asset-modal" class="text-on-surface-variant hover:text-on-surface">
-          <span class="material-symbols-outlined">close</span>
+  <div id="modal-investment" class="fixed inset-0 bg-surface-container-lowest/80 backdrop-blur-md z-50 flex items-center justify-center p-3 md:p-4 hidden">
+    <div class="bg-surface-container-low border border-outline-variant/60 rounded-3xl w-full max-w-lg p-5 sm:p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
+      
+      <!-- Cabecera del Modal -->
+      <div class="flex items-center justify-between border-b border-outline-variant/40 pb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-secondary/15 text-secondary border border-secondary/30 flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]">add_chart</span>
+          </div>
+          <div class="flex flex-col">
+            <h3 class="text-sm font-bold text-on-surface">Alta Inteligente de Inversión</h3>
+            <span class="text-[11px] text-on-surface-variant">Autocompletado de activos, cálculo según fecha y sincronización contable.</span>
+          </div>
+        </div>
+        <button id="btn-close-asset-modal" class="p-1.5 rounded-xl text-on-surface-variant hover:text-on-surface hover:bg-surface-container cursor-pointer transition-colors">
+          <span class="material-symbols-outlined text-[18px]">close</span>
         </button>
       </div>
 
-      <form id="form-investment" class="flex flex-col gap-3">
-        <div class="grid grid-cols-2 gap-2">
+      <!-- Presets / Atajos de Activos Populares -->
+      <div class="flex flex-col gap-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant font-semibold">Sugerencias Frecuentes</span>
+          <span class="text-[10px] text-secondary font-mono">1 clic para autocompletar</span>
+        </div>
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+          <button type="button" onclick="selectAssetPreset('VWCE')" class="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-[11px] font-mono text-on-surface hover:text-secondary transition-colors cursor-pointer shrink-0">VWCE</button>
+          <button type="button" onclick="selectAssetPreset('SMH')" class="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-[11px] font-mono text-on-surface hover:text-secondary transition-colors cursor-pointer shrink-0">SMH</button>
+          <button type="button" onclick="selectAssetPreset('DRAM')" class="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-[11px] font-mono text-on-surface hover:text-secondary transition-colors cursor-pointer shrink-0">DRAM</button>
+          <button type="button" onclick="selectAssetPreset('EUV')" class="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-[11px] font-mono text-on-surface hover:text-secondary transition-colors cursor-pointer shrink-0">EUV</button>
+          <button type="button" onclick="selectAssetPreset('SPY')" class="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-[11px] font-mono text-on-surface hover:text-secondary transition-colors cursor-pointer shrink-0">SPY</button>
+          <button type="button" onclick="selectAssetPreset('QQQ')" class="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-[11px] font-mono text-on-surface hover:text-secondary transition-colors cursor-pointer shrink-0">QQQ</button>
+          <button type="button" onclick="selectAssetPreset('BTC')" class="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-[11px] font-mono text-on-surface hover:text-secondary transition-colors cursor-pointer shrink-0">BTC</button>
+          <button type="button" onclick="selectAssetPreset('AGGH')" class="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-[11px] font-mono text-on-surface hover:text-secondary transition-colors cursor-pointer shrink-0">AGGH</button>
+          <button type="button" onclick="selectAssetPreset('NVDA')" class="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-[11px] font-mono text-on-surface hover:text-secondary transition-colors cursor-pointer shrink-0">NVDA</button>
+          <button type="button" onclick="selectAssetPreset('ASML')" class="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-[11px] font-mono text-on-surface hover:text-secondary transition-colors cursor-pointer shrink-0">ASML</button>
+        </div>
+      </div>
+
+      <form id="form-investment" class="flex flex-col gap-3.5">
+        <!-- Ticker y Tipo -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="flex flex-col gap-1">
             <label class="text-[11px] font-mono text-on-surface-variant uppercase">Ticker / Símbolo</label>
-            <input type="text" id="inv-symbol" required placeholder="VWCE, AAPL, BTC..." class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary uppercase font-mono"/>
+            <input type="text" id="inv-symbol" list="inv-catalog-list" required placeholder="VWCE, SMH, NVDA..." oninput="handleInvSymbolInput(this.value)" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary uppercase font-mono transition-colors"/>
+            <datalist id="inv-catalog-list"></datalist>
           </div>
           <div class="flex flex-col gap-1">
             <label class="text-[11px] font-mono text-on-surface-variant uppercase">Tipo de Activo</label>
-            <select id="inv-type" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary">
-              <option value="etf">ETF Indexado</option>
+            <select id="inv-type" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors cursor-pointer">
+              <option value="etf">ETF Indexado / Temático</option>
               <option value="stock">Acción Individual</option>
-              <option value="crypto">Criptoactivo</option>
+              <option value="crypto">Criptoactivo (MiCA)</option>
               <option value="bond">Renta Fija / Bono</option>
               <option value="fund">Fondo Tradicional</option>
             </select>
           </div>
         </div>
 
+        <!-- Nombre Completo -->
         <div class="flex flex-col gap-1">
           <label class="text-[11px] font-mono text-on-surface-variant uppercase">Nombre Completo del Activo</label>
-          <input type="text" id="inv-name" required placeholder="Vanguard FTSE All-World..." class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary"/>
+          <input type="text" id="inv-name" required placeholder="Vanguard FTSE All-World UCITS ETF..." class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors"/>
         </div>
 
-        <div class="grid grid-cols-2 gap-2">
-          <div class="flex flex-col gap-1">
-            <label class="text-[11px] font-mono text-on-surface-variant uppercase">Cantidad / Títulos</label>
-            <input type="number" step="any" id="inv-qty" required placeholder="0.0" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary font-mono"/>
+        <!-- Fecha de Compra y Diagnóstico de Fecha -->
+        <div class="p-3 rounded-2xl bg-surface-container/60 border border-outline-variant/40 flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <label class="text-[11px] font-mono text-on-surface-variant uppercase font-semibold flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[15px] text-secondary">calendar_today</span>
+              <span>Día / Fecha de la Compra</span>
+            </label>
+            <span id="inv-date-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-secondary/15 text-secondary border border-secondary/30 font-medium">Hoy (Mercado en vivo)</span>
           </div>
-          <div class="flex flex-col gap-1">
-            <label class="text-[11px] font-mono text-on-surface-variant uppercase">Precio Compra (€)</label>
-            <input type="number" step="0.01" id="inv-buy-price" required placeholder="0.00" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary font-mono"/>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input type="date" id="inv-purchase-date" onchange="handleInvDateChange(this.value)" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors cursor-pointer font-mono"/>
+            <div id="inv-date-explanation" class="text-[11px] text-on-surface-variant flex items-center px-1">
+              Compra en tiempo real: precio de adquisición sincronizado con mercado actual.
+            </div>
           </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-2">
+        <!-- Selector de Modo de Entrada: Por Importe (€) vs Por Títulos -->
+        <div class="flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-mono text-on-surface-variant uppercase font-semibold">Modo de Cálculo</span>
+            <div class="flex items-center gap-1 bg-surface-container-lowest p-0.5 rounded-xl border border-outline-variant/50">
+              <button type="button" id="inv-mode-amount-btn" onclick="setInvCalcMode('amount')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all bg-secondary/15 text-secondary border border-secondary/30">Por Importe (€)</button>
+              <button type="button" id="inv-mode-qty-btn" onclick="setInvCalcMode('qty')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all text-on-surface-variant hover:text-on-surface">Por Títulos</button>
+            </div>
+          </div>
+
+          <!-- Inputs de Cálculo Automático -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="flex flex-col gap-1">
+              <label id="lbl-inv-total-amount" class="text-[11px] font-mono text-on-surface-variant uppercase">Importe Total (€)</label>
+              <input type="number" step="0.01" min="0.01" id="inv-total-amount" placeholder="500.00" oninput="handleInvTotalAmountInput()" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary font-mono transition-colors"/>
+            </div>
+            <div class="flex flex-col gap-1">
+              <label class="text-[11px] font-mono text-on-surface-variant uppercase">Precio Compra (€)</label>
+              <input type="number" step="0.01" min="0.0001" id="inv-buy-price" required placeholder="132.50" oninput="handleInvBuyPriceInput()" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary font-mono transition-colors"/>
+            </div>
+            <div class="flex flex-col gap-1">
+              <label id="lbl-inv-qty" class="text-[11px] font-mono text-on-surface-variant uppercase">Títulos / Cantidad</label>
+              <input type="number" step="any" min="0.000001" id="inv-qty" required placeholder="3.77" oninput="handleInvQtyInput()" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary font-mono transition-colors"/>
+            </div>
+          </div>
+        </div>
+
+        <!-- Precio Actual & Asignación Objetivo -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="flex flex-col gap-1">
-            <label class="text-[11px] font-mono text-on-surface-variant uppercase">Precio Actual (€)</label>
-            <input type="number" step="0.01" id="inv-current-price" required placeholder="0.00" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary font-mono"/>
+            <div class="flex items-center justify-between">
+              <label class="text-[11px] font-mono text-on-surface-variant uppercase">Precio Actual (€)</label>
+              <button type="button" id="btn-sync-current-price" onclick="syncCurrentWithBuyPrice()" class="text-[10px] text-secondary hover:underline cursor-pointer hidden">Copiar P.Compra</button>
+            </div>
+            <input type="number" step="0.01" min="0.0001" id="inv-current-price" required placeholder="132.50" oninput="handleInvCurrentPriceInput()" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary font-mono transition-colors"/>
           </div>
           <div class="flex flex-col gap-1">
             <label class="text-[11px] font-mono text-on-surface-variant uppercase">Peso Objetivo (%)</label>
-            <input type="number" step="1" id="inv-target" placeholder="40" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary font-mono"/>
+            <input type="number" step="1" min="0" max="100" id="inv-target" placeholder="25" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary font-mono transition-colors"/>
           </div>
         </div>
 
-        <button type="submit" class="mt-2 py-2.5 rounded-xl bg-primary text-on-primary font-medium text-xs hover:bg-primary/90 transition-all flex items-center justify-center gap-2">
-          <span class="material-symbols-outlined text-[18px]">check</span>
-          Guardar en Cartera
+        <!-- Diagnóstico / Plusvalía Latente Estimada en Vivo -->
+        <div id="inv-live-summary-card" class="p-3 rounded-2xl bg-surface-container-lowest border border-outline-variant/40 flex items-center justify-between">
+          <div class="flex flex-col">
+            <span class="text-[10px] font-mono text-on-surface-variant uppercase">Valor Estimado de Posición</span>
+            <span id="inv-pos-value" class="text-sm font-bold font-mono text-on-surface">0,00 €</span>
+          </div>
+          <div class="flex flex-col items-end">
+            <span class="text-[10px] font-mono text-on-surface-variant uppercase">Plusvalía Latente</span>
+            <span id="inv-pos-return" class="text-xs font-bold font-mono text-secondary">0,00 € (+0,00%)</span>
+          </div>
+        </div>
+
+        <!-- Cargo en Cuenta Bancaria (Opcional) -->
+        <div class="flex flex-col gap-1">
+          <label class="text-[11px] font-mono text-on-surface-variant uppercase flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[15px] text-primary">account_balance_wallet</span>
+            <span>Descontar Fondos de Cuenta Bancaria / Broker</span>
+          </label>
+          <select id="inv-charge-account" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-secondary transition-colors cursor-pointer">
+            <option value="">No descontar (solo registrar activo en cartera)</option>
+          </select>
+        </div>
+
+        <button type="submit" id="btn-save-investment" class="mt-1 py-3 rounded-xl bg-secondary text-on-secondary font-bold text-xs hover:bg-secondary/90 shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]">check_circle</span>
+          <span>Guardar en Cartera de Inversiones</span>
         </button>
       </form>
     </div>
