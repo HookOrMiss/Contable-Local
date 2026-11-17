@@ -624,9 +624,9 @@
             </div>
 
             <div class="flex items-center gap-2 shrink-0">
-              <button onclick="runInvestmentAiAnalysis()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-primary to-emerald-400 text-on-primary font-semibold text-xs shadow-md hover:brightness-110 active:scale-95 transition-all cursor-pointer">
-                <span class="material-symbols-outlined text-[16px]">bolt</span>
-                <span>Analizar en Chat IA</span>
+              <button onclick="auditActiveInvestmentWithAI()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-primary to-emerald-400 text-on-primary font-semibold text-xs shadow-md hover:brightness-110 active:scale-95 transition-all cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">psychology</span>
+                <span>Auditar con IA</span>
               </button>
               <button onclick="askChatAboutCurrentInvestment()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface hover:text-secondary border border-outline-variant/50 text-xs font-mono transition-colors cursor-pointer">
                 <span class="material-symbols-outlined text-[16px] text-secondary">forum</span>
@@ -3339,6 +3339,95 @@
           Cerrar
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- ======================================================== -->
+  <!-- MODAL FLOTANTE UNIFICADO DE AUDITORÍAS CON IA            -->
+  <!-- ======================================================== -->
+  <div id="modal-floating-audit" onclick="if(event.target === this) minimizeFloatingAudit()" class="fixed inset-0 bg-surface-container-lowest/75 backdrop-blur-md z-50 flex items-center justify-center p-3 md:p-6 hidden animate-in fade-in duration-200">
+    <div class="bg-surface-container-low border border-primary/40 rounded-3xl w-full max-w-3xl flex flex-col shadow-2xl overflow-hidden max-h-[85vh] animate-in zoom-in-95 duration-200">
+      
+      <!-- Cabecera de la Auditoría -->
+      <div class="p-4 border-b border-outline-variant/60 flex items-center justify-between bg-surface-container/60 shrink-0">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-2xl bg-primary/15 text-primary border border-primary/30 flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[22px]" id="floating-audit-icon">psychology</span>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h3 class="text-sm md:text-base font-bold text-on-surface truncate" id="floating-audit-title">Auditoría Financiera</h3>
+              <span class="text-[9px] font-mono text-primary bg-primary/15 px-2 py-0.5 rounded-full border border-primary/30 font-semibold uppercase" id="floating-audit-badge">Aura Finance 8B</span>
+            </div>
+            <span class="text-xs text-on-surface-variant truncate" id="floating-audit-subtitle">Diagnóstico cuantitativo forense</span>
+          </div>
+        </div>
+
+        <!-- Acciones de Cabecera (Chat, Refrescar, Minimizar, Cerrar) -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="askChatFromFloatingAudit()" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-xs font-medium text-on-surface transition-all cursor-pointer" title="Profundizar y consultar en Chat">
+            <span class="material-symbols-outlined text-[15px] text-secondary">forum</span>
+            <span class="hidden sm:inline">Consultar en Chat</span>
+          </button>
+          <button onclick="refreshFloatingAudit()" class="p-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-on-surface-variant hover:text-primary transition-all cursor-pointer" title="Regenerar análisis con datos frescos">
+            <span class="material-symbols-outlined text-[18px]">refresh</span>
+          </button>
+          <button onclick="minimizeFloatingAudit()" class="p-1.5 rounded-xl bg-surface-container hover:bg-secondary/20 border border-outline-variant/50 text-on-surface-variant hover:text-secondary transition-all cursor-pointer" title="Minimizar a widget flotante para seguir navegando">
+            <span class="material-symbols-outlined text-[18px]">minimize</span>
+          </button>
+          <button onclick="closeFloatingAudit()" class="p-1.5 rounded-xl bg-surface-container hover:bg-error/20 border border-outline-variant/50 text-on-surface-variant hover:text-error transition-all cursor-pointer" title="Cerrar auditoría">
+            <span class="material-symbols-outlined text-[18px]">close</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Contenedor de Contenido Scrolleable -->
+      <div id="floating-audit-body" class="p-5 flex-1 overflow-y-auto text-xs leading-relaxed text-on-surface">
+        <!-- Renderizado dinámicamente con spinner o Markdown enriquecido -->
+      </div>
+
+      <!-- Pie del Modal -->
+      <div class="p-3 md:px-5 border-t border-outline-variant/60 flex items-center justify-between bg-surface-container/60 shrink-0 text-xs font-mono text-on-surface-variant">
+        <span class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
+          <span>Modelo 100% Local • Datos estrictamente privados</span>
+        </span>
+        <div class="flex items-center gap-2">
+          <button onclick="copyFloatingAuditMarkdown()" class="px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-xs text-on-surface font-sans flex items-center gap-1 cursor-pointer transition-colors" title="Copiar informe en formato Markdown">
+            <span class="material-symbols-outlined text-[14px]">content_copy</span>
+            <span>Copiar</span>
+          </button>
+          <button onclick="minimizeFloatingAudit()" class="px-3 py-1.5 rounded-xl bg-secondary/15 hover:bg-secondary/25 border border-secondary/30 text-xs font-semibold text-secondary font-sans flex items-center gap-1 cursor-pointer transition-colors">
+            <span class="material-symbols-outlined text-[14px]">picture_in_picture_alt</span>
+            <span>Minimizar</span>
+          </button>
+          <button onclick="closeFloatingAudit()" class="px-4 py-1.5 rounded-xl bg-primary text-on-primary hover:bg-primary/90 font-semibold text-xs font-sans transition-colors cursor-pointer">
+            Listo
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ======================================================== -->
+  <!-- PASTILLA / WIDGET FLOTANTE MINIMIZADO EN ESQUINA INFERIOR -->
+  <!-- ======================================================== -->
+  <div id="floating-audit-minimized-pill" onclick="restoreFloatingAudit()" class="fixed bottom-6 right-6 z-40 hidden items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-surface-container-high/95 backdrop-blur-md border border-primary/50 shadow-[0_10px_30px_rgba(0,0,0,0.5)] hover:border-primary text-xs text-on-surface cursor-pointer transition-all animate-in slide-in-from-bottom-5 duration-200 group">
+    <div class="w-7 h-7 rounded-xl bg-primary/20 text-primary flex items-center justify-center shrink-0 border border-primary/30 group-hover:scale-110 transition-transform">
+      <span class="material-symbols-outlined text-[18px] animate-pulse">psychology</span>
+    </div>
+    <div class="flex flex-col min-w-0 pr-1">
+      <span class="text-[9px] font-mono text-primary font-bold uppercase tracking-wider">Auditoría IA Minimizada</span>
+      <span class="font-semibold text-on-surface truncate max-w-[180px] sm:max-w-[240px]" id="floating-audit-pill-label">Auditoría Activa</span>
+    </div>
+    <div class="flex items-center gap-1 pl-1 border-l border-outline-variant/50">
+      <button type="button" onclick="restoreFloatingAudit(); event.stopPropagation();" class="p-1 hover:text-primary transition-colors text-on-surface-variant flex items-center" title="Restaurar ventana completa">
+        <span class="material-symbols-outlined text-[16px]">open_in_full</span>
+      </button>
+      <button type="button" onclick="closeFloatingAudit(); event.stopPropagation();" class="p-1 hover:text-error transition-colors text-on-surface-variant flex items-center" title="Descartar auditoría">
+        <span class="material-symbols-outlined text-[16px]">close</span>
+      </button>
     </div>
   </div>
 

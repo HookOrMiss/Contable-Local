@@ -1719,63 +1719,102 @@ window.closeAccountDetail = function() {
   }
 };
 
-window.auditActiveAccountWithAI = async function(forceRefresh = false) {
-  if (!activeAccountId) return;
-  const panel = document.getElementById('acc-detail-ai-panel');
-  const content = document.getElementById('acc-detail-ai-content');
-  if (!panel || !content) return;
+// ============================================================================
+// SISTEMA FLOTANTE UNIFICADO DE AUDITORÍAS CON IA (POPUP + MINIMIZAR + RESTAURAR)
+// ============================================================================
+let activeFloatingAudit = {
+  type: null, // 'account' | 'investment' | 'recurrent'
+  targetId: null,
+  title: '',
+  subtitle: '',
+  icon: 'psychology',
+  badge: 'Aura Finance 8B',
+  rawAnalysis: '',
+  loaderFn: null,
+  chatPrompt: ''
+};
 
-  panel.classList.remove('hidden');
+window.openFloatingAudit = async function({ type, targetId, title, subtitle, icon, badge, loaderFn, chatPrompt, forceRefresh = false }) {
+  activeFloatingAudit.type = type;
+  activeFloatingAudit.targetId = targetId;
+  activeFloatingAudit.title = title || 'Auditoría Financiera';
+  activeFloatingAudit.subtitle = subtitle || 'Diagnóstico cuantitativo con IA Local';
+  activeFloatingAudit.icon = icon || 'psychology';
+  activeFloatingAudit.badge = badge || 'Aura Finance 8B';
+  activeFloatingAudit.loaderFn = loaderFn;
+  activeFloatingAudit.chatPrompt = chatPrompt || '';
 
-  if (!forceRefresh && accountAiAnalysisCache[activeAccountId]) {
-    renderAccountAiAnalysis(accountAiAnalysisCache[activeAccountId]);
+  const modal = document.getElementById('modal-floating-audit');
+  const pill = document.getElementById('floating-audit-minimized-pill');
+  if (!modal) return;
+
+  // Actualizar textos y badges de cabecera
+  const titleEl = document.getElementById('floating-audit-title');
+  const subEl = document.getElementById('floating-audit-subtitle');
+  const iconEl = document.getElementById('floating-audit-icon');
+  const badgeEl = document.getElementById('floating-audit-badge');
+  const pillLabel = document.getElementById('floating-audit-pill-label');
+
+  if (titleEl) titleEl.innerText = activeFloatingAudit.title;
+  if (subEl) subEl.innerText = activeFloatingAudit.subtitle;
+  if (iconEl) iconEl.innerText = activeFloatingAudit.icon;
+  if (badgeEl) badgeEl.innerText = activeFloatingAudit.badge;
+  if (pillLabel) pillLabel.innerText = activeFloatingAudit.title;
+
+  // Ocultar pill minimizado y mostrar modal
+  if (pill) {
+    pill.classList.add('hidden');
+    pill.classList.remove('flex');
+  }
+  modal.classList.remove('hidden');
+
+  // Si ya tenemos análisis en memoria y no se pide refresco, mostrarlo directamente
+  const cacheKey = `${type}_${targetId}`;
+  if (!forceRefresh && accountAiAnalysisCache[cacheKey]) {
+    activeFloatingAudit.rawAnalysis = accountAiAnalysisCache[cacheKey];
+    renderFloatingAuditContent(activeFloatingAudit.rawAnalysis);
     return;
   }
 
-  content.innerHTML = `
-    <div class="py-6 flex flex-col items-center justify-center gap-3 text-center">
-      <div class="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin"></div>
-      <div class="flex flex-col gap-1">
-        <span class="text-xs font-semibold text-on-surface">Auditoría Financiera en Curso</span>
-        <span class="text-[11px] font-mono text-on-surface-variant">Aura Finance 8B está auditando el flujo de caja, gastos recurrentes y solvencia de esta cuenta...</span>
-      </div>
-    </div>
-  `;
-
-  try {
-    const res = await fetch(`/api/accounts/${activeAccountId}/ai-analysis`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' }
-    });
-    const data = await res.json();
-    if (data.success && data.analysis) {
-      accountAiAnalysisCache[activeAccountId] = data.analysis;
-      renderAccountAiAnalysis(data.analysis);
-    } else {
-      content.innerHTML = `
-        <div class="p-3 bg-error/10 text-error rounded-xl border border-error/20 text-xs">
-          ${escapeHtml(data.error || 'No se pudo generar la auditoría de la cuenta con la IA local.')}
+  // Estado de carga con spinner y estética cyber-finance
+  const body = document.getElementById('floating-audit-body');
+  if (body) {
+    body.innerHTML = `
+      <div class="py-12 flex flex-col items-center justify-center gap-3.5 text-center">
+        <div class="w-9 h-9 rounded-full border-2 border-primary border-t-transparent animate-spin"></div>
+        <div class="flex flex-col gap-1 max-w-sm">
+          <span class="text-sm font-semibold text-on-surface">Auditoría en Curso</span>
+          <span class="text-xs text-on-surface-variant font-mono">Aura Finance 8B está evaluando las métricas, flujos de caja y reglas fiscales en local...</span>
         </div>
-      `;
-    }
-  } catch (err) {
-    content.innerHTML = `
-      <div class="p-3 bg-error/10 text-error rounded-xl border border-error/20 text-xs">
-        Error conectando con el motor local de IA: ${escapeHtml(err.message)}
       </div>
     `;
   }
+
+  try {
+    const analysisText = await loaderFn();
+    activeFloatingAudit.rawAnalysis = analysisText;
+    accountAiAnalysisCache[cacheKey] = analysisText;
+    renderFloatingAuditContent(analysisText);
+  } catch (err) {
+    if (body) {
+      body.innerHTML = `
+        <div class="p-4 bg-error/10 text-error rounded-2xl border border-error/20 text-xs">
+          Error conectando con el motor local de IA: ${escapeHtml(err.message)}
+        </div>
+      `;
+    }
+  }
 };
 
-function renderAccountAiAnalysis(markdownText) {
-  const content = document.getElementById('acc-detail-ai-content');
-  if (!content) return;
-  
+function renderFloatingAuditContent(markdownText) {
+  const body = document.getElementById('floating-audit-body');
+  if (!body) return;
+
   if (window.marked && typeof window.marked.parse === 'function') {
-    const parsedHtml = window.marked.parse(markdownText);
-    content.innerHTML = `
-      <div class="ai-analysis-rendered prose prose-invert max-w-none text-xs leading-relaxed space-y-2">
-        ${parsedHtml}
+    const html = window.marked.parse(markdownText);
+    body.innerHTML = `
+      <div class="ai-analysis-rendered prose prose-invert max-w-none text-xs leading-relaxed space-y-2.5">
+        ${html}
       </div>
     `;
   } else {
@@ -1784,16 +1823,90 @@ function renderAccountAiAnalysis(markdownText) {
       .replace(/\*\*(.*?)\*\*/g, '<strong class="text-on-surface font-semibold">$1</strong>')
       .replace(/^\s*-\s*(.*)/gm, '<li class="ml-4 list-disc text-on-surface/90 my-0.5">$1</li>')
       .replace(/\n\n/g, '</p><p class="mt-2 text-on-surface/90">');
-    content.innerHTML = `<div class="text-xs leading-relaxed text-on-surface/90"><p>${formatted}</p></div>`;
+    body.innerHTML = `<div class="text-xs leading-relaxed text-on-surface/90"><p>${formatted}</p></div>`;
   }
 }
 
-window.closeAccountAiPanel = function() {
-  const panel = document.getElementById('acc-detail-ai-panel');
-  if (panel) panel.classList.add('hidden');
+window.minimizeFloatingAudit = function() {
+  const modal = document.getElementById('modal-floating-audit');
+  const pill = document.getElementById('floating-audit-minimized-pill');
+  if (modal) modal.classList.add('hidden');
+  if (pill && activeFloatingAudit.title) {
+    pill.classList.remove('hidden');
+    pill.classList.add('flex');
+  }
 };
 
-window.askChatAboutActiveAccount = async function() {
+window.restoreFloatingAudit = function() {
+  const modal = document.getElementById('modal-floating-audit');
+  const pill = document.getElementById('floating-audit-minimized-pill');
+  if (pill) {
+    pill.classList.add('hidden');
+    pill.classList.remove('flex');
+  }
+  if (modal) {
+    modal.classList.remove('hidden');
+  }
+};
+
+window.closeFloatingAudit = function() {
+  const modal = document.getElementById('modal-floating-audit');
+  const pill = document.getElementById('floating-audit-minimized-pill');
+  if (modal) modal.classList.add('hidden');
+  if (pill) {
+    pill.classList.add('hidden');
+    pill.classList.remove('flex');
+  }
+  activeFloatingAudit = {
+    type: null,
+    targetId: null,
+    title: '',
+    subtitle: '',
+    icon: 'psychology',
+    badge: 'Aura Finance 8B',
+    rawAnalysis: '',
+    loaderFn: null,
+    chatPrompt: ''
+  };
+};
+
+window.refreshFloatingAudit = function() {
+  if (activeFloatingAudit.loaderFn) {
+    openFloatingAudit({
+      type: activeFloatingAudit.type,
+      targetId: activeFloatingAudit.targetId,
+      title: activeFloatingAudit.title,
+      subtitle: activeFloatingAudit.subtitle,
+      icon: activeFloatingAudit.icon,
+      badge: activeFloatingAudit.badge,
+      loaderFn: activeFloatingAudit.loaderFn,
+      chatPrompt: activeFloatingAudit.chatPrompt,
+      forceRefresh: true
+    });
+  }
+};
+
+window.askChatFromFloatingAudit = function() {
+  const prompt = activeFloatingAudit.chatPrompt;
+  closeFloatingAudit();
+  switchTab('chat');
+  setTimeout(() => {
+    if (prompt) insertPrompt(prompt);
+  }, 250);
+};
+
+window.copyFloatingAuditMarkdown = async function() {
+  if (!activeFloatingAudit.rawAnalysis) return;
+  try {
+    await navigator.clipboard.writeText(activeFloatingAudit.rawAnalysis);
+    alert('Informe de auditoría copiado al portapapeles.');
+  } catch (e) {
+    console.error(e);
+  }
+};
+
+// 1. Auditoría de Cuentas en Popup Flotante
+window.auditActiveAccountWithAI = async function(forceRefresh = false) {
   if (!activeAccountId) return;
   const nameEl = document.getElementById('acc-detail-name');
   const balEl = document.getElementById('acc-detail-balance');
@@ -1805,11 +1918,61 @@ window.askChatAboutActiveAccount = async function() {
   const accInc = incEl ? incEl.innerText : '€0,00';
   const accExp = expEl ? expEl.innerText : '€0,00';
 
-  switchTab('chat');
-  setTimeout(() => {
-    const prompt = `Realiza una auditoría forense y asesoramiento integral para mi cuenta "${accName}" (Saldo disponible: ${accBal}, Ingresos este mes: ${accInc}, Gastos este mes: ${accExp}). ¿Cómo va el flujo de caja de esta cuenta, qué riesgos detectas y qué 3 medidas prioritarias debo tomar para optimizar su rendimiento y evitar fugas de capital?`;
-    insertPrompt(prompt);
-  }, 250);
+  const chatPrompt = `Realiza una auditoría forense y asesoramiento integral para mi cuenta "${accName}" (Saldo disponible: ${accBal}, Ingresos este mes: ${accInc}, Gastos este mes: ${accExp}). ¿Cómo va el flujo de caja de esta cuenta, qué riesgos detectas y qué 3 medidas prioritarias debo tomar para optimizar su rendimiento y evitar fugas de capital?`;
+
+  await openFloatingAudit({
+    type: 'account',
+    targetId: activeAccountId,
+    title: `Auditoría: ${accName}`,
+    subtitle: `Saldo: ${accBal} • Ingresos: ${accInc} • Gastos: ${accExp}`,
+    icon: 'account_balance',
+    badge: 'Aura Finance 8B • Cuenta',
+    chatPrompt: chatPrompt,
+    forceRefresh: forceRefresh,
+    loaderFn: async () => {
+      const res = await fetch(`/api/accounts/${activeAccountId}/ai-analysis`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const data = await res.json();
+      if (data.success && data.analysis) {
+        return data.analysis;
+      }
+      throw new Error(data.error || 'No se pudo generar la auditoría de la cuenta.');
+    }
+  });
+};
+
+// 2. Diagnóstico de Inversión en Popup Flotante
+window.auditActiveInvestmentWithAI = async function(forceRefresh = false) {
+  if (!currentDetailAsset) return;
+  const asset = currentDetailAsset;
+  const isProf = (asset.return_pct || 0) >= 0;
+
+  const chatPrompt = `Realiza un informe forense y estratégico institucional completo para mi posición en ${asset.symbol} (${asset.name}). Tengo ${asset.quantity} títulos comprados a un precio medio de €${fmt(asset.avg_buy_price)} (cotización actual €${fmt(asset.current_price)}, rentabilidad acumulada ${isProf ? '+' : ''}${(asset.return_pct || 0).toFixed(1)}%).
+Evalúa la fiscalidad en España (no traspasabilidad de ETFs, regla 2 meses), el riesgo divisa y dime si recomiendas comprar DCA, mantener o rebalancear.`;
+
+  await openFloatingAudit({
+    type: 'investment',
+    targetId: asset.symbol,
+    title: `Diagnóstico: ${asset.symbol} (${asset.name})`,
+    subtitle: `${asset.asset_type ? asset.asset_type.toUpperCase() : 'ACTIVO'} • Valor: €${fmt(asset.current_val)} • Retorno: ${isProf ? '+' : ''}${(asset.return_pct || 0).toFixed(1)}%`,
+    icon: 'candlestick_chart',
+    badge: 'Aura Finance 8B • Inversión',
+    chatPrompt: chatPrompt,
+    forceRefresh: forceRefresh,
+    loaderFn: async () => {
+      const res = await fetch(`/api/investments/${encodeURIComponent(asset.symbol)}/ai-analysis`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const data = await res.json();
+      if (data.success && data.analysis) {
+        return data.analysis;
+      }
+      throw new Error(data.error || 'No se pudo generar el análisis del activo.');
+    }
+  });
 };
 
 window.openTransferWithSource = function() {
@@ -2668,9 +2831,15 @@ function initShortcuts() {
       }
     }
     if (e.key === 'Escape') {
+      const floatAudit = document.getElementById('modal-floating-audit');
+      if (floatAudit && !floatAudit.classList.contains('hidden')) {
+        minimizeFloatingAudit();
+        return;
+      }
       const aiHelp = document.getElementById('modal-ai-help');
       if (aiHelp && !aiHelp.classList.contains('hidden')) {
         closeAiHelpModal();
+        return;
       }
     }
     if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
@@ -6029,63 +6198,32 @@ function renderRecurrentEvolution(data) {
   }
 }
 
-window.updatePredictionWithAi = async function() {
-  const modal = document.getElementById('modal-ai-forecast');
-  const content = document.getElementById('modal-ai-forecast-content');
-  const subtitle = document.getElementById('modal-ai-forecast-subtitle');
-  if (!modal || !content) return;
+// 3. Previsión de Gastos Recurrentes en Popup Flotante
+window.updatePredictionWithAi = async function(forceRefresh = false) {
+  const chatPrompt = "Realiza una auditoría forense de mis gastos recurrentes: analiza el impacto de mi alquiler y las fluctuaciones que estoy experimentando en mis recibos variables (alimentación, luz, agua y gas). ¿Qué medidas de contención o presupuesto sobre cerrado me recomiendas para el próximo mes?";
 
-  modal.classList.remove('hidden');
-  content.innerHTML = `
-    <div class="py-8 flex flex-col items-center justify-center gap-3 text-center">
-      <div class="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin"></div>
-      <div class="flex flex-col gap-1">
-        <span class="text-xs font-semibold text-on-surface">Auditoría Financiera en Curso</span>
-        <span class="text-[11px] font-mono text-on-surface-variant">Aura Finance 8B está evaluando tus gastos recurrentes y estacionalidad...</span>
-      </div>
-    </div>
-  `;
-
-  try {
-    const res = await fetch('/api/recurrent/ai-forecast', { method: 'POST' });
-    const data = await res.json();
-
-    if (data.success && data.analysis) {
-      if (subtitle && data.target_month) {
-        subtitle.innerText = `Previsión para ${data.target_month} • Aura Finance 8B`;
+  await openFloatingAudit({
+    type: 'recurrent',
+    targetId: 'monthly_recurrent',
+    title: 'Previsión & Auditoría de Gastos Recurrentes',
+    subtitle: 'Estacionalidad, Fugas y Suministros Variables • Aura Finance 8B',
+    icon: 'event_repeat',
+    badge: 'Aura Finance 8B • Gastos Fijos',
+    chatPrompt: chatPrompt,
+    forceRefresh: forceRefresh,
+    loaderFn: async () => {
+      const res = await fetch('/api/recurrent/ai-forecast', { method: 'POST' });
+      const data = await res.json();
+      if (data.success && data.analysis) {
+        return data.analysis;
       }
-      
-      // Formatear texto en párrafos y viñetas
-      const formatted = escapeHtml(data.analysis)
-        .replace(/###\s*(.*)/g, '<h4 class="font-bold text-primary mt-2 mb-1">$1</h4>')
-        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-        .replace(/^\s*-\s*(.*)/gm, '<li class="ml-4 list-disc">$1</li>')
-        .replace(/\n\n/g, '</p><p class="mt-2">');
-
-      content.innerHTML = `
-        <div class="p-3 bg-surface-container/70 rounded-xl border border-outline-variant/40 text-xs leading-relaxed text-on-surface">
-          <p>${formatted}</p>
-        </div>
-      `;
-    } else {
-      content.innerHTML = `
-        <div class="p-3 bg-error/10 text-error rounded-xl border border-error/20 text-xs">
-          ${escapeHtml(data.error || 'No se pudo generar la previsión inteligente con IA.')}
-        </div>
-      `;
+      throw new Error(data.error || 'No se pudo generar la previsión inteligente con IA.');
     }
-  } catch (err) {
-    content.innerHTML = `
-      <div class="p-3 bg-error/10 text-error rounded-xl border border-error/20 text-xs">
-        Error conectando con el motor local de IA: ${escapeHtml(err.message)}
-      </div>
-    `;
-  }
+  });
 };
 
 window.closeAiForecastModal = function() {
-  const modal = document.getElementById('modal-ai-forecast');
-  if (modal) modal.classList.add('hidden');
+  closeFloatingAudit();
 };
 
 window.filterRecurrentChart = function(filterKey) {

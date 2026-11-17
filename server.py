@@ -398,9 +398,21 @@ async def handle_investment_ai_analysis(request):
     conn.close()
     
     if not row:
-        return web.json_response({"success": False, "error": f"Activo {symbol} no encontrado en cartera"}, status=404)
-    
-    inv = dict(row)
+        inv = {
+            "symbol": symbol.upper(),
+            "name": symbol.upper(),
+            "asset_type": "etf" if any(k in symbol.upper() for k in ["VWCE", "SMH", "EUV", "DRAM", "SPY", "QQQ", "IBEX", "AGGH"]) else "stock",
+            "quantity": 0,
+            "avg_buy_price": 0.0,
+            "current_price": 100.0,
+            "current_val": 0.0,
+            "cost_val": 0.0,
+            "profit": 0.0,
+            "return_pct": 0.0
+        }
+    else:
+        inv = dict(row)
+
     summary = get_net_worth_summary()
     total_invested = summary.get("invested_value", 0.0)
     net_worth = summary.get("net_worth", 0.0)
@@ -408,10 +420,7 @@ async def handle_investment_ai_analysis(request):
     weight_portfolio = round((inv["current_val"] / total_invested * 100), 1) if total_invested > 0 else 0.0
     weight_networth = round((inv["current_val"] / net_worth * 100), 1) if net_worth > 0 else 0.0
     
-    from services.knowledge_service import knowledge_svc
-    from services.ollama_service import ollama_svc
-    
-    knowledge_context = knowledge_svc.get_relevant_knowledge(
+    knowledge_context = knowledge_service.get_relevant_knowledge(
         f"estrategia broker {inv['name']} {inv['symbol']} fiscalidad dca rebalanceo acciones etf bogleheads",
         active_skills=["tax_spain", "math_finance"]
     )
