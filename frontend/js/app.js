@@ -521,44 +521,82 @@ function renderGoals(goals) {
   }
 
   goals.forEach(g => {
-    const pct = Math.min(100, Math.round((g.current_amount / (g.target_amount || 1)) * 100));
+    const targetAmt = g.target_amount || 1;
+    const currentAmt = g.current_amount || 0;
+    const pct = Math.min(100, Math.round((currentAmt / targetAmt) * 100));
+    const isCompleted = pct >= 100;
+    const catColor = g.color || '#4edea3';
+
+    let timeTag = '';
+    if (g.target_date) {
+      const diffDays = Math.ceil((new Date(g.target_date) - new Date()) / (1000 * 60 * 60 * 24));
+      if (diffDays > 0) {
+        timeTag = `<span class="text-[9px] font-mono text-on-surface-variant flex items-center gap-0.5"><span class="material-symbols-outlined text-[12px]">schedule</span>${diffDays}d</span>`;
+      } else {
+        timeTag = `<span class="text-[9px] font-mono text-error font-medium flex items-center gap-0.5"><span class="material-symbols-outlined text-[12px]">event_busy</span>Plazo cumplido</span>`;
+      }
+    }
+
+    let statusPill = '';
+    if (isCompleted) {
+      statusPill = `<span class="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">🏆 100%</span>`;
+    } else if (pct >= 75) {
+      statusPill = `<span class="text-[9px] font-mono font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">🔥 ${pct}%</span>`;
+    } else if (pct >= 50) {
+      statusPill = `<span class="text-[9px] font-mono font-semibold px-2 py-0.5 rounded-full bg-primary/20 text-primary border border-primary/30">⚡ ${pct}%</span>`;
+    } else {
+      statusPill = `<span class="text-[9px] font-mono px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant border border-outline-variant/40">🌱 ${pct}%</span>`;
+    }
+
     const card = document.createElement('div');
-    card.className = "bg-surface-container p-3.5 rounded-xl border border-outline-variant/40 flex flex-col justify-between gap-2.5 group hover:border-tertiary/40 transition-all";
+    card.className = "relative overflow-hidden bg-surface-container-low p-4 rounded-2xl border border-outline-variant/50 flex flex-col justify-between gap-3 group hover:border-primary/40 transition-all shadow-sm";
     card.innerHTML = `
       <div class="flex items-start justify-between gap-2">
-        <div class="flex items-center gap-2 min-w-0">
-          <div class="w-7 h-7 rounded-lg bg-surface-container-high flex items-center justify-center text-tertiary shrink-0">
-            <span class="material-symbols-outlined text-[16px]">${escapeHtml(g.icon || 'flag')}</span>
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-sm" style="background-color: ${catColor}1a; color: ${catColor}; border: 1px solid ${catColor}33;">
+            <span class="material-symbols-outlined text-[18px]">${escapeHtml(g.icon || 'flag')}</span>
           </div>
           <div class="flex flex-col min-w-0">
-            <h4 class="text-xs font-semibold text-on-surface truncate">${escapeHtml(g.title)}</h4>
-            <span class="text-[9px] font-mono text-on-surface-variant truncate">${escapeHtml(g.category)} • ${g.target_date || 'Sin fecha'}</span>
+            <h4 class="text-xs font-bold text-on-surface truncate group-hover:text-primary transition-colors">${escapeHtml(g.title)}</h4>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[9px] font-mono text-on-surface-variant uppercase">${escapeHtml(g.category || 'Ahorro')}</span>
+              ${timeTag ? `<span>•</span>${timeTag}` : ''}
+            </div>
           </div>
         </div>
-        <div class="flex items-center gap-0.5 shrink-0">
-          <button onclick="auditGoalWithAI(${g.id})" class="p-1 text-on-surface-variant hover:text-secondary transition-colors rounded cursor-pointer" title="Auditar ritmo y viabilidad con IA">
-            <span class="material-symbols-outlined text-[15px]">psychology</span>
+        <div class="flex items-center gap-1 shrink-0">
+          ${statusPill}
+          <button onclick="auditGoalWithAI(${g.id})" class="p-1 text-on-surface-variant hover:text-secondary hover:bg-secondary/15 transition-all rounded-lg cursor-pointer" title="Auditar ritmo y calibración con IA">
+            <span class="material-symbols-outlined text-[16px]">psychology</span>
           </button>
-          <button onclick="openEditGoalModal(${g.id})" class="p-1 text-on-surface-variant hover:text-on-surface transition-colors rounded cursor-pointer" title="Editar objetivo">
-            <span class="material-symbols-outlined text-[15px]">tune</span>
+          <button onclick="openEditGoalModal(${g.id})" class="p-1 text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-all rounded-lg cursor-pointer" title="Editar objetivo">
+            <span class="material-symbols-outlined text-[16px]">tune</span>
           </button>
-          <button onclick="contributeGoalPrompt(${g.id})" class="p-1 text-on-surface-variant hover:text-primary transition-colors rounded cursor-pointer" title="Aportar a esta meta">
-            <span class="material-symbols-outlined text-[15px]">add_circle</span>
-          </button>
-          <button onclick="deleteGoalAction(${g.id})" class="opacity-0 group-hover:opacity-100 p-1 text-on-surface-variant hover:text-error transition-all rounded cursor-pointer" title="Eliminar objetivo">
-            <span class="material-symbols-outlined text-[15px]">delete</span>
+          <button onclick="deleteGoalAction(${g.id})" class="opacity-0 group-hover:opacity-100 p-1 text-on-surface-variant hover:text-error hover:bg-error/15 transition-all rounded-lg cursor-pointer" title="Eliminar objetivo">
+            <span class="material-symbols-outlined text-[16px]">delete</span>
           </button>
         </div>
       </div>
 
-      <div class="flex flex-col gap-1">
+      <div class="flex flex-col gap-1.5">
         <div class="flex justify-between items-baseline text-xs font-mono">
-          <span class="text-tertiary font-semibold">€${fmt(g.current_amount)}</span>
-          <span class="text-on-surface-variant text-[10px]">de €${fmt(g.target_amount)} (${pct}%)</span>
+          <div class="flex items-baseline gap-1">
+            <span class="text-sm font-bold text-on-surface">€${fmt(g.current_amount)}</span>
+            <span class="text-[10px] text-on-surface-variant">/ €${fmt(g.target_amount)}</span>
+          </div>
+          <span class="text-[11px] font-mono font-semibold" style="color: ${catColor};">${pct}%</span>
         </div>
-        <div class="w-full bg-surface-container-high h-1.5 rounded-full overflow-hidden">
-          <div class="bg-tertiary h-full rounded-full transition-all" style="width: ${pct}%;"></div>
+        <div class="w-full bg-surface-container h-2 rounded-full overflow-hidden p-0.5 border border-outline-variant/30">
+          <div class="h-full rounded-full transition-all duration-500" style="width: ${pct}%; background: linear-gradient(90deg, ${catColor}bb, ${catColor}); box-shadow: 0 0 8px ${catColor}66;"></div>
         </div>
+      </div>
+
+      <div class="flex items-center justify-between pt-2 border-t border-outline-variant/30 text-[11px]">
+        <span class="text-on-surface-variant/80 font-mono text-[10px]">Faltan €${fmt(Math.max(0, g.target_amount - g.current_amount))}</span>
+        <button onclick="contributeGoalPrompt(${g.id})" class="px-2.5 py-1 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer">
+          <span class="material-symbols-outlined text-[14px]">add_circle</span>
+          <span>Aportar</span>
+        </button>
       </div>
     `;
     container.appendChild(card);
@@ -815,18 +853,27 @@ Analiza si es un objetivo realista frente a mis cuentas, ingresos y gastos reale
       });
       const data = await res.json();
       if (data.success && data.analysis) {
-        if (data.recommended_date && data.recommended_months) {
-          lastGoalCalibration = {
-            date: data.recommended_date,
-            months: data.recommended_months,
-            monthly: data.recommended_monthly
+        if (data.recommended_date || data.recommended_target) {
+          activeFloatingAudit.calibrations = {
+            recommended_months: data.recommended_months,
+            recommended_date: data.recommended_date,
+            recommended_monthly: data.recommended_monthly,
+            recommended_target: data.recommended_target,
+            onApplyExtend: async (newDate, newMonths, newMonthly) => {
+              const dateInput = document.getElementById('goal-date');
+              if (dateInput) {
+                dateInput.value = newDate;
+                if (typeof updateGoalRealtimeCalc === 'function') updateGoalRealtimeCalc();
+              }
+            },
+            onApplyReduce: async (newTarget) => {
+              const targetInput = document.getElementById('goal-target');
+              if (targetInput) {
+                targetInput.value = newTarget;
+                if (typeof updateGoalRealtimeCalc === 'function') updateGoalRealtimeCalc();
+              }
+            }
           };
-          const applyBtn = document.getElementById('btn-apply-goal-calibration');
-          const applyText = document.getElementById('btn-apply-goal-calibration-text');
-          if (applyBtn && applyText) {
-            applyText.innerText = `Aplicar Calibración IA: Ampliar a ${data.recommended_months} meses (~€${fmt(data.recommended_monthly)}/mes)`;
-            applyBtn.classList.remove('hidden');
-          }
         }
         return data.analysis;
       }
@@ -870,6 +917,32 @@ Evalúa el ritmo de cumplimiento frente al tiempo transcurrido, si voy adelantad
       const res = await fetch(`/api/goals/${g.id}/ai-audit`, { method: 'POST' });
       const data = await res.json();
       if (data.success && data.analysis) {
+        if (data.recommended_date || data.recommended_target) {
+          activeFloatingAudit.calibrations = {
+            recommended_months: data.recommended_months,
+            recommended_date: data.recommended_date,
+            recommended_monthly: data.recommended_monthly,
+            recommended_target: data.recommended_target,
+            onApplyExtend: async (newDate) => {
+              await fetch(`/api/goals/${g.id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ target_date: newDate })
+              });
+              g.target_date = newDate;
+              await loadAllData();
+            },
+            onApplyReduce: async (newTarget) => {
+              await fetch(`/api/goals/${g.id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ target_amount: newTarget })
+              });
+              g.target_amount = newTarget;
+              await loadAllData();
+            }
+          };
+        }
         return data.analysis;
       }
       throw new Error(data.error || 'No se pudo completar la auditoría de la meta.');
@@ -1891,6 +1964,39 @@ function renderAccounts(accounts) {
     const badge = getAccountCategoryBadge(acc);
     const accColor = acc.color || '#4edea3';
 
+    // Micro-indicador sutil de Saldo Mínimo o Meta
+    let minIndicatorHtml = '';
+    const minVal = parseFloat(acc.goal_amount) || 0;
+    if (minVal > 0) {
+      if (acc.type === 'savings') {
+        const pct = Math.min(100, Math.round(((parseFloat(acc.balance) || 0) / minVal) * 100));
+        minIndicatorHtml = `
+          <div class="flex items-center gap-1.5 mt-1 text-[10px] font-mono text-tertiary">
+            <span class="material-symbols-outlined text-[12px]">flag</span>
+            <span>Meta: €${fmt(minVal)} (${pct}%)</span>
+          </div>
+        `;
+      } else {
+        const diff = (parseFloat(acc.balance) || 0) - minVal;
+        if (diff >= 0) {
+          minIndicatorHtml = `
+            <div class="flex items-center gap-1 mt-1 text-[10px] font-mono text-primary font-medium" title="Saldo por encima del umbral mínimo">
+              <span class="material-symbols-outlined text-[12px] text-primary">trending_up</span>
+              <span>Mín: €${fmt(minVal)} (+€${fmt(diff)})</span>
+            </div>
+          `;
+        } else {
+          const deficit = Math.abs(diff);
+          minIndicatorHtml = `
+            <div class="flex items-center gap-1 mt-1 text-[10px] font-mono text-amber-400 font-medium" title="Saldo por debajo del umbral mínimo">
+              <span class="material-symbols-outlined text-[12px] text-amber-400">warning</span>
+              <span>Mín: €${fmt(minVal)} (-€${fmt(deficit)})</span>
+            </div>
+          `;
+        }
+      }
+    }
+
     card.innerHTML = `
       <div class="flex justify-between items-start">
         <div class="flex items-center gap-2.5">
@@ -1915,6 +2021,7 @@ function renderAccounts(accounts) {
 
       <div class="my-auto flex flex-col">
         <span class="text-2xl font-bold font-sans text-on-surface">€${fmt(acc.balance)}</span>
+        ${minIndicatorHtml}
       </div>
 
       <div class="flex items-center justify-between text-[11px] font-mono text-on-surface-variant pt-2 border-t border-outline-variant/40">
@@ -2329,7 +2436,7 @@ window.closeAccountDetail = function() {
 // SISTEMA FLOTANTE UNIFICADO DE AUDITORÍAS CON IA (POPUP + MINIMIZAR + RESTAURAR)
 // ============================================================================
 let activeFloatingAudit = {
-  type: null, // 'account' | 'investment' | 'recurrent'
+  type: null, // 'account' | 'investment' | 'recurrent' | 'goal'
   targetId: null,
   title: '',
   subtitle: '',
@@ -2337,10 +2444,50 @@ let activeFloatingAudit = {
   badge: 'Aura Finance 8B',
   rawAnalysis: '',
   loaderFn: null,
-  chatPrompt: ''
+  chatPrompt: '',
+  actionBtn: null,
+  calibrations: null
 };
 
-window.openFloatingAudit = async function({ type, targetId, title, subtitle, icon, badge, loaderFn, chatPrompt, actionBtn = null, forceRefresh = false }) {
+window.applyGoalCalibrationAction = async function(actionType) {
+  const cal = activeFloatingAudit.calibrations;
+  if (!cal) return;
+  const container = document.getElementById('floating-audit-calibrations-container');
+
+  try {
+    if (actionType === 'extend' && typeof cal.onApplyExtend === 'function') {
+      await cal.onApplyExtend(cal.recommended_date, cal.recommended_months, cal.recommended_monthly);
+      if (container) {
+        container.innerHTML = `
+          <div class="p-3 bg-primary/20 border border-primary/40 rounded-xl text-xs font-mono text-primary flex items-center justify-between animate-in fade-in duration-200">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-[18px]">verified</span>
+              <span>¡Plazo ampliado a <strong>${cal.recommended_months} meses (${cal.recommended_date})</strong> con cuota de ~€${fmt(cal.recommended_monthly)}/mes!</span>
+            </div>
+            <span class="text-[10px] text-on-surface font-sans font-medium px-2 py-0.5 rounded bg-primary/30">Aplicado</span>
+          </div>
+        `;
+      }
+    } else if (actionType === 'reduce' && typeof cal.onApplyReduce === 'function') {
+      await cal.onApplyReduce(cal.recommended_target);
+      if (container) {
+        container.innerHTML = `
+          <div class="p-3 bg-secondary/20 border border-secondary/40 rounded-xl text-xs font-mono text-secondary flex items-center justify-between animate-in fade-in duration-200">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-[18px]">verified</span>
+              <span>¡Meta ajustada a <strong>€${fmt(cal.recommended_target)}</strong> manteniendo la fecha límite!</span>
+            </div>
+            <span class="text-[10px] text-on-surface font-sans font-medium px-2 py-0.5 rounded bg-secondary/30">Aplicado</span>
+          </div>
+        `;
+      }
+    }
+  } catch (err) {
+    alert("Error aplicando calibración: " + err.message);
+  }
+};
+
+window.openFloatingAudit = async function({ type, targetId, title, subtitle, icon, badge, loaderFn, chatPrompt, actionBtn = null, calibrations = null, forceRefresh = false }) {
   activeFloatingAudit.type = type;
   activeFloatingAudit.targetId = targetId;
   activeFloatingAudit.title = title || 'Auditoría Financiera';
@@ -2350,6 +2497,7 @@ window.openFloatingAudit = async function({ type, targetId, title, subtitle, ico
   activeFloatingAudit.loaderFn = loaderFn;
   activeFloatingAudit.chatPrompt = chatPrompt || '';
   activeFloatingAudit.actionBtn = actionBtn || null;
+  activeFloatingAudit.calibrations = calibrations || null;
 
   const modal = document.getElementById('modal-floating-audit');
   const pill = document.getElementById('floating-audit-minimized-pill');
@@ -2443,11 +2591,11 @@ function renderFloatingAuditContent(markdownText) {
   const body = document.getElementById('floating-audit-body');
   if (!body) return;
 
+  let contentHtml = '';
   if (window.marked && typeof window.marked.parse === 'function') {
-    const html = window.marked.parse(markdownText);
-    body.innerHTML = `
+    contentHtml = `
       <div class="ai-analysis-rendered prose prose-invert max-w-none text-xs leading-relaxed space-y-2.5">
-        ${html}
+        ${window.marked.parse(markdownText)}
       </div>
     `;
   } else {
@@ -2456,8 +2604,60 @@ function renderFloatingAuditContent(markdownText) {
       .replace(/\*\*(.*?)\*\*/g, '<strong class="text-on-surface font-semibold">$1</strong>')
       .replace(/^\s*-\s*(.*)/gm, '<li class="ml-4 list-disc text-on-surface/90 my-0.5">$1</li>')
       .replace(/\n\n/g, '</p><p class="mt-2 text-on-surface/90">');
-    body.innerHTML = `<div class="text-xs leading-relaxed text-on-surface/90"><p>${formatted}</p></div>`;
+    contentHtml = `<div class="text-xs leading-relaxed text-on-surface/90"><p>${formatted}</p></div>`;
   }
+
+  // Si hay calibraciones con 1-clic disponibles para la meta
+  let calibrationHtml = '';
+  const cal = activeFloatingAudit.calibrations;
+  if (cal && (cal.recommended_date || cal.recommended_target)) {
+    calibrationHtml = `
+      <div id="floating-audit-calibrations-container" class="mt-4 p-4 rounded-2xl bg-surface-container-high/90 border border-primary/35 shadow-md flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-xl bg-primary/20 text-primary flex items-center justify-center border border-primary/30">
+              <span class="material-symbols-outlined text-[17px]">auto_fix_high</span>
+            </div>
+            <div>
+              <h5 class="text-xs font-bold text-on-surface">Calibraciones Recomendadas por la IA</h5>
+              <span class="text-[10px] text-on-surface-variant font-mono">Modificaciones con 1 clic para hacer la meta 100% alcanzable</span>
+            </div>
+          </div>
+          <span class="text-[9px] font-mono text-primary bg-primary/10 px-2 py-0.5 rounded-full border border-primary/25 font-bold">1-CLIC</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-0.5">
+          ${cal.recommended_date ? `
+            <button type="button" onclick="applyGoalCalibrationAction('extend')" class="p-3 rounded-xl bg-surface-container hover:bg-primary/15 border border-outline-variant/60 hover:border-primary/50 text-left flex items-start gap-2.5 transition-all cursor-pointer group shadow-sm">
+              <div class="w-8 h-8 rounded-lg bg-primary/15 text-primary group-hover:bg-primary group-hover:text-on-primary transition-colors flex items-center justify-center shrink-0 mt-0.5">
+                <span class="material-symbols-outlined text-[18px]">calendar_month</span>
+              </div>
+              <div class="flex flex-col min-w-0">
+                <span class="text-xs font-bold text-on-surface group-hover:text-primary transition-colors">1. Ampliar Fecha Límite</span>
+                <span class="text-[10px] font-mono text-on-surface-variant mt-0.5">A ${cal.recommended_months || '~'} meses (${cal.recommended_date})</span>
+                <span class="text-[10px] font-mono text-primary font-medium">Cuota: ~€${fmt(cal.recommended_monthly)}/mes</span>
+              </div>
+            </button>
+          ` : ''}
+
+          ${cal.recommended_target ? `
+            <button type="button" onclick="applyGoalCalibrationAction('reduce')" class="p-3 rounded-xl bg-surface-container hover:bg-secondary/15 border border-outline-variant/60 hover:border-secondary/50 text-left flex items-start gap-2.5 transition-all cursor-pointer group shadow-sm">
+              <div class="w-8 h-8 rounded-lg bg-secondary/15 text-secondary group-hover:bg-secondary group-hover:text-on-secondary transition-colors flex items-center justify-center shrink-0 mt-0.5">
+                <span class="material-symbols-outlined text-[18px]">trending_down</span>
+              </div>
+              <div class="flex flex-col min-w-0">
+                <span class="text-xs font-bold text-on-surface group-hover:text-secondary transition-colors">2. Reducir Meta Objetivo</span>
+                <span class="text-[10px] font-mono text-on-surface-variant mt-0.5">Ajustar a €${fmt(cal.recommended_target)}</span>
+                <span class="text-[10px] font-mono text-secondary font-medium">Mantiene el plazo actual</span>
+              </div>
+            </button>
+          ` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  body.innerHTML = contentHtml + calibrationHtml;
 }
 
 window.minimizeFloatingAudit = function() {
@@ -2510,7 +2710,8 @@ window.closeFloatingAudit = function() {
     rawAnalysis: '',
     loaderFn: null,
     chatPrompt: '',
-    actionBtn: null
+    actionBtn: null,
+    calibrations: null
   };
 };
 
@@ -3014,7 +3215,11 @@ function initModals() {
             icon: 'verified',
             onClick: async () => {
               try {
-                // 1. Crear la cuenta bancaria de categoría savings
+                // 1. Obtener valores finales (pueden haber sido calibrados con 1 clic)
+                const finalTarget = parseFloat(document.getElementById('acc-goal-target').value) || target;
+                const finalDate = document.getElementById('acc-goal-date').value || targetDate || null;
+
+                // 2. Crear la cuenta bancaria de categoría savings
                 const accRes = await fetch('/api/accounts', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
@@ -3023,21 +3228,21 @@ function initModals() {
                     type: 'savings',
                     balance: balance,
                     interest_rate: 0,
-                    goal_amount: target
+                    goal_amount: finalTarget
                   })
                 });
                 const accData = await accRes.json();
                 if (!accData.success) throw new Error(accData.error || 'Error al crear la cuenta');
 
-                // 2. Crear el objetivo en goals
+                // 3. Crear el objetivo en goals
                 const goalRes = await fetch('/api/goals', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({
                     title: name,
-                    target_amount: target,
+                    target_amount: finalTarget,
                     current_amount: balance,
-                    target_date: targetDate || null,
+                    target_date: finalDate,
                     category: 'Ahorro / Metas',
                     icon: 'flag',
                     color: '#4edea3'
@@ -3045,7 +3250,7 @@ function initModals() {
                 });
                 const goalData = await goalRes.json();
 
-                // 3. Cerrar modales y actualizar
+                // 4. Cerrar modales y actualizar
                 modalAcc.classList.add('hidden');
                 formAcc.reset();
                 updateAccountModalFields();
@@ -3071,6 +3276,26 @@ function initModals() {
             });
             const data = await res.json();
             if (data.success && data.analysis) {
+              if (data.recommended_date || data.recommended_target) {
+                activeFloatingAudit.calibrations = {
+                  recommended_months: data.recommended_months,
+                  recommended_date: data.recommended_date,
+                  recommended_monthly: data.recommended_monthly,
+                  recommended_target: data.recommended_target,
+                  onApplyExtend: async (newDate, newMonths, newMonthly) => {
+                    const dateInp = document.getElementById('acc-goal-date');
+                    if (dateInp) dateInp.value = newDate;
+                    const sub = document.getElementById('floating-audit-subtitle');
+                    if (sub) sub.innerText = `Meta: €${fmt(parseFloat(document.getElementById('acc-goal-target').value) || target)} • Inicial: €${fmt(balance)} • Cuota: ~€${fmt(newMonthly)}/mes (${newDate})`;
+                  },
+                  onApplyReduce: async (newTarget) => {
+                    const targetInp = document.getElementById('acc-goal-target');
+                    if (targetInp) targetInp.value = newTarget;
+                    const sub = document.getElementById('floating-audit-subtitle');
+                    if (sub) sub.innerText = `Meta calibrada: €${fmt(newTarget)} • Inicial: €${fmt(balance)} (${document.getElementById('acc-goal-date').value || 'Sin fecha'})`;
+                  }
+                };
+              }
               return data.analysis;
             }
             throw new Error(data.error || 'No se pudo generar el test de viabilidad con la IA local.');
@@ -5009,8 +5234,23 @@ function renderProfileGoals(goals) {
   }
 
   container.innerHTML = goals.map(g => {
-    const isCompleted = g.progress_pct >= 100;
+    const targetAmt = g.target_amount || 1;
+    const currentAmt = g.current_amount || 0;
+    const pct = Math.min(100, Math.round((currentAmt / targetAmt) * 100));
+    const isCompleted = pct >= 100;
     const catColor = g.color || '#4edea3';
+
+    let stagePill = '';
+    if (isCompleted) {
+      stagePill = `<span class="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">🏆 100% Conseguida</span>`;
+    } else if (pct >= 75) {
+      stagePill = `<span class="text-[9px] font-mono font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">🔥 ${pct}%</span>`;
+    } else if (pct >= 50) {
+      stagePill = `<span class="text-[9px] font-mono font-semibold px-2 py-0.5 rounded-full bg-primary/20 text-primary border border-primary/30">⚡ ${pct}%</span>`;
+    } else {
+      stagePill = `<span class="text-[9px] font-mono px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant border border-outline-variant/40">🌱 ${pct}%</span>`;
+    }
+
     return `
       <div class="p-4 rounded-2xl bg-surface-container border border-outline-variant/50 flex flex-col justify-between gap-3 shadow-sm hover:border-primary/40 transition-colors">
         <div class="flex items-start justify-between gap-2">
@@ -5023,19 +5263,17 @@ function renderProfileGoals(goals) {
               <span class="text-[10px] font-mono text-on-surface-variant">${escapeHtml(g.category || 'Ahorro')}</span>
             </div>
           </div>
-          <span class="text-[10px] font-mono px-2 py-0.5 rounded-full ${isCompleted ? 'bg-primary/20 text-primary border border-primary/30 font-bold' : 'bg-surface-container-high text-on-surface-variant'}">
-            ${g.progress_pct}%
-          </span>
+          ${stagePill}
         </div>
 
         <!-- Progreso y Cantidades -->
         <div class="flex flex-col gap-1.5">
           <div class="flex items-center justify-between text-xs font-mono">
             <span class="text-on-surface font-semibold">€${fmt(g.current_amount)}</span>
-            <span class="text-on-surface-variant">€${fmt(g.target_amount)}</span>
+            <span class="text-on-surface-variant text-[11px]">de €${fmt(g.target_amount)}</span>
           </div>
-          <div class="w-full h-2 rounded-full bg-surface-container-highest overflow-hidden">
-            <div class="h-full rounded-full transition-all duration-500" style="width: ${g.progress_pct}%; background-color: ${catColor};"></div>
+          <div class="w-full h-2 rounded-full bg-surface-container-highest overflow-hidden p-0.5 border border-outline-variant/30">
+            <div class="h-full rounded-full transition-all duration-500" style="width: ${pct}%; background: linear-gradient(90deg, ${catColor}bb, ${catColor}); box-shadow: 0 0 8px ${catColor}66;"></div>
           </div>
         </div>
 

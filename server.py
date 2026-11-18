@@ -1100,13 +1100,17 @@ async def handle_update_goal(request):
     try:
         goal_id = int(request.match_info.get("id"))
         data = await request.json()
-        title = data.get("title", "").strip()
-        target_amount = float(data.get("target_amount", 0))
-        current_amount = float(data.get("current_amount", 0))
-        target_date = data.get("target_date")
-        category = data.get("category", "Ahorro")
-        icon = data.get("icon", "flag")
-        color = data.get("color", "#4edea3")
+        existing = get_goal_by_id(goal_id)
+        if not existing:
+            return web.json_response({"success": False, "error": "Meta no encontrada"}, status=404)
+
+        title = data.get("title", existing.get("title", "")).strip() if data.get("title") else existing.get("title", "")
+        target_amount = float(data.get("target_amount") or existing.get("target_amount", 0))
+        current_amount = float(data.get("current_amount") if data.get("current_amount") is not None else existing.get("current_amount", 0))
+        target_date = data.get("target_date") if "target_date" in data else existing.get("target_date")
+        category = data.get("category", existing.get("category", "Ahorro"))
+        icon = data.get("icon", existing.get("icon", "flag"))
+        color = data.get("color", existing.get("color", "#4edea3"))
 
         if not title or target_amount <= 0:
             return web.json_response({"success": False, "error": "Datos inválidos para la meta"}, status=400)
@@ -1183,6 +1187,7 @@ async def handle_goal_ai_feasibility_test(request):
         target_monthly_sustainable = round(max(30.0, net_savings * 0.50) if net_savings > 60 else 50.0, 2)
         rec_months = max(1, int(round(remaining / target_monthly_sustainable))) if remaining > 0 else int(months_left)
         rec_date = (today + timedelta(days=rec_months * 30)).strftime("%Y-%m-%d")
+        rec_target = round(current_amount + (target_monthly_sustainable * max(1.0, months_left)), 2)
 
         financial_context = get_financial_context_for_ai()
         knowledge_context = knowledge_service.get_relevant_knowledge(f"meta ahorro {title} {category}")
@@ -1256,6 +1261,7 @@ REGLA CRÍTICA: Basa todo en los números reales suministrados. Redacta de forma
             "recommended_months": rec_months,
             "recommended_date": rec_date,
             "recommended_monthly": target_monthly_sustainable,
+            "recommended_target": rec_target,
             "analysis": analysis_text
         })
     except Exception as e:
@@ -1323,6 +1329,12 @@ async def handle_goal_ai_audit(request):
         summary = get_net_worth_summary()
         total_liquidity = float(summary.get("liquidity", 0.0))
 
+        # Propuestas de calibración automática
+        target_monthly_sustainable = round(max(30.0, net_savings * 0.50) if net_savings > 60 else 50.0, 2)
+        rec_months = max(1, int(round(remaining_amount / target_monthly_sustainable))) if remaining_amount > 0 else int(months_left)
+        rec_date = (today + timedelta(days=rec_months * 30)).strftime("%Y-%m-%d")
+        rec_target = round(current_amount + (target_monthly_sustainable * max(1.0, months_left)), 2)
+
         financial_context = get_financial_context_for_ai()
         knowledge_context = knowledge_service.get_relevant_knowledge(f"auditoria meta {goal['title']} {goal.get('category', '')}")
 
@@ -1382,6 +1394,10 @@ INSTRUCCIONES DE AUDITORÍA:
             "monthly_needed": monthly_needed,
             "months_left": months_left,
             "net_savings": net_savings,
+            "recommended_months": rec_months,
+            "recommended_date": rec_date,
+            "recommended_monthly": target_monthly_sustainable,
+            "recommended_target": rec_target,
             "analysis": analysis_text
         })
     except Exception as e:
