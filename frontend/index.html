@@ -1920,58 +1920,130 @@
   </div>
 
   <!-- ========================================== -->
-  <!-- MODAL: NUEVA META / OBJETIVO               -->
+  <!-- MODAL: OBJETIVO DE AHORRO & AUDITORÍA IA   -->
   <!-- ========================================== -->
-  <div id="modal-goal" class="fixed inset-0 bg-surface-container-lowest/80 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-surface-container-low border border-outline-variant/60 rounded-2xl w-full max-w-md p-6 shadow-2xl flex flex-col gap-4">
-      <div class="flex items-center justify-between">
-        <h3 class="text-base font-semibold text-on-surface flex items-center gap-2">
-          <span class="material-symbols-outlined text-primary">track_changes</span>
-          Nuevo Objetivo de Ahorro
-        </h3>
-        <button id="btn-close-goal-modal" class="text-on-surface-variant hover:text-on-surface">
-          <span class="material-symbols-outlined">close</span>
+  <div id="modal-goal" class="fixed inset-0 bg-surface-container-lowest/80 backdrop-blur-md z-50 flex items-center justify-center p-3 md:p-4 hidden">
+    <div class="bg-surface-container-low border border-outline-variant/60 rounded-3xl w-full max-w-lg p-5 sm:p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
+      
+      <!-- Cabecera del Modal -->
+      <div class="flex items-center justify-between border-b border-outline-variant/40 pb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-tertiary/15 text-tertiary border border-tertiary/30 flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]">track_changes</span>
+          </div>
+          <div class="flex flex-col">
+            <h3 id="goal-modal-title" class="text-sm font-bold text-on-surface">Nuevo Objetivo de Ahorro</h3>
+            <span class="text-[11px] text-on-surface-variant">Calibra plazos, esfuerzo mensual y viabilidad real frente a tus cuentas.</span>
+          </div>
+        </div>
+        <button id="btn-close-goal-modal" onclick="closeGoalModal()" class="p-1.5 rounded-xl text-on-surface-variant hover:text-on-surface hover:bg-surface-container cursor-pointer transition-colors">
+          <span class="material-symbols-outlined text-[18px]">close</span>
         </button>
       </div>
 
-      <form id="form-goal" class="flex flex-col gap-3">
+      <form id="form-goal" class="flex flex-col gap-3.5">
+        <input type="hidden" id="goal-edit-id" value="">
+
+        <!-- Nombre de la Meta -->
         <div class="flex flex-col gap-1">
           <label class="text-[11px] font-mono text-on-surface-variant uppercase">Nombre del Objetivo</label>
-          <input type="text" id="goal-name" required placeholder="Vacaciones Japón, Fondo Nuevo Coche..." class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary"/>
+          <input type="text" id="goal-name" required placeholder="Fondo de Emergencia, Vacaciones Japón, Entrada Vivienda..." oninput="updateGoalRealtimeCalc()" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-tertiary transition-colors"/>
         </div>
 
-        <div class="grid grid-cols-2 gap-2">
+        <!-- Importes: Meta vs Ahorro Actual -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="flex flex-col gap-1">
             <label class="text-[11px] font-mono text-on-surface-variant uppercase">Importe Meta (€)</label>
-            <input type="number" step="0.01" id="goal-target" required placeholder="3500.00" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary font-mono"/>
+            <input type="number" step="0.01" min="1" id="goal-target" required placeholder="3500.00" oninput="updateGoalRealtimeCalc()" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-tertiary font-mono transition-colors"/>
           </div>
           <div class="flex flex-col gap-1">
-            <label class="text-[11px] font-mono text-on-surface-variant uppercase">Ahorrado Inicial (€)</label>
-            <input type="number" step="0.01" id="goal-current" placeholder="0.00" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary font-mono"/>
+            <label class="text-[11px] font-mono text-on-surface-variant uppercase">Ahorrado Inicial / Actual (€)</label>
+            <input type="number" step="0.01" min="0" id="goal-current" placeholder="0.00" oninput="updateGoalRealtimeCalc()" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-tertiary font-mono transition-colors"/>
           </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-2">
+        <!-- Categoría y Fecha Límite -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="flex flex-col gap-1">
             <label class="text-[11px] font-mono text-on-surface-variant uppercase">Categoría</label>
-            <select id="goal-category" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary">
+            <select id="goal-category" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-tertiary transition-colors cursor-pointer">
+              <option value="Seguridad">Seguridad / Colchón</option>
               <option value="Viajes">Viajes / Vacaciones</option>
               <option value="Inversión">Inversión / Patrimonio</option>
-              <option value="Seguridad">Fondo de Seguridad</option>
               <option value="Vehículo">Vehículo / Transporte</option>
               <option value="Vivienda">Hogar / Reforma</option>
+              <option value="Proyectos">Proyectos Personales</option>
             </select>
           </div>
           <div class="flex flex-col gap-1">
-            <label class="text-[11px] font-mono text-on-surface-variant uppercase">Fecha Estimada</label>
-            <input type="date" id="goal-date" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary font-mono"/>
+            <div class="flex items-center justify-between">
+              <label class="text-[11px] font-mono text-on-surface-variant uppercase">Fecha Estimada</label>
+              <span class="text-[10px] text-tertiary font-mono" id="goal-quick-months-tag">En 12 meses</span>
+            </div>
+            <input type="date" id="goal-date" onchange="updateGoalRealtimeCalc()" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-tertiary font-mono transition-colors cursor-pointer"/>
           </div>
         </div>
 
-        <button type="submit" class="mt-2 py-2.5 rounded-xl bg-primary text-on-primary font-medium text-xs hover:bg-primary/90 transition-all flex items-center justify-center gap-2">
-          <span class="material-symbols-outlined text-[18px]">check</span>
-          Crear Objetivo
-        </button>
+        <!-- Atajos Rápidos de Plazo -->
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+          <span class="text-[10px] font-mono uppercase text-on-surface-variant shrink-0 mr-1">Plazos:</span>
+          <button type="button" onclick="setGoalMonthsShortcut(3)" class="px-2.5 py-0.5 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-[10px] font-mono text-on-surface hover:text-tertiary transition-colors cursor-pointer shrink-0">3 Meses</button>
+          <button type="button" onclick="setGoalMonthsShortcut(6)" class="px-2.5 py-0.5 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-[10px] font-mono text-on-surface hover:text-tertiary transition-colors cursor-pointer shrink-0">6 Meses</button>
+          <button type="button" onclick="setGoalMonthsShortcut(12)" class="px-2.5 py-0.5 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-[10px] font-mono text-on-surface hover:text-tertiary transition-colors cursor-pointer shrink-0">1 Año</button>
+          <button type="button" onclick="setGoalMonthsShortcut(24)" class="px-2.5 py-0.5 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-[10px] font-mono text-on-surface hover:text-tertiary transition-colors cursor-pointer shrink-0">2 Años</button>
+          <button type="button" onclick="setGoalMonthsShortcut(36)" class="px-2.5 py-0.5 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-[10px] font-mono text-on-surface hover:text-tertiary transition-colors cursor-pointer shrink-0">3 Años</button>
+        </div>
+
+        <!-- Tarjeta de Pre-Auditoría & Test de Realismo en Vivo -->
+        <div id="goal-realtime-card" class="p-3.5 rounded-2xl bg-surface-container/60 border border-outline-variant/40 flex flex-col gap-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-mono uppercase tracking-wider text-on-surface-variant font-semibold flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[15px] text-tertiary">speed</span>
+              <span>Esfuerzo de Ahorro Requerido</span>
+            </span>
+            <span id="goal-verdict-pill" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-secondary/15 text-secondary border border-secondary/30 font-bold">Calculando...</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="p-2.5 rounded-xl bg-surface-container border border-outline-variant/30 flex flex-col gap-0.5">
+              <span class="text-[10px] text-on-surface-variant">Ahorro Mensual Necesario</span>
+              <span id="goal-calc-monthly" class="text-xs font-bold font-mono text-on-surface">0,00 € / mes</span>
+            </div>
+            <div class="p-2.5 rounded-xl bg-surface-container border border-outline-variant/30 flex flex-col gap-0.5">
+              <span class="text-[10px] text-on-surface-variant">Capacidad Ahorro Real</span>
+              <span id="goal-calc-capacity" class="text-xs font-bold font-mono text-secondary">0,00 € / mes</span>
+            </div>
+          </div>
+
+          <div id="goal-calc-explanation" class="text-[11px] text-on-surface-variant leading-relaxed">
+            Introduce el importe objetivo y la fecha para evaluar la viabilidad matemática con tus cuentas.
+          </div>
+        </div>
+
+        <!-- Botón Destacado: Test de Estrés con IA -->
+        <div class="flex flex-col gap-1.5">
+          <button type="button" id="btn-audit-goal-feasibility" onclick="runGoalFeasibilityTest()" class="w-full py-2.5 px-3 rounded-xl bg-secondary/15 hover:bg-secondary/25 border border-secondary/30 text-secondary text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-sm">
+            <span class="material-symbols-outlined text-[18px]">psychology</span>
+            <span>Test de Estrés & Viabilidad con IA</span>
+          </button>
+          
+          <!-- Botón de Calibración Recomendada (se muestra tras auditoría IA si sugiere ajustes) -->
+          <button type="button" id="btn-apply-goal-calibration" onclick="applyGoalAiCalibration()" class="w-full py-2 px-3 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-[11px] font-semibold text-tertiary flex items-center justify-center gap-1.5 transition-colors cursor-pointer hidden">
+            <span class="material-symbols-outlined text-[15px]">auto_fix_high</span>
+            <span id="btn-apply-goal-calibration-text">Aplicar Calibración Sugerida por la IA</span>
+          </button>
+        </div>
+
+        <!-- Acciones del Formulario -->
+        <div class="flex items-center gap-2 pt-1 border-t border-outline-variant/40">
+          <button type="button" onclick="closeGoalModal()" class="py-2.5 px-4 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-xs font-semibold text-on-surface cursor-pointer">
+            Cancelar
+          </button>
+          <button type="submit" id="btn-submit-goal" class="flex-1 py-2.5 rounded-xl bg-primary text-on-primary font-bold text-xs hover:bg-primary/90 shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer">
+            <span class="material-symbols-outlined text-[18px]">check</span>
+            <span id="btn-submit-goal-text">Crear Objetivo</span>
+          </button>
+        </div>
       </form>
     </div>
   </div>

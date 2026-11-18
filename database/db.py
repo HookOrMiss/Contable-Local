@@ -530,6 +530,26 @@ def contribute_goal(goal_id: int, amount: float):
     conn.close()
     return True
 
+def get_goal_by_id(goal_id: int):
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM goals WHERE id = ?;", (goal_id,))
+    row = cursor.fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+def update_goal(goal_id: int, title: str, target_amount: float, current_amount: float, target_date: str = None, category: str = "Ahorro", icon: str = "flag", color: str = "#4edea3"):
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        UPDATE goals
+        SET title = ?, target_amount = ?, current_amount = ?, target_date = ?, category = ?, icon = ?, color = ?
+        WHERE id = ?;
+    """, (title, target_amount, current_amount, target_date, category, icon, color, goal_id))
+    conn.commit()
+    conn.close()
+    return True
+
 def get_historical_timeline(view: str = "daily", account_id: int = None):
     """
     Genera datos para la gráfica de evolución temporal basados 100% en transacciones REALES y saldos reales.

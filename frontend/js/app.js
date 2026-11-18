@@ -487,7 +487,23 @@ function renderTimelineChart(data) {
   });
 }
 
-// --- 4. Metas y Objetivos Dinámicos ---
+// --- 4. Metas y Objetivos Dinámicos con Auditoría IA ---
+let lastGoalCalibration = null;
+
+function getEstimatedMonthlySavingsCapacity() {
+  if (allTransactions && allTransactions.length > 0) {
+    let inc = 0, exp = 0;
+    allTransactions.forEach(t => {
+      const amt = parseFloat(t.amount) || 0;
+      if (t.type === 'income') inc += amt;
+      else if (t.type === 'expense') exp += amt;
+    });
+    const est = (inc - exp) / Math.max(1, Math.min(3, allTransactions.length / 10));
+    if (est > 0) return Math.round(est);
+  }
+  return 400; // Estimación prudente por defecto
+}
+
 function renderGoals(goals) {
   const container = document.getElementById('dash-goals-container');
   if (!container) return;
@@ -506,11 +522,11 @@ function renderGoals(goals) {
   goals.forEach(g => {
     const pct = Math.min(100, Math.round((g.current_amount / (g.target_amount || 1)) * 100));
     const card = document.createElement('div');
-    card.className = "bg-surface-container p-3.5 rounded-xl border border-outline-variant/40 flex flex-col justify-between gap-2.5 group hover:border-primary/40 transition-all";
+    card.className = "bg-surface-container p-3.5 rounded-xl border border-outline-variant/40 flex flex-col justify-between gap-2.5 group hover:border-tertiary/40 transition-all";
     card.innerHTML = `
       <div class="flex items-start justify-between gap-2">
         <div class="flex items-center gap-2 min-w-0">
-          <div class="w-7 h-7 rounded-lg bg-surface-container-high flex items-center justify-center text-primary shrink-0">
+          <div class="w-7 h-7 rounded-lg bg-surface-container-high flex items-center justify-center text-tertiary shrink-0">
             <span class="material-symbols-outlined text-[16px]">${escapeHtml(g.icon || 'flag')}</span>
           </div>
           <div class="flex flex-col min-w-0">
@@ -519,6 +535,12 @@ function renderGoals(goals) {
           </div>
         </div>
         <div class="flex items-center gap-0.5 shrink-0">
+          <button onclick="auditGoalWithAI(${g.id})" class="p-1 text-on-surface-variant hover:text-secondary transition-colors rounded cursor-pointer" title="Auditar ritmo y viabilidad con IA">
+            <span class="material-symbols-outlined text-[15px]">psychology</span>
+          </button>
+          <button onclick="openEditGoalModal(${g.id})" class="p-1 text-on-surface-variant hover:text-on-surface transition-colors rounded cursor-pointer" title="Editar objetivo">
+            <span class="material-symbols-outlined text-[15px]">tune</span>
+          </button>
           <button onclick="contributeGoalPrompt(${g.id})" class="p-1 text-on-surface-variant hover:text-primary transition-colors rounded cursor-pointer" title="Aportar a esta meta">
             <span class="material-symbols-outlined text-[15px]">add_circle</span>
           </button>
@@ -530,11 +552,11 @@ function renderGoals(goals) {
 
       <div class="flex flex-col gap-1">
         <div class="flex justify-between items-baseline text-xs font-mono">
-          <span class="text-primary font-semibold">€${fmt(g.current_amount)}</span>
+          <span class="text-tertiary font-semibold">€${fmt(g.current_amount)}</span>
           <span class="text-on-surface-variant text-[10px]">de €${fmt(g.target_amount)} (${pct}%)</span>
         </div>
         <div class="w-full bg-surface-container-high h-1.5 rounded-full overflow-hidden">
-          <div class="bg-primary h-full rounded-full transition-all" style="width: ${pct}%;"></div>
+          <div class="bg-tertiary h-full rounded-full transition-all" style="width: ${pct}%;"></div>
         </div>
       </div>
     `;
@@ -548,12 +570,13 @@ function initGoalModal() {
   const btnClose = document.getElementById('btn-close-goal-modal');
   const form = document.getElementById('form-goal');
 
-  if (btnOpen) btnOpen.addEventListener('click', () => modal.classList.remove('hidden'));
-  if (btnClose) btnClose.addEventListener('click', () => modal.classList.add('hidden'));
+  if (btnOpen) btnOpen.addEventListener('click', () => openCreateGoalModal());
+  if (btnClose) btnClose.addEventListener('click', () => closeGoalModal());
 
   if (form) {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const editId = document.getElementById('goal-edit-id')?.value;
       const title = document.getElementById('goal-name').value.trim();
       const targetAmount = parseFloat(document.getElementById('goal-target').value);
       const currentAmount = parseFloat(document.getElementById('goal-current').value) || 0;
@@ -565,13 +588,24 @@ function initGoalModal() {
         'Inversión': 'trending_up',
         'Seguridad': 'shield',
         'Vehículo': 'directions_car',
-        'Vivienda': 'home'
+        'Vivienda': 'home',
+        'Proyectos': 'rocket_launch'
       };
       const icon = iconMap[category] || 'flag';
 
+      const submitBtn = document.getElementById('btn-submit-goal');
+      const origText = submitBtn ? submitBtn.innerHTML : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="material-symbols-outlined text-[18px] animate-spin">sync</span><span>Guardando...</span>';
+      }
+
       try {
-        const res = await fetch('/api/goals', {
-          method: 'POST',
+        const url = editId ? `/api/goals/${editId}` : '/api/goals';
+        const method = editId ? 'PATCH' : 'POST';
+
+        const res = await fetch(url, {
+          method: method,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             title: title,
@@ -584,16 +618,263 @@ function initGoalModal() {
         });
 
         if (res.ok) {
-          modal.classList.add('hidden');
+          closeGoalModal();
           form.reset();
           await loadAllData();
+        } else {
+          const errData = await res.json();
+          alert("Error guardando objetivo: " + (errData?.error || "Error desconocido"));
         }
       } catch (err) {
-        alert("Error creando objetivo: " + err.message);
+        alert("Error guardando objetivo: " + err.message);
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = origText;
+        }
       }
     });
   }
 }
+
+window.openCreateGoalModal = function() {
+  const modal = document.getElementById('modal-goal');
+  const form = document.getElementById('form-goal');
+  const editId = document.getElementById('goal-edit-id');
+  const titleEl = document.getElementById('goal-modal-title');
+  const submitText = document.getElementById('btn-submit-goal-text');
+  const calibBtn = document.getElementById('btn-apply-goal-calibration');
+
+  if (form) form.reset();
+  if (editId) editId.value = '';
+  if (titleEl) titleEl.innerText = "Nuevo Objetivo de Ahorro";
+  if (submitText) submitText.innerText = "Crear Objetivo";
+  if (calibBtn) calibBtn.classList.add('hidden');
+
+  // Fecha estimada por defecto: hoy + 12 meses
+  const d = new Date();
+  d.setFullYear(d.getFullYear() + 1);
+  const dateInput = document.getElementById('goal-date');
+  if (dateInput) dateInput.value = d.toISOString().split('T')[0];
+
+  updateGoalRealtimeCalc();
+  if (modal) modal.classList.remove('hidden');
+};
+
+window.openEditGoalModal = function(goalId) {
+  const modal = document.getElementById('modal-goal');
+  const g = allGoals.find(x => x.id === goalId);
+  if (!g || !modal) return;
+
+  const editId = document.getElementById('goal-edit-id');
+  const nameInput = document.getElementById('goal-name');
+  const targetInput = document.getElementById('goal-target');
+  const currentInput = document.getElementById('goal-current');
+  const catSelect = document.getElementById('goal-category');
+  const dateInput = document.getElementById('goal-date');
+  const titleEl = document.getElementById('goal-modal-title');
+  const submitText = document.getElementById('btn-submit-goal-text');
+  const calibBtn = document.getElementById('btn-apply-goal-calibration');
+
+  if (editId) editId.value = g.id;
+  if (nameInput) nameInput.value = g.title || '';
+  if (targetInput) targetInput.value = g.target_amount || '';
+  if (currentInput) currentInput.value = g.current_amount || 0;
+  if (catSelect) catSelect.value = g.category || 'Ahorro';
+  if (dateInput) dateInput.value = g.target_date || '';
+  if (titleEl) titleEl.innerText = `Editar Objetivo: ${g.title}`;
+  if (submitText) submitText.innerText = "Guardar Cambios";
+  if (calibBtn) calibBtn.classList.add('hidden');
+
+  updateGoalRealtimeCalc();
+  modal.classList.remove('hidden');
+};
+
+window.closeGoalModal = function() {
+  const modal = document.getElementById('modal-goal');
+  if (modal) modal.classList.add('hidden');
+  const calibBtn = document.getElementById('btn-apply-goal-calibration');
+  if (calibBtn) calibBtn.classList.add('hidden');
+  lastGoalCalibration = null;
+};
+
+window.setGoalMonthsShortcut = function(months) {
+  const dateInput = document.getElementById('goal-date');
+  if (!dateInput) return;
+  const target = new Date();
+  target.setDate(target.getDate() + (months * 30));
+  dateInput.value = target.toISOString().split('T')[0];
+  updateGoalRealtimeCalc();
+};
+
+window.updateGoalRealtimeCalc = function() {
+  const targetInput = document.getElementById('goal-target');
+  const currentInput = document.getElementById('goal-current');
+  const dateInput = document.getElementById('goal-date');
+  const monthlyEl = document.getElementById('goal-calc-monthly');
+  const capacityEl = document.getElementById('goal-calc-capacity');
+  const pillEl = document.getElementById('goal-verdict-pill');
+  const explEl = document.getElementById('goal-calc-explanation');
+  const quickMonthsTag = document.getElementById('goal-quick-months-tag');
+
+  if (!targetInput || !currentInput || !monthlyEl || !capacityEl || !pillEl || !explEl) return;
+
+  const target = parseFloat(targetInput.value) || 0;
+  const current = parseFloat(currentInput.value) || 0;
+  const remaining = Math.max(0, target - current);
+  const dateStr = dateInput ? dateInput.value : '';
+
+  let monthsLeft = 12.0;
+  if (dateStr) {
+    const targetDate = new Date(dateStr);
+    const diffTime = targetDate - new Date();
+    monthsLeft = Math.max(0.5, (diffTime / (1000 * 60 * 60 * 24 * 30.44)));
+  }
+
+  if (quickMonthsTag) {
+    quickMonthsTag.innerText = `En ~${monthsLeft.toFixed(1)} meses`;
+  }
+
+  const monthlyNeeded = Math.round(remaining / monthsLeft);
+  const netSavings = getEstimatedMonthlySavingsCapacity();
+
+  monthlyEl.innerText = `${formatCurrency(monthlyNeeded)} / mes`;
+  capacityEl.innerText = `~${formatCurrency(netSavings)} / mes`;
+
+  if (target <= 0) {
+    pillEl.className = "text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-bold";
+    pillEl.innerText = "Introduce meta";
+    explEl.innerText = "Introduce el importe meta y la fecha límite para contrastar la viabilidad con tus cuentas.";
+    return;
+  }
+
+  if (monthlyNeeded > netSavings * 1.3) {
+    pillEl.className = "text-[10px] font-mono px-2 py-0.5 rounded-full bg-error/15 text-error border border-error/30 font-bold";
+    pillEl.innerText = "🔴 Inviable / Sobreesfuerzo";
+    explEl.innerHTML = `<span class="text-error font-semibold">Exige ${formatCurrency(monthlyNeeded)}/mes</span>, superando tu margen de ahorro neto (~${formatCurrency(netSavings)}/mes). Pulsa "Test con IA" para calibrar plazo o importe.`;
+  } else if (monthlyNeeded > netSavings * 0.70) {
+    pillEl.className = "text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-400 border border-amber-400/30 font-bold";
+    pillEl.innerText = "🟡 Exigente / Requiere Recortes";
+    explEl.innerHTML = `Absorbe más del 70% de tu ahorro mensual libre. Dejará tu margen de imprevistos muy ajustado.`;
+  } else {
+    pillEl.className = "text-[10px] font-mono px-2 py-0.5 rounded-full bg-secondary/15 text-secondary border border-secondary/30 font-bold";
+    pillEl.innerText = "🟢 100% Realista & Viable";
+    explEl.innerHTML = `Meta perfectamente sostenible frente a tus ingresos y gastos. Preserva tu colchón de seguridad.`;
+  }
+};
+
+window.runGoalFeasibilityTest = async function() {
+  const title = document.getElementById('goal-name')?.value.trim() || 'Objetivo de Ahorro';
+  const target = parseFloat(document.getElementById('goal-target')?.value) || 0;
+  const current = parseFloat(document.getElementById('goal-current')?.value) || 0;
+  const dateStr = document.getElementById('goal-date')?.value || '';
+  const category = document.getElementById('goal-category')?.value || 'Ahorro';
+
+  if (!title || target <= 0) {
+    alert("Introduce un nombre de meta e importe objetivo superior a 0 € antes de realizar el test.");
+    return;
+  }
+
+  const remaining = Math.max(0, target - current);
+  let monthsLeft = 12.0;
+  if (dateStr) {
+    const targetDate = new Date(dateStr);
+    const diffTime = targetDate - new Date();
+    monthsLeft = Math.max(0.5, (diffTime / (1000 * 60 * 60 * 24 * 30.44)));
+  }
+  const monthlyNeeded = Math.round(remaining / monthsLeft);
+
+  const chatPrompt = `Realiza un test de estrés y viabilidad financiera para mi meta de ahorro "${title}" (${category}):
+- Meta: €${fmt(target)}
+- Ahorrado actual: €${fmt(current)}
+- Plazo límite: ${dateStr || 'No fijada'} (~${monthsLeft.toFixed(1)} meses)
+- Cuota mensual necesaria: €${fmt(monthlyNeeded)} / mes.
+Analiza si es un objetivo realista frente a mis cuentas, ingresos y gastos reales, o si es disparatado. Dame tu veredicto y propuestas de calibración.`;
+
+  await openFloatingAudit({
+    type: 'goal',
+    targetId: 'feasibility_test',
+    title: `Test de Viabilidad IA: ${title}`,
+    subtitle: `Meta: €${fmt(target)} • Esfuerzo: €${fmt(monthlyNeeded)}/mes (~${monthsLeft.toFixed(1)}m)`,
+    icon: 'psychology',
+    badge: 'Aura Finance 8B • Test de Estrés',
+    chatPrompt: chatPrompt,
+    forceRefresh: true,
+    loaderFn: async () => {
+      const res = await fetch('/api/goals/ai-feasibility-test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: title,
+          target_amount: target,
+          current_amount: current,
+          target_date: dateStr,
+          category: category
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.analysis) {
+        if (data.recommended_date && data.recommended_months) {
+          lastGoalCalibration = {
+            date: data.recommended_date,
+            months: data.recommended_months,
+            monthly: data.recommended_monthly
+          };
+          const applyBtn = document.getElementById('btn-apply-goal-calibration');
+          const applyText = document.getElementById('btn-apply-goal-calibration-text');
+          if (applyBtn && applyText) {
+            applyText.innerText = `Aplicar Calibración IA: Ampliar a ${data.recommended_months} meses (~€${fmt(data.recommended_monthly)}/mes)`;
+            applyBtn.classList.remove('hidden');
+          }
+        }
+        return data.analysis;
+      }
+      throw new Error(data.error || 'No se pudo generar el test de viabilidad.');
+    }
+  });
+};
+
+window.applyGoalAiCalibration = function() {
+  if (!lastGoalCalibration) return;
+  const dateInput = document.getElementById('goal-date');
+  if (dateInput) {
+    dateInput.value = lastGoalCalibration.date;
+    updateGoalRealtimeCalc();
+  }
+  const applyBtn = document.getElementById('btn-apply-goal-calibration');
+  if (applyBtn) applyBtn.classList.add('hidden');
+  alert(`✅ Calibración aplicada: Plazo ajustado a ${lastGoalCalibration.months} meses para un ritmo sostenible de ~€${fmt(lastGoalCalibration.monthly)}/mes.`);
+};
+
+window.auditGoalWithAI = async function(goalId) {
+  const g = allGoals.find(x => x.id === goalId);
+  if (!g) return;
+
+  const chatPrompt = `Realiza una auditoría forense en curso de mi objetivo de ahorro "${g.title}" (Categoría: ${g.category || 'Ahorro'}):
+- Meta Objetivo: €${fmt(g.target_amount)}
+- Ahorrado Acumulado: €${fmt(g.current_amount)} (${Math.round((g.current_amount / g.target_amount) * 100)}%)
+- Fecha Límite: ${g.target_date || 'Sin fecha'}.
+Evalúa el ritmo de cumplimiento frente al tiempo transcurrido, si voy adelantado o retrasado y qué medidas tomar en mis cuentas para alcanzarlo a tiempo.`;
+
+  await openFloatingAudit({
+    type: 'goal',
+    targetId: `goal_${g.id}`,
+    title: `Auditoría: ${g.title}`,
+    subtitle: `Meta: €${fmt(g.target_amount)} • Ahorrado: €${fmt(g.current_amount)} (${Math.round((g.current_amount / g.target_amount) * 100)}%)`,
+    icon: 'track_changes',
+    badge: 'Aura Finance 8B • Ritmo de Meta',
+    chatPrompt: chatPrompt,
+    forceRefresh: true,
+    loaderFn: async () => {
+      const res = await fetch(`/api/goals/${g.id}/ai-audit`, { method: 'POST' });
+      const data = await res.json();
+      if (data.success && data.analysis) {
+        return data.analysis;
+      }
+      throw new Error(data.error || 'No se pudo completar la auditoría de la meta.');
+    }
+  });
+};
 
 window.contributeGoalPrompt = async function(goalId) {
   const input = prompt("¿Qué importe deseas aportar a este objetivo (€)?");
@@ -4533,13 +4814,21 @@ function renderProfileGoals(goals) {
               ${isCompleted ? 'task_alt' : 'schedule'}
             </span>
             <span class="${isCompleted ? 'text-primary font-semibold' : 'text-on-surface-variant'}">
-              ${escapeHtml(g.estimated_completion)}
+              ${escapeHtml(g.estimated_completion || '')}
             </span>
           </div>
 
-          <button onclick="contributeGoalPrompt(${g.id})" class="px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 text-[11px] font-medium transition-colors">
-            + Aportar
-          </button>
+          <div class="flex items-center gap-1">
+            <button onclick="auditGoalWithAI(${g.id})" class="p-1 rounded-lg text-secondary hover:bg-surface-container-high transition-colors cursor-pointer" title="Auditar ritmo con IA">
+              <span class="material-symbols-outlined text-[16px]">psychology</span>
+            </button>
+            <button onclick="openEditGoalModal(${g.id})" class="p-1 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer" title="Editar objetivo">
+              <span class="material-symbols-outlined text-[16px]">tune</span>
+            </button>
+            <button onclick="contributeGoalPrompt(${g.id})" class="px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 text-[11px] font-medium transition-colors cursor-pointer">
+              + Aportar
+            </button>
+          </div>
         </div>
       </div>
     `;

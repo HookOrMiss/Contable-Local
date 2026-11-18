@@ -3,7 +3,7 @@ import os
 import json
 import logging
 from aiohttp import web
-from datetime import datetime
+from datetime import datetime, date, timedelta
 
 from database.db import (
     init_db,
@@ -22,7 +22,9 @@ from database.db import (
     export_database_json,
     import_database_json,
     get_goals,
+    get_goal_by_id,
     create_goal,
+    update_goal,
     delete_goal,
     contribute_goal,
     get_historical_timeline,
@@ -1051,6 +1053,341 @@ async def handle_contribute_goal(request):
     contribute_goal(goal_id, amount)
     return web.json_response({"success": True})
 
+def calculate_user_cashflow_stats():
+    """Calcula ingresos medios mensuales, gastos medios y capacidad neta de ahorro real."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT type, SUM(amount) as total
+        FROM transactions
+        WHERE date >= date('now', '-90 days')
+        GROUP BY type;
+    """)
+    rows = cursor.fetchall()
+    income_90 = 0.0
+    expense_90 = 0.0
+    for r in rows:
+        if r["type"] == "income":
+            income_90 = float(r["total"] or 0)
+        elif r["type"] == "expense":
+            expense_90 = float(r["total"] or 0)
+    
+    if income_90 > 0 or expense_90 > 0:
+        avg_income = round(income_90 / 3.0, 2)
+        avg_expense = round(expense_90 / 3.0, 2)
+    else:
+        cursor.execute("SELECT type, SUM(amount) as total, COUNT(DISTINCT strftime('%Y-%m', date)) as months FROM transactions GROUP BY type;")
+        all_rows = cursor.fetchall()
+        tot_inc = 0.0
+        tot_exp = 0.0
+        months_cnt = 1
+        for r in all_rows:
+            m_cnt = r["months"] or 1
+            if m_cnt > months_cnt:
+                months_cnt = m_cnt
+            if r["type"] == "income":
+                tot_inc = float(r["total"] or 0)
+            elif r["type"] == "expense":
+                tot_exp = float(r["total"] or 0)
+        avg_income = round(tot_inc / max(1, months_cnt), 2)
+        avg_expense = round(tot_exp / max(1, months_cnt), 2)
+    
+    conn.close()
+    net_savings = round(max(0.0, avg_income - avg_expense), 2)
+    return avg_income, avg_expense, net_savings
+
+async def handle_update_goal(request):
+    try:
+        goal_id = int(request.match_info.get("id"))
+        data = await request.json()
+        title = data.get("title", "").strip()
+        target_amount = float(data.get("target_amount", 0))
+        current_amount = float(data.get("current_amount", 0))
+        target_date = data.get("target_date")
+        category = data.get("category", "Ahorro")
+        icon = data.get("icon", "flag")
+        color = data.get("color", "#4edea3")
+
+        if not title or target_amount <= 0:
+            return web.json_response({"success": False, "error": "Datos inválidos para la meta"}, status=400)
+
+        update_goal(goal_id, title, target_amount, current_amount, target_date, category, icon, color)
+        return web.json_response({"success": True, "id": goal_id})
+    except Exception as e:
+        logger.error(f"Error actualizando meta: {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_goal_ai_feasibility_test(request):
+    """
+    Test de estrés y viabilidad con IA para un objetivo nuevo o en edición.
+    Comprueba si el esfuerzo mensual requerido es matemáticamente realista
+    frente a los ingresos, gastos y ahorro real del usuario.
+    """
+    try:
+        data = await request.json()
+        title = data.get("title", "Objetivo de Ahorro").strip()
+        target_amount = float(data.get("target_amount") or 0.0)
+        current_amount = float(data.get("current_amount") or 0.0)
+        target_date_str = data.get("target_date")
+        category = data.get("category", "Ahorro")
+        
+        if not title or target_amount <= 0:
+            return web.json_response({"success": False, "error": "Introduce un título e importe meta mayor a 0."}, status=400)
+
+        today = date.today()
+        if target_date_str:
+            try:
+                target_date = datetime.strptime(target_date_str, "%Y-%m-%d").date()
+                diff_days = (target_date - today).days
+                months_left = max(0.5, round(diff_days / 30.44, 1))
+            except Exception:
+                months_left = 12.0
+                target_date_str = (today + timedelta(days=365)).strftime("%Y-%m-%d")
+        else:
+            months_left = 12.0
+            target_date_str = (today + timedelta(days=365)).strftime("%Y-%m-%d")
+
+        remaining = max(0.0, target_amount - current_amount)
+        monthly_needed = round(remaining / max(0.5, months_left), 2)
+
+        avg_income, avg_expense, net_savings = calculate_user_cashflow_stats()
+        summary = get_net_worth_summary()
+        total_liquidity = float(summary.get("liquidity", 0.0))
+
+        # Diagnóstico determinista de estrés
+        if avg_income > 0 and monthly_needed > avg_income:
+            verdict_badge = "🔴 CRÍTICO / DISPARATADO"
+            verdict_summary = f"Inviable: El ahorro exigido (€{monthly_needed:,.2f}/mes) supera tus ingresos mensuales totales (€{avg_income:,.2f}/mes)."
+            verdict_code = "impossible"
+        elif net_savings <= 0:
+            verdict_badge = "🔴 INVIABLE / DÉFICIT DE CAJA"
+            verdict_summary = f"Actualmente tus gastos medios (€{avg_expense:,.2f}/mes) consumen el 100% de tus ingresos, por lo que no hay flujo libre sin recortar partidas primero."
+            verdict_code = "deficit"
+        elif monthly_needed > net_savings:
+            ratio = (monthly_needed / net_savings) * 100
+            verdict_badge = "🔴 INVIABLE / SUPERA CAPACIDAD"
+            verdict_summary = f"Requiere €{monthly_needed:,.2f}/mes pero tu ahorro neto real es de €{net_savings:,.2f}/mes (absorbe el {ratio:.0f}% de tu ahorro libre)."
+            verdict_code = "exceeds"
+        elif monthly_needed > (net_savings * 0.70):
+            ratio = (monthly_needed / net_savings) * 100
+            verdict_badge = "🟡 EXIGENTE / ALTO COMPROMISO"
+            verdict_summary = f"Viable pero muy ajustado: Absorbe el {ratio:.0f}% de tu capacidad neta de ahorro mensual, dejando poco margen para imprevistos."
+            verdict_code = "tight"
+        else:
+            ratio = (monthly_needed / max(1.0, net_savings)) * 100
+            verdict_badge = "🟢 100% REALISTA Y VIABLE"
+            verdict_summary = f"Totalmente factible: Solo absorbe el {ratio:.0f}% de tu capacidad de ahorro neto mensual (€{net_savings:,.2f}/mes), preservando tu colchón."
+            verdict_code = "viable"
+
+        # Propuesta de calibración automática
+        target_monthly_sustainable = round(max(30.0, net_savings * 0.50) if net_savings > 60 else 50.0, 2)
+        rec_months = max(1, int(round(remaining / target_monthly_sustainable))) if remaining > 0 else int(months_left)
+        rec_date = (today + timedelta(days=rec_months * 30)).strftime("%Y-%m-%d")
+
+        financial_context = get_financial_context_for_ai()
+        knowledge_context = knowledge_service.get_relevant_knowledge(f"meta ahorro {title} {category}")
+
+        prompt = f"""
+Actúa como un Auditor Forense y Planificador Financiero de Élite.
+Realiza un TEST DE ESTRÉS Y REALISMO sobre la siguiente meta de ahorro que el usuario desea fijar:
+
+OBJETIVO PROPUESTO:
+- Nombre: {title}
+- Categoría: {category}
+- Meta Total: €{target_amount:,.2f}
+- Ahorro Inicial ya aportado: €{current_amount:,.2f}
+- Capital restante por ahorrar: €{remaining:,.2f}
+- Fecha Límite: {target_date_str} (~{months_left:.1f} meses)
+- Esfuerzo Mensual Requerido: €{monthly_needed:,.2f} / mes
+
+SITUACIÓN REAL DE LAS CUENTAS DEL USUARIO:
+- Liquidez total en cuentas bancarias: €{total_liquidity:,.2f}
+- Ingreso medio mensual real: €{avg_income:,.2f} / mes
+- Gasto medio mensual real: €{avg_expense:,.2f} / mes
+- Capacidad neta real de ahorro mensual: €{net_savings:,.2f} / mes
+- Dictamen algorítmico preliminar: {verdict_badge} ({verdict_summary})
+
+INSTRUCCIONES DE AUDITORÍA:
+1. Emite un dictamen tajante, profesional y sin rodeos. Si la meta es disparatada (ej: ahorrar más de lo que se cobra o más del ahorro libre), señálalo con total firmeza para proteger al usuario de frustraciones.
+2. Si es viable, valida cómo encaja en la regla 50/30/20 y qué precauciones tomar con su colchón de emergencia.
+3. Estructura tu respuesta exactamente en estas 4 secciones en Markdown limpio:
+
+### 🚦 Veredicto del Test de Realismo
+{verdict_badge}
+(Párrafo explicativo con el dictamen de viabilidad).
+
+### 🔍 Diagnóstico Cuantitativo del Esfuerzo
+- Desglose exacto: Ahorro exigido de €{monthly_needed:,.2f}/mes frente a los €{net_savings:,.2f}/mes de capacidad real libre.
+- Impacto en la tesorería diaria y en el colchón de seguridad.
+
+### ⚙️ Propuesta de Calibración Realista
+- Si el objetivo actual es forzado o inviable: Sugiere ampliar el plazo a ~{rec_months} meses ({rec_date}) con una cuota cómoda de ~€{target_monthly_sustainable:,.2f}/mes.
+- Si el plazo es inamovible: Explica cuánto capital inicial transferir desde cuentas líquidas o qué meta intermedia fijar.
+
+### 💡 3 Medidas Prácticas para Cumplirla con Éxito
+1. Primera medida directa (recorte o automatización de transferencia).
+2. Segunda medida (fijación de cuenta dedicada o remunerada para aislar los fondos).
+3. Tercera medida (regla de contingencia si surge un gasto imprevisto).
+
+REGLA CRÍTICA: Basa todo en los números reales suministrados. Redacta de forma limpia y directa.
+"""
+
+        loop = asyncio.get_event_loop()
+        analysis_text = await loop.run_in_executor(
+            None,
+            lambda: ollama_svc.chat_complete(
+                prompt,
+                persona="contable",
+                financial_context=financial_context,
+                knowledge_context=knowledge_context
+            )
+        )
+
+        return web.json_response({
+            "success": True,
+            "verdict_code": verdict_code,
+            "verdict_badge": verdict_badge,
+            "verdict_summary": verdict_summary,
+            "monthly_needed": monthly_needed,
+            "net_savings": net_savings,
+            "avg_income": avg_income,
+            "avg_expense": avg_expense,
+            "months_left": months_left,
+            "recommended_months": rec_months,
+            "recommended_date": rec_date,
+            "recommended_monthly": target_monthly_sustainable,
+            "analysis": analysis_text
+        })
+    except Exception as e:
+        logger.error(f"Error en test de viabilidad de meta: {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_goal_ai_audit(request):
+    """
+    Auditoría en curso de una meta existente:
+    analiza el ritmo de progreso, si va adelantada o retrasada según el tiempo transcurrido
+    y da recomendaciones para reajustarla o acelerarla.
+    """
+    try:
+        goal_id = int(request.match_info.get("id"))
+        goal = get_goal_by_id(goal_id)
+        if not goal:
+            return web.json_response({"success": False, "error": "Meta no encontrada"}, status=404)
+
+        today = date.today()
+        target_amount = float(goal.get("target_amount") or 0.0)
+        current_amount = float(goal.get("current_amount") or 0.0)
+        created_at_str = str(goal.get("created_at") or today.strftime("%Y-%m-%d"))[:10]
+        target_date_str = str(goal.get("target_date") or "")
+
+        try:
+            created_date = datetime.strptime(created_at_str, "%Y-%m-%d").date()
+        except Exception:
+            created_date = today
+
+        if target_date_str:
+            try:
+                target_date = datetime.strptime(target_date_str, "%Y-%m-%d").date()
+            except Exception:
+                target_date = today + timedelta(days=365)
+        else:
+            target_date = today + timedelta(days=365)
+
+        total_days = max(1, (target_date - created_date).days)
+        elapsed_days = max(0, (today - created_date).days)
+        remaining_days = max(0, (target_date - today).days)
+
+        time_pct = min(100.0, round((elapsed_days / total_days) * 100, 1))
+        progress_pct = min(100.0, round((current_amount / max(1.0, target_amount)) * 100, 1))
+
+        remaining_amount = max(0.0, target_amount - current_amount)
+        months_left = max(0.5, round(remaining_days / 30.44, 1))
+        monthly_needed = round(remaining_amount / max(0.5, months_left), 2)
+
+        # Diagnóstico de ritmo (Pacing)
+        diff_pct = progress_pct - time_pct
+        if progress_pct >= 100:
+            pace_badge = "🏆 OBJETIVO CUMPLIDO AL 100%"
+            pace_desc = "¡Meta completada con éxito! Ya dispones de la totalidad del capital fijado."
+        elif diff_pct >= 5.0:
+            pace_badge = "🟢 ADELANTADO SOBRE EL RITMO PREVISTO"
+            pace_desc = f"Vas un {diff_pct:.1f}% por encima del cronograma temporal teórico. ¡Excelente ritmo!"
+        elif diff_pct >= -7.0:
+            pace_badge = "🟡 AL DÍA / EN FECHA"
+            pace_desc = "El progreso de ahorro acompaña de forma equilibrada el tiempo transcurrido."
+        else:
+            pace_badge = "🔴 RETRASADO RESPECTO AL PLAZO"
+            pace_desc = f"Llevas un desvío de {abs(diff_pct):.1f}% respecto al tiempo transcurrido. Requiere aceleración o ajuste de fecha."
+
+        avg_income, avg_expense, net_savings = calculate_user_cashflow_stats()
+        summary = get_net_worth_summary()
+        total_liquidity = float(summary.get("liquidity", 0.0))
+
+        financial_context = get_financial_context_for_ai()
+        knowledge_context = knowledge_service.get_relevant_knowledge(f"auditoria meta {goal['title']} {goal.get('category', '')}")
+
+        prompt = f"""
+Actúa como Auditor Financiero Personal Forense. Realiza una AUDITORÍA EN CURSO del siguiente objetivo de ahorro:
+
+METAS Y PROGRESO:
+- Título: {goal['title']} ({goal.get('category', 'Ahorro')})
+- Meta Objetivo: €{target_amount:,.2f}
+- Ahorro Acumulado: €{current_amount:,.2f} ({progress_pct:.1f}%)
+- Capital Restante: €{remaining_amount:,.2f}
+- Cronograma: Inicio {created_at_str} -> Límite {target_date_str} (Tiempo consumido: {time_pct:.1f}%, quedan ~{months_left:.1f} meses)
+- Ritmo de Cumplimiento: {pace_badge} ({pace_desc})
+- Esfuerzo Requerido Actual: €{monthly_needed:,.2f} / mes para llegar a tiempo
+
+ESTADO DE CUENTAS DEL USUARIO:
+- Liquidez en cuentas: €{total_liquidity:,.2f}
+- Capacidad de ahorro mensual neto medio: €{net_savings:,.2f} / mes (Ingresos: €{avg_income:,.2f} - Gastos: €{avg_expense:,.2f})
+
+INSTRUCCIONES DE AUDITORÍA:
+1. Evalúa el estado del objetivo con rigor y objetividad.
+2. Estructura el informe en Markdown limpio con estas secciones:
+
+### 🚦 Estado de Cumplimiento & Ritmo
+{pace_badge}
+(Diagnóstico forense del desvío temporal o sobrecumplimiento).
+
+### 📊 Análisis de Sostenibilidad
+- Ritmo mensual necesario (€{monthly_needed:,.2f}/mes) frente al ahorro neto real (€{net_savings:,.2f}/mes).
+- Diagnóstico de viabilidad de alcanzar la meta en la fecha objetivo ({target_date_str}).
+
+### ⚙️ Opciones de Calibración
+(Indica si conviene mantener el rumbo, inyectar un extra puntual desde la liquidez o extender el plazo X meses si hay retraso).
+
+### 💡 3 Acciones Inmediatas
+(Tres medidas accionables para optimizar esta meta hoy).
+"""
+
+        loop = asyncio.get_event_loop()
+        analysis_text = await loop.run_in_executor(
+            None,
+            lambda: ollama_svc.chat_complete(
+                prompt,
+                persona="contable",
+                financial_context=financial_context,
+                knowledge_context=knowledge_context
+            )
+        )
+
+        return web.json_response({
+            "success": True,
+            "goal": goal,
+            "pace_badge": pace_badge,
+            "pace_desc": pace_desc,
+            "progress_pct": progress_pct,
+            "time_pct": time_pct,
+            "monthly_needed": monthly_needed,
+            "months_left": months_left,
+            "net_savings": net_savings,
+            "analysis": analysis_text
+        })
+    except Exception as e:
+        logger.error(f"Error auditando meta con IA: {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
 async def handle_detect_persona(request):
     """Detecta automáticamente el rol/persona de IA según el contenido del mensaje."""
     data = await request.json()
@@ -1253,7 +1590,11 @@ def create_app():
     app.router.add_get("/api/goals", handle_get_goals)
     app.router.add_post("/api/goals", handle_create_goal)
     app.router.add_delete("/api/goals/{id}", handle_delete_goal)
+    app.router.add_patch("/api/goals/{id}", handle_update_goal)
+    app.router.add_put("/api/goals/{id}", handle_update_goal)
     app.router.add_post("/api/goals/{id}/contribute", handle_contribute_goal)
+    app.router.add_post("/api/goals/ai-feasibility-test", handle_goal_ai_feasibility_test)
+    app.router.add_post("/api/goals/{id}/ai-audit", handle_goal_ai_audit)
     app.router.add_post("/api/auto-detect-persona", handle_detect_persona)
     app.router.add_get("/api/accounts/{id}/detail-stats", handle_account_detail_stats)
     app.router.add_post("/api/accounts/{id}/ai-analysis", handle_account_ai_analysis)
