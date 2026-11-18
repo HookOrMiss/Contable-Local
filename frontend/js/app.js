@@ -11,6 +11,7 @@ let txCurrentFilter = 'all';
 let timelineCurrentView = 'daily';
 let accountTimelineCurrentView = 'daily';
 let activeAccountId = null;
+let activeAccount = null;
 
 let timelineChartInstance = null;
 let accountChartInstance = null;
@@ -2153,6 +2154,7 @@ window.openAccountDetail = async function(accountId) {
     const res = await fetch(`/api/accounts/${accountId}/detail-stats`);
     const stats = await res.json();
     const acc = stats.account;
+    activeAccount = acc;
 
     document.getElementById('acc-detail-name').innerText = acc.name;
     const typeBadge = document.getElementById('acc-detail-type');
@@ -2161,6 +2163,32 @@ window.openAccountDetail = async function(accountId) {
       typeBadge.className = "inline-flex items-center";
     }
     document.getElementById('acc-detail-balance').innerText = `€${fmt(acc.balance)}`;
+
+    // Indicador visual de Mínimo Deseado / Target en el panel de Saldo
+    const minIndicator = document.getElementById('acc-detail-min-indicator');
+    if (minIndicator) {
+      const minVal = parseFloat(acc.goal_amount) || 0;
+      if (minVal > 0) {
+        const diff = (parseFloat(acc.balance) || 0) - minVal;
+        if (diff >= 0) {
+          minIndicator.className = "text-[10px] font-mono mt-1.5 flex items-center gap-1 text-primary font-medium";
+          minIndicator.innerHTML = `
+            <span class="material-symbols-outlined text-[13px]">trending_up</span>
+            <span>+€${fmt(diff)} por encima del mín. (mín: €${fmt(minVal)})</span>
+          `;
+        } else {
+          const deficit = Math.abs(diff);
+          minIndicator.className = "text-[10px] font-mono mt-1.5 flex items-center gap-1 text-amber-400 font-medium";
+          minIndicator.innerHTML = `
+            <span class="material-symbols-outlined text-[13px]">warning</span>
+            <span>-€${fmt(deficit)} por debajo del mín. (mín: €${fmt(minVal)})</span>
+          `;
+        }
+      } else {
+        minIndicator.className = "text-[10px] font-mono mt-1.5 text-on-surface-variant/60";
+        minIndicator.innerHTML = `<span>Liquidación en tiempo real</span>`;
+      }
+    }
 
     // Panel de Auditoría IA de esta cuenta
     const aiPanel = document.getElementById('acc-detail-ai-panel');
@@ -2312,7 +2340,7 @@ let activeFloatingAudit = {
   chatPrompt: ''
 };
 
-window.openFloatingAudit = async function({ type, targetId, title, subtitle, icon, badge, loaderFn, chatPrompt, forceRefresh = false }) {
+window.openFloatingAudit = async function({ type, targetId, title, subtitle, icon, badge, loaderFn, chatPrompt, actionBtn = null, forceRefresh = false }) {
   activeFloatingAudit.type = type;
   activeFloatingAudit.targetId = targetId;
   activeFloatingAudit.title = title || 'Auditoría Financiera';
@@ -2321,6 +2349,7 @@ window.openFloatingAudit = async function({ type, targetId, title, subtitle, ico
   activeFloatingAudit.badge = badge || 'Aura Finance 8B';
   activeFloatingAudit.loaderFn = loaderFn;
   activeFloatingAudit.chatPrompt = chatPrompt || '';
+  activeFloatingAudit.actionBtn = actionBtn || null;
 
   const modal = document.getElementById('modal-floating-audit');
   const pill = document.getElementById('floating-audit-minimized-pill');
@@ -2338,6 +2367,32 @@ window.openFloatingAudit = async function({ type, targetId, title, subtitle, ico
   if (iconEl) iconEl.innerText = activeFloatingAudit.icon;
   if (badgeEl) badgeEl.innerText = activeFloatingAudit.badge;
   if (pillLabel) pillLabel.innerText = activeFloatingAudit.title;
+
+  // Botón de acción personalizada opcional (ej. Visto bueno y crear meta)
+  const customBtn = document.getElementById('floating-audit-custom-action-btn');
+  const doneBtn = document.getElementById('floating-audit-done-btn');
+  if (customBtn) {
+    if (actionBtn) {
+      const customTxt = document.getElementById('floating-audit-custom-action-text');
+      const customIco = document.getElementById('floating-audit-custom-action-icon');
+      if (customTxt) customTxt.innerText = actionBtn.text || 'Aprobar';
+      if (customIco) customIco.innerText = actionBtn.icon || 'check_circle';
+      customBtn.onclick = actionBtn.onClick;
+      customBtn.classList.remove('hidden');
+      customBtn.classList.add('flex');
+      if (doneBtn) {
+        doneBtn.innerText = 'Cancelar / Modificar';
+        doneBtn.className = "px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-xs text-on-surface font-sans transition-colors cursor-pointer";
+      }
+    } else {
+      customBtn.classList.add('hidden');
+      customBtn.classList.remove('flex');
+      if (doneBtn) {
+        doneBtn.innerText = 'Listo';
+        doneBtn.className = "px-4 py-1.5 rounded-xl bg-primary text-on-primary hover:bg-primary/90 font-semibold text-xs font-sans transition-colors cursor-pointer";
+      }
+    }
+  }
 
   // Ocultar pill minimizado y mostrar modal
   if (pill) {
@@ -2435,6 +2490,16 @@ window.closeFloatingAudit = function() {
     pill.classList.add('hidden');
     pill.classList.remove('flex');
   }
+  const customBtn = document.getElementById('floating-audit-custom-action-btn');
+  const doneBtn = document.getElementById('floating-audit-done-btn');
+  if (customBtn) {
+    customBtn.classList.add('hidden');
+    customBtn.classList.remove('flex');
+  }
+  if (doneBtn) {
+    doneBtn.innerText = 'Listo';
+    doneBtn.className = "px-4 py-1.5 rounded-xl bg-primary text-on-primary hover:bg-primary/90 font-semibold text-xs font-sans transition-colors cursor-pointer";
+  }
   activeFloatingAudit = {
     type: null,
     targetId: null,
@@ -2444,7 +2509,8 @@ window.closeFloatingAudit = function() {
     badge: 'Aura Finance 8B',
     rawAnalysis: '',
     loaderFn: null,
-    chatPrompt: ''
+    chatPrompt: '',
+    actionBtn: null
   };
 };
 
@@ -2652,40 +2718,58 @@ function renderAccountTimelineChart(data) {
   gradient.addColorStop(0, 'rgba(78, 222, 163, 0.25)');
   gradient.addColorStop(1, 'rgba(78, 222, 163, 0.0)');
 
+  const datasets = [
+    {
+      label: 'Saldo de Cuenta',
+      data: data.net_worth,
+      borderColor: '#4edea3',
+      backgroundColor: gradient,
+      borderWidth: 2.5,
+      tension: 0.35,
+      fill: true,
+      pointBackgroundColor: '#4edea3',
+      pointBorderColor: '#0f131c',
+      pointRadius: 3
+    },
+    {
+      label: 'Ingresos',
+      data: data.income,
+      borderColor: '#38bdf8',
+      borderWidth: 1.5,
+      borderDash: [4, 4],
+      pointRadius: 2
+    },
+    {
+      label: 'Gastos',
+      data: data.expense,
+      borderColor: '#f87171',
+      borderWidth: 1.5,
+      borderDash: [4, 4],
+      pointRadius: 2
+    }
+  ];
+
+  // Si la cuenta tiene configurado un Mínimo Deseado / Target, dibujar línea horizontal
+  if (activeAccount && parseFloat(activeAccount.goal_amount) > 0) {
+    const minVal = parseFloat(activeAccount.goal_amount);
+    datasets.push({
+      label: `Mínimo (€${fmt(minVal)})`,
+      data: (data.labels || []).map(() => minVal),
+      borderColor: '#fbbf24',
+      borderWidth: 1.5,
+      borderDash: [6, 4],
+      pointRadius: 0,
+      pointHoverRadius: 0,
+      fill: false,
+      tension: 0
+    });
+  }
+
   accountChartInstance = new Chart(ctx, {
     type: 'line',
     data: {
       labels: data.labels,
-      datasets: [
-        {
-          label: 'Saldo de Cuenta',
-          data: data.net_worth,
-          borderColor: '#4edea3',
-          backgroundColor: gradient,
-          borderWidth: 2.5,
-          tension: 0.35,
-          fill: true,
-          pointBackgroundColor: '#4edea3',
-          pointBorderColor: '#0f131c',
-          pointRadius: 3
-        },
-        {
-          label: 'Ingresos',
-          data: data.income,
-          borderColor: '#38bdf8',
-          borderWidth: 1.5,
-          borderDash: [4, 4],
-          pointRadius: 2
-        },
-        {
-          label: 'Gastos',
-          data: data.expense,
-          borderColor: '#f87171',
-          borderWidth: 1.5,
-          borderDash: [4, 4],
-          pointRadius: 2
-        }
-      ]
+      datasets: datasets
     },
     options: {
       responsive: true,
@@ -2851,8 +2935,41 @@ function initModals() {
   const btnOpenAcc = document.getElementById('btn-open-account-modal');
   const btnCloseAcc = document.getElementById('btn-close-account-modal');
   const formAcc = document.getElementById('form-account');
+  const accTypeSel = document.getElementById('acc-type');
+  const stdFields = document.getElementById('acc-standard-fields');
+  const goalFields = document.getElementById('acc-goal-fields');
+  const btnSubmitIcon = document.getElementById('btn-submit-account-icon');
+  const btnSubmitText = document.getElementById('btn-submit-account-text');
 
-  if (btnOpenAcc) btnOpenAcc.addEventListener('click', () => modalAcc.classList.remove('hidden'));
+  function updateAccountModalFields() {
+    if (!accTypeSel) return;
+    const isSavings = accTypeSel.value === 'savings';
+    if (stdFields) stdFields.classList.toggle('hidden', isSavings);
+    if (goalFields) {
+      goalFields.classList.toggle('hidden', !isSavings);
+      goalFields.classList.toggle('flex', isSavings);
+    }
+    if (btnSubmitIcon && btnSubmitText) {
+      if (isSavings) {
+        btnSubmitIcon.innerText = 'psychology';
+        btnSubmitText.innerText = 'Auditar Viabilidad & Crear Meta';
+      } else {
+        btnSubmitIcon.innerText = 'check';
+        btnSubmitText.innerText = 'Crear Cuenta';
+      }
+    }
+  }
+
+  if (accTypeSel) {
+    accTypeSel.addEventListener('change', updateAccountModalFields);
+  }
+
+  if (btnOpenAcc) {
+    btnOpenAcc.addEventListener('click', () => {
+      updateAccountModalFields();
+      modalAcc.classList.remove('hidden');
+    });
+  }
   if (btnCloseAcc) btnCloseAcc.addEventListener('click', () => modalAcc.classList.add('hidden'));
 
   if (formAcc) {
@@ -2860,7 +2977,109 @@ function initModals() {
       e.preventDefault();
       const name = document.getElementById('acc-name').value.trim();
       const type = document.getElementById('acc-type').value;
-      const balance = parseFloat(document.getElementById('acc-balance').value);
+      const balance = parseFloat(document.getElementById('acc-balance').value) || 0;
+
+      if (type === 'savings') {
+        const target = parseFloat(document.getElementById('acc-goal-target').value);
+        const targetDate = document.getElementById('acc-goal-date').value;
+        if (isNaN(target) || target <= 0) {
+          alert("Introduce un importe objetivo válido para la meta.");
+          return;
+        }
+
+        let monthsLeft = 12;
+        if (targetDate) {
+          const dTarget = new Date(targetDate);
+          const dNow = new Date();
+          const diffMonths = (dTarget.getFullYear() - dNow.getFullYear()) * 12 + (dTarget.getMonth() - dNow.getMonth());
+          monthsLeft = Math.max(1, diffMonths);
+        }
+        const pendingAmount = Math.max(0, target - balance);
+        const monthlyNeeded = monthsLeft > 0 ? (pendingAmount / monthsLeft) : pendingAmount;
+
+        const chatPrompt = `He diseñado la siguiente meta de ahorro: "${name}" (Objetivo: €${fmt(target)}, Aporte inicial: €${fmt(balance)}, Plazo estimado: ${targetDate || 'Sin fecha'}, Esfuerzo necesario: ~€${fmt(monthlyNeeded)}/mes). Analiza si es un objetivo realista frente a mis ingresos y gastos reales, evalúa riesgos de estrés financiero y dame tu veredicto.`;
+
+        // Lanzar popup de auditoría con botón de visto bueno
+        await openFloatingAudit({
+          type: 'goal',
+          targetId: 'feasibility_new_meta',
+          title: `Test de Viabilidad IA: ${name}`,
+          subtitle: `Meta: €${fmt(target)} • Inicial: €${fmt(balance)} • Cuota: ~€${fmt(monthlyNeeded)}/mes`,
+          icon: 'psychology',
+          badge: 'Aura Finance 8B • Test Previo a Creación',
+          chatPrompt: chatPrompt,
+          forceRefresh: true,
+          actionBtn: {
+            text: 'Dar Visto Bueno & Crear Meta',
+            icon: 'verified',
+            onClick: async () => {
+              try {
+                // 1. Crear la cuenta bancaria de categoría savings
+                const accRes = await fetch('/api/accounts', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    name: name,
+                    type: 'savings',
+                    balance: balance,
+                    interest_rate: 0,
+                    goal_amount: target
+                  })
+                });
+                const accData = await accRes.json();
+                if (!accData.success) throw new Error(accData.error || 'Error al crear la cuenta');
+
+                // 2. Crear el objetivo en goals
+                const goalRes = await fetch('/api/goals', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    title: name,
+                    target_amount: target,
+                    current_amount: balance,
+                    target_date: targetDate || null,
+                    category: 'Ahorro / Metas',
+                    icon: 'flag',
+                    color: '#4edea3'
+                  })
+                });
+                const goalData = await goalRes.json();
+
+                // 3. Cerrar modales y actualizar
+                modalAcc.classList.add('hidden');
+                formAcc.reset();
+                updateAccountModalFields();
+                closeFloatingAudit();
+                await loadAllData();
+                alert(`¡Meta y cuenta "${name}" creadas con éxito con el visto bueno de la IA!`);
+              } catch (err) {
+                alert("Error al crear meta y cuenta: " + err.message);
+              }
+            }
+          },
+          loaderFn: async () => {
+            const res = await fetch('/api/goals/ai-feasibility-test', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                title: name,
+                target_amount: target,
+                current_amount: balance,
+                target_date: targetDate,
+                category: 'Ahorro / Metas'
+              })
+            });
+            const data = await res.json();
+            if (data.success && data.analysis) {
+              return data.analysis;
+            }
+            throw new Error(data.error || 'No se pudo generar el test de viabilidad con la IA local.');
+          }
+        });
+        return;
+      }
+
+      // Cuenta estándar (no meta)
       const tae = parseFloat(document.getElementById('acc-tae').value) || 0;
       const goal = parseFloat(document.getElementById('acc-goal').value) || 0;
 
@@ -2879,6 +3098,7 @@ function initModals() {
         if (res.ok) {
           modalAcc.classList.add('hidden');
           formAcc.reset();
+          updateAccountModalFields();
           await loadAllData();
         }
       } catch (err) {
@@ -2910,6 +3130,18 @@ window.openEditAccountModal = function(accountId) {
   document.getElementById('edit-acc-balance').value = parseFloat(acc.balance) || 0;
   document.getElementById('edit-acc-tae').value = parseFloat(acc.interest_rate) || 0;
   document.getElementById('edit-acc-goal').value = parseFloat(acc.goal_amount) || 0;
+  const editGoalLabel = document.getElementById('edit-acc-goal-label');
+  if (editGoalLabel) {
+    editGoalLabel.innerText = acc.type === 'savings' ? 'Importe Objetivo (€)' : 'Saldo Mínimo (€)';
+  }
+  const editTypeSel = document.getElementById('edit-acc-type');
+  if (editTypeSel) {
+    editTypeSel.onchange = () => {
+      if (editGoalLabel) {
+        editGoalLabel.innerText = editTypeSel.value === 'savings' ? 'Importe Objetivo (€)' : 'Saldo Mínimo (€)';
+      }
+    };
+  }
   document.getElementById('edit-acc-icon').value = acc.icon || 'account_balance';
   document.getElementById('edit-acc-color').value = acc.color || '#4edea3';
 
