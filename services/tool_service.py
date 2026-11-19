@@ -111,6 +111,16 @@ class ToolService:
 
     def execute_tool(self, tool_id: str, params: Dict[str, Any]) -> Dict[str, Any]:
         """Ejecuta una función específica de forma segura, verificando datos y pidiendo confirmación en operaciones relevantes."""
+        # Normalización de alias de herramientas entre frontend, backend y LLM
+        TOOL_ALIASES = {
+            "simulate_compound": "simulate_compound_interest",
+            "calculate_tax": "calculate_tax_scenario",
+            "rebalancing_audit": "portfolio_rebalancing_audit",
+            "cashflow_runrate": "audit_cashflow_runrate",
+            "generate_report": "generate_monthly_report",
+        }
+        tool_id = TOOL_ALIASES.get(tool_id, tool_id)
+
         conn = get_connection()
         cursor = conn.cursor()
 
@@ -204,11 +214,19 @@ class ToolService:
                 if not symbol or amount <= 0:
                     return {"success": False, "error": "Debes especificar un símbolo de activo y un importe mayor a 0 €."}
 
-                # Buscar activo en cartera
+                # Buscar activo en cartera (o crearlo automáticamente si es nuevo)
                 cursor.execute("SELECT * FROM investments WHERE UPPER(symbol) = ?", (symbol,))
                 inv = cursor.fetchone()
                 if not inv:
-                    return {"success": False, "error": f"El activo con ticker '{symbol}' no existe en tu cartera actual."}
+                    # Determinar precio base si no vino especificado
+                    init_price = price if price > 0 else (round(amount / units, 2) if units > 0 else 100.0)
+                    asset_name = params.get("name") or params.get("asset_name") or symbol
+                    cursor.execute("""
+                        INSERT INTO investments (symbol, name, asset_type, quantity, avg_buy_price, current_price, currency, allocation_target, notes)
+                        VALUES (?, ?, 'etf', 0, ?, ?, 'EUR', 0, 'Activo incorporado automáticamente vía DCA')
+                    """, (symbol, asset_name, init_price, init_price))
+                    cursor.execute("SELECT * FROM investments WHERE id = ?", (cursor.lastrowid,))
+                    inv = cursor.fetchone()
 
                 # Completar unidades y precio
                 if price <= 0 and float(inv['current_price']) > 0:

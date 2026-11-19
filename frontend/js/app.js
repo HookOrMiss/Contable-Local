@@ -32,8 +32,11 @@ let collapsedProjects = {};
 let draggedSessionId = null;
 let accountAiAnalysisCache = {};
 
-// Formateador de moneda
-const fmt = (num) => new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num || 0);
+// Formateador de moneda robusto y global
+const fmt = (num) => new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(num) || 0);
+const formatCurrency = (num) => `€${fmt(num)}`;
+window.fmt = fmt;
+window.formatCurrency = formatCurrency;
 
 document.addEventListener('DOMContentLoaded', () => {
   initTabs();
@@ -553,11 +556,14 @@ function renderGoals(goals) {
     card.innerHTML = `
       <div class="flex items-start justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-sm" style="background-color: ${catColor}1a; color: ${catColor}; border: 1px solid ${catColor}33;">
+          <div onclick="viewGoalTimelineDetail(${g.id})" class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-sm cursor-pointer hover:scale-105 transition-transform" style="background-color: ${catColor}1a; color: ${catColor}; border: 1px solid ${catColor}33;" title="Ver evolución temporal y ritmo necesario">
             <span class="material-symbols-outlined text-[18px]">${escapeHtml(g.icon || 'flag')}</span>
           </div>
           <div class="flex flex-col min-w-0">
-            <h4 class="text-xs font-bold text-on-surface truncate group-hover:text-primary transition-colors">${escapeHtml(g.title)}</h4>
+            <h4 onclick="viewGoalTimelineDetail(${g.id})" class="text-xs font-bold text-on-surface truncate group-hover:text-primary transition-colors cursor-pointer flex items-center gap-1" title="Ver evolución temporal y ritmo necesario">
+              <span>${escapeHtml(g.title)}</span>
+              <span class="material-symbols-outlined text-[13px] opacity-0 group-hover:opacity-100 transition-opacity text-primary">show_chart</span>
+            </h4>
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="text-[9px] font-mono text-on-surface-variant uppercase">${escapeHtml(g.category || 'Ahorro')}</span>
               ${timeTag ? `<span>•</span>${timeTag}` : ''}
@@ -602,6 +608,24 @@ function renderGoals(goals) {
     container.appendChild(card);
   });
 }
+
+window.viewGoalTimelineDetail = function(goalId) {
+  const g = (allGoals || []).find(x => x.id === goalId);
+  if (!g) return;
+
+  // Buscar si existe una cuenta asociada a esta meta
+  const matchingAcc = (allAccounts || []).find(a => 
+    (a.name && a.name.toLowerCase() === g.title.toLowerCase()) ||
+    (a.type === 'savings' && a.name && (a.name.toLowerCase().includes(g.title.toLowerCase()) || g.title.toLowerCase().includes(a.name.toLowerCase())))
+  );
+
+  if (matchingAcc) {
+    switchTab('cuentas');
+    openAccountDetail(matchingAcc.id);
+  } else {
+    auditGoalWithAI(goalId);
+  }
+};
 
 function initGoalModal() {
   const modal = document.getElementById('modal-goal');
@@ -2274,26 +2298,61 @@ window.openAccountDetail = async function(accountId) {
     // Indicador visual de Mínimo Deseado / Target en el panel de Saldo
     const minIndicator = document.getElementById('acc-detail-min-indicator');
     if (minIndicator) {
-      const minVal = parseFloat(acc.goal_amount) || 0;
-      if (minVal > 0) {
-        const diff = (parseFloat(acc.balance) || 0) - minVal;
+      const isGoal = acc.type === 'savings';
+      const matchingGoal = (allGoals || []).find(g => 
+        (g.title && acc.name && g.title.toLowerCase() === acc.name.toLowerCase()) ||
+        (isGoal && g.title && acc.name && (acc.name.toLowerCase().includes(g.title.toLowerCase()) || g.title.toLowerCase().includes(acc.name.toLowerCase())))
+      );
+      const targetAmt = (matchingGoal ? parseFloat(matchingGoal.target_amount) : 0) || parseFloat(acc.goal_amount) || 0;
+
+      if (isGoal && targetAmt > 0) {
+        const bal = parseFloat(acc.balance) || 0;
+        const now = new Date();
+        const startDt = (matchingGoal && matchingGoal.created_at) ? new Date(matchingGoal.created_at) : new Date(now.getFullYear(), 0, 1);
+        const targetDt = (matchingGoal && matchingGoal.target_date) ? new Date(matchingGoal.target_date) : new Date(now.getFullYear(), 11, 31);
+        const t0 = startDt.getTime();
+        const t1 = targetDt.getTime() > t0 ? targetDt.getTime() : (t0 + 365 * 86400000);
+        const frac = Math.max(0, Math.min(1, (now.getTime() - t0) / (t1 - t0)));
+        const targetToday = Math.round(targetAmt * frac * 100) / 100;
+        const diff = bal - targetToday;
+        const totalPct = Math.min(100, Math.round((bal / targetAmt) * 100));
+
         if (diff >= 0) {
           minIndicator.className = "text-[10px] font-mono mt-1.5 flex items-center gap-1 text-primary font-medium";
           minIndicator.innerHTML = `
             <span class="material-symbols-outlined text-[13px]">trending_up</span>
-            <span>+€${fmt(diff)} por encima del mín. (mín: €${fmt(minVal)})</span>
+            <span>Ritmo Óptimo: +€${fmt(diff)} sobre lo necesario hoy (previsto hoy: €${fmt(targetToday)} | meta: €${fmt(targetAmt)} • ${totalPct}%)</span>
           `;
         } else {
           const deficit = Math.abs(diff);
           minIndicator.className = "text-[10px] font-mono mt-1.5 flex items-center gap-1 text-amber-400 font-medium";
           minIndicator.innerHTML = `
             <span class="material-symbols-outlined text-[13px]">warning</span>
-            <span>-€${fmt(deficit)} por debajo del mín. (mín: €${fmt(minVal)})</span>
+            <span>Ritmo Rezagado: -€${fmt(deficit)} bajo lo necesario hoy (previsto hoy: €${fmt(targetToday)} | meta: €${fmt(targetAmt)} • ${totalPct}%)</span>
           `;
         }
       } else {
-        minIndicator.className = "text-[10px] font-mono mt-1.5 text-on-surface-variant/60";
-        minIndicator.innerHTML = `<span>Liquidación en tiempo real</span>`;
+        const minVal = parseFloat(acc.goal_amount) || 0;
+        if (minVal > 0) {
+          const diff = (parseFloat(acc.balance) || 0) - minVal;
+          if (diff >= 0) {
+            minIndicator.className = "text-[10px] font-mono mt-1.5 flex items-center gap-1 text-primary font-medium";
+            minIndicator.innerHTML = `
+              <span class="material-symbols-outlined text-[13px]">trending_up</span>
+              <span>+€${fmt(diff)} por encima del mín. de seguridad (mín: €${fmt(minVal)})</span>
+            `;
+          } else {
+            const deficit = Math.abs(diff);
+            minIndicator.className = "text-[10px] font-mono mt-1.5 flex items-center gap-1 text-amber-400 font-medium";
+            minIndicator.innerHTML = `
+              <span class="material-symbols-outlined text-[13px]">warning</span>
+              <span>-€${fmt(deficit)} por debajo del mín. de seguridad (mín: €${fmt(minVal)})</span>
+            `;
+          }
+        } else {
+          minIndicator.className = "text-[10px] font-mono mt-1.5 text-on-surface-variant/60";
+          minIndicator.innerHTML = `<span>Liquidación en tiempo real</span>`;
+        }
       }
     }
 
@@ -2950,20 +3009,71 @@ function renderAccountTimelineChart(data) {
     }
   ];
 
-  // Si la cuenta tiene configurado un Mínimo Deseado / Target, dibujar línea horizontal
-  if (activeAccount && parseFloat(activeAccount.goal_amount) > 0) {
-    const minVal = parseFloat(activeAccount.goal_amount);
-    datasets.push({
-      label: `Mínimo (€${fmt(minVal)})`,
-      data: (data.labels || []).map(() => minVal),
-      borderColor: '#fbbf24',
-      borderWidth: 1.5,
-      borderDash: [6, 4],
-      pointRadius: 0,
-      pointHoverRadius: 0,
-      fill: false,
-      tension: 0
-    });
+  // Línea de Referencia: Mínimo Deseado o Ritmo Teórico Necesario de la Meta según el momento exacto
+  if (activeAccount) {
+    const isGoal = activeAccount.type === 'savings';
+    const matchingGoal = (allGoals || []).find(g => 
+      (g.title && activeAccount.name && g.title.toLowerCase() === activeAccount.name.toLowerCase()) ||
+      (isGoal && g.title && activeAccount.name && (activeAccount.name.toLowerCase().includes(g.title.toLowerCase()) || g.title.toLowerCase().includes(activeAccount.name.toLowerCase())))
+    );
+    const targetAmt = (matchingGoal ? parseFloat(matchingGoal.target_amount) : 0) || parseFloat(activeAccount.goal_amount) || 0;
+
+    if (isGoal && targetAmt > 0) {
+      // Cálculo del ritmo teórico progresivo necesario en cada fecha de la gráfica
+      const now = new Date();
+      const currentYear = now.getFullYear();
+      const currentMonth = now.getMonth() + 1;
+      const startDt = (matchingGoal && matchingGoal.created_at) ? new Date(matchingGoal.created_at) : new Date(currentYear, 0, 1);
+      const targetDt = (matchingGoal && matchingGoal.target_date) ? new Date(matchingGoal.target_date) : new Date(currentYear, 11, 31);
+      const t0 = startDt.getTime();
+      const t1 = targetDt.getTime() > t0 ? targetDt.getTime() : (t0 + 365 * 86400000);
+      const monthNames = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+
+      const pacingData = (data.labels || []).map(label => {
+        let labelDate = new Date();
+        if (accountTimelineCurrentView === 'daily') {
+          const dayNum = parseInt(label) || 1;
+          labelDate = new Date(currentYear, currentMonth - 1, dayNum);
+        } else if (accountTimelineCurrentView === 'monthly') {
+          const mIdx = monthNames.indexOf(label);
+          labelDate = new Date(currentYear, (mIdx >= 0 ? mIdx + 1 : currentMonth), 0);
+        } else if (accountTimelineCurrentView === 'annual') {
+          const yr = parseInt(label) || currentYear;
+          labelDate = new Date(yr, 11, 31);
+        }
+
+        const t = labelDate.getTime();
+        const fraction = Math.max(0, Math.min(1, (t - t0) / (t1 - t0)));
+        return Math.round(targetAmt * fraction * 100) / 100;
+      });
+
+      datasets.push({
+        label: `Ritmo Teórico Meta (€${fmt(targetAmt)})`,
+        data: pacingData,
+        borderColor: '#2dd4bf',
+        backgroundColor: 'transparent',
+        borderWidth: 2,
+        borderDash: [5, 4],
+        pointRadius: 2,
+        pointHoverRadius: 4,
+        pointBackgroundColor: '#2dd4bf',
+        fill: false,
+        tension: 0.1
+      });
+    } else if (parseFloat(activeAccount.goal_amount) > 0) {
+      const minVal = parseFloat(activeAccount.goal_amount);
+      datasets.push({
+        label: `Mínimo de Seguridad (€${fmt(minVal)})`,
+        data: (data.labels || []).map(() => minVal),
+        borderColor: '#fbbf24',
+        borderWidth: 1.5,
+        borderDash: [6, 4],
+        pointRadius: 0,
+        pointHoverRadius: 0,
+        fill: false,
+        tension: 0
+      });
+    }
   }
 
   accountChartInstance = new Chart(ctx, {
@@ -6818,10 +6928,12 @@ window.executeToolWizard = function(autoSend = true) {
 function renderToolWizardStep1Content(toolId) {
   const container = document.getElementById('tool-wizard-step-1');
   if (!container) return;
+  container.innerHTML = '';
 
-  const accountsOptions = (allAccounts && allAccounts.length > 0)
-    ? allAccounts.map(a => `<option value="${escapeHtml(a.name)}">${escapeHtml(a.name)} (${formatCurrency(a.balance)})</option>`).join('')
-    : `<option value="Principal">Cuenta Principal</option>`;
+  try {
+    const accountsOptions = (allAccounts && allAccounts.length > 0)
+      ? allAccounts.map(a => `<option value="${escapeHtml(a.name)}">${escapeHtml(a.name)} (${formatCurrency(a.balance)})</option>`).join('')
+      : `<option value="Principal">Cuenta Principal</option>`;
 
   if (toolId === 'create_transaction') {
     container.innerHTML = `
@@ -7081,6 +7193,15 @@ function renderToolWizardStep1Content(toolId) {
           <option value="Solo cuentas corrientes operativas de gasto">Solo cuentas corrientes operativas</option>
           <option value="Solo cuentas de ahorro y depósitos de reserva">Solo cuentas de ahorro y depósitos</option>
         </select>
+      </div>
+    `;
+  }
+  } catch (err) {
+    console.error("Error al renderizar el formulario del asistente de herramientas:", err);
+    container.innerHTML = `
+      <div class="p-4 rounded-xl bg-error/10 border border-error/30 text-xs text-error flex items-center gap-2">
+        <span class="material-symbols-outlined text-[18px]">error</span>
+        <span>Error cargando formulario: ${escapeHtml(err.message)}</span>
       </div>
     `;
   }
@@ -7540,22 +7661,22 @@ window.renderToolResultCard = function(res, cardContainer, callObj) {
         </div>
       </div>
     `;
-  } else if (tid === 'simulate_compound_interest') {
+  } else if (tid === 'simulate_compound_interest' || tid === 'simulate_compound') {
     cardContainer.innerHTML = `
       <div class="p-3.5 rounded-2xl bg-surface-container border border-sky-400/40 flex flex-col gap-2.5 shadow-sm">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <span class="material-symbols-outlined text-sky-400 text-[18px]">trending_up</span>
-            <span class="text-xs font-bold text-on-surface">Proyección Interés Compuesto (${d.years} años al ${d.annual_return_pct}%)</span>
+            <span class="text-xs font-bold text-on-surface">Proyección Interés Compuesto (${d.years || 10} años al ${d.annual_return_pct || 7}%)</span>
           </div>
-          <span class="text-xs font-mono font-bold text-sky-400 bg-sky-400/15 px-2 py-0.5 rounded-full">${d.multiplier}x Multiplicador</span>
+          <span class="text-xs font-mono font-bold text-sky-400 bg-sky-400/15 px-2 py-0.5 rounded-full">${d.multiplier || '2.0'}x Multiplicador</span>
         </div>
         <div class="overflow-x-auto text-xs">
           ${marked.parse(d.markdown_table || '')}
         </div>
       </div>
     `;
-  } else if (tid === 'calculate_tax_scenario') {
+  } else if (tid === 'calculate_tax_scenario' || tid === 'calculate_tax') {
     cardContainer.innerHTML = `
       <div class="p-3.5 rounded-2xl bg-surface-container border border-amber-400/40 flex flex-col gap-2.5 shadow-sm">
         <div class="flex items-center justify-between">
@@ -7563,14 +7684,14 @@ window.renderToolResultCard = function(res, cardContainer, callObj) {
             <span class="material-symbols-outlined text-amber-400 text-[18px]">calculate</span>
             <span class="text-xs font-bold text-on-surface">Liquidación Fiscal IRPF (Base del Ahorro)</span>
           </div>
-          <span class="text-xs font-mono font-bold text-amber-400 bg-amber-400/15 px-2 py-0.5 rounded-full">Tipo Efectivo: ${d.effective_tax_rate}%</span>
+          <span class="text-xs font-mono font-bold text-amber-400 bg-amber-400/15 px-2 py-0.5 rounded-full">Tipo Efectivo: ${d.effective_tax_rate || 19}%</span>
         </div>
         <div class="overflow-x-auto text-xs">
           ${marked.parse(d.markdown_table || '')}
         </div>
       </div>
     `;
-  } else if (tid === 'portfolio_rebalancing_audit') {
+  } else if (tid === 'portfolio_rebalancing_audit' || tid === 'rebalancing_audit') {
     cardContainer.innerHTML = `
       <div class="p-3.5 rounded-2xl bg-surface-container border border-secondary/40 flex flex-col gap-2.5 shadow-sm">
         <div class="flex items-center justify-between">
@@ -7590,7 +7711,7 @@ window.renderToolResultCard = function(res, cardContainer, callObj) {
         </div>
       </div>
     `;
-  } else if (tid === 'audit_cashflow_runrate') {
+  } else if (tid === 'audit_cashflow_runrate' || tid === 'cashflow_runrate') {
     cardContainer.innerHTML = `
       <div class="p-3.5 rounded-2xl bg-surface-container border border-primary/40 flex flex-col gap-2.5 shadow-sm">
         <div class="flex items-center justify-between">
@@ -7598,12 +7719,28 @@ window.renderToolResultCard = function(res, cardContainer, callObj) {
             <span class="material-symbols-outlined text-primary text-[18px]">shield</span>
             <span class="text-xs font-bold text-on-surface">Auditoría de Liquidez & Runway</span>
           </div>
-          <span class="text-xs font-mono font-bold text-primary bg-primary/15 px-2 py-0.5 rounded-full">${d.runway_months} meses de colchón</span>
+          <span class="text-xs font-mono font-bold text-primary bg-primary/15 px-2 py-0.5 rounded-full">${d.runway_months || 6} meses de colchón</span>
         </div>
         <p class="text-xs text-on-surface-variant">Liquidez en cuentas: <strong class="text-on-surface">€${fmt(d.liquidity)}</strong> • Gasto medio mensual: <strong class="text-on-surface">€${fmt(d.avg_monthly_burn)}/mes</strong></p>
         <ul class="text-xs text-on-surface space-y-1 list-disc list-inside">
           ${(d.action_tips || []).map(tip => `<li>${escapeHtml(tip)}</li>`).join('')}
         </ul>
+      </div>
+    `;
+  } else if (tid === 'generate_monthly_report' || tid === 'generate_report') {
+    cardContainer.innerHTML = `
+      <div class="p-3.5 rounded-2xl bg-surface-container border border-primary/40 flex flex-col gap-2.5 shadow-sm">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-primary text-[18px]">assessment</span>
+            <span class="text-xs font-bold text-on-surface">Informe Financiero Mensual Forense</span>
+          </div>
+          <span class="text-xs font-mono font-bold text-primary bg-primary/15 px-2 py-0.5 rounded-full">${d.month || 'Actual'}/${d.year || '2026'}</span>
+        </div>
+        <p class="text-xs text-on-surface leading-relaxed">${escapeHtml(res.message || 'Informe generado correctamente.')}</p>
+        <div class="flex justify-end pt-1">
+          <button onclick="switchTab('dashboard')" class="text-xs text-primary hover:underline font-medium cursor-pointer">Ver Dashboard Consolidado →</button>
+        </div>
       </div>
     `;
   } else {
