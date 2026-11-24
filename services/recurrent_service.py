@@ -55,6 +55,98 @@ MONTH_NAMES_ES = {
     "09": "Septiembre", "10": "Octubre", "11": "Noviembre", "12": "Diciembre"
 }
 
+# Benchmarks oficiales de referencia en España (INE, CNMC, IDAE, OCU)
+SPAIN_BENCHMARKS = {
+    "agua": {
+        "label": "Agua",
+        "icon": "water_drop",
+        "color": "#38bdf8",
+        "national_avg_monthly": 19.10,
+        "unit_metric": "€/m³",
+        "avg_unit_cost": 1.85,
+        "typical_consumption": "110-130 litros/persona/día (~3,5 m³/mes por habitante)",
+        "rate_structure": "Cuota fija de servicio + bloques de consumo progresivo + saneamiento/alcantarillado",
+        "common_suppliers": ["Aqualia", "Canal de Isabel II", "Aigües de Barcelona (Agbar)", "Emasesa", "Hidralia", "Facsa"],
+        "source": "INE / Asociación Española de Abastecimientos de Agua y Saneamiento (AEAS)",
+        "optimization_tips": [
+            "Comprueba fugas invisibles: anota el contador antes de acostarte y verifica si ha corrido sin usar agua.",
+            "Instala reductores de caudal o aireadores en grifos y alcachofas (ahorro de hasta un 40-50% de agua).",
+            "Verifica si te están aplicando cuotas de mantenimiento de contador o seguros no solicitados.",
+            "Si conviven más personas en el hogar, solicita a tu compañía ampliar los m³ del tramo básico bonificado."
+        ]
+    },
+    "luz": {
+        "label": "Luz & Electricidad",
+        "icon": "bolt",
+        "color": "#fbbf24",
+        "national_avg_monthly": 58.40,
+        "unit_metric": "€/kWh",
+        "avg_unit_cost": 0.15,
+        "typical_consumption": "250-290 kWh/mes (hogar medio de 2-3 personas)",
+        "rate_structure": "Término de potencia (€/kW/año) + Término de energía consumida (€/kWh en tramos punta/llano/valle) + Alquiler contador + Impuesto eléctrico + IVA",
+        "common_suppliers": ["Iberdrola", "Endesa", "Naturgy", "TotalEnergies", "Curenergía (PVPC)", "Energía XXI", "Repsol", "Holaluz"],
+        "source": "Comisión Nacional de los Mercados y la Competencia (CNMC) / Red Eléctrica de España",
+        "optimization_tips": [
+            "Ajusta la potencia contratada: revisa el pico de potencia real (maxímetro) en la web de tu distribuidora (i-DE, E-Redes, UFD). Bajar 1 kW ahorra ~45 €/año.",
+            "Revisa si tu tarifa de mercado libre supera el precio del PVPC regulado o si incluye servicios de mantenimiento innecesarios.",
+            "Aprovecha las horas valle (fines de semana completos y de 00:00 a 08:00 h) para electrodomésticos intensivos.",
+            "Comprueba si cumples los requisitos para solicitar el Bono Social Eléctrico (descuento del 40% al 80%)."
+        ]
+    },
+    "gas": {
+        "label": "Gas & Calefacción",
+        "icon": "local_fire_department",
+        "color": "#f87171",
+        "national_avg_monthly": 42.50,
+        "unit_metric": "€/kWh",
+        "avg_unit_cost": 0.06,
+        "typical_consumption": "350-500 kWh/mes en invierno con calefacción / ~1 bombona cada 45 días sin calefacción",
+        "rate_structure": "Término fijo mensual + Término de energía por kWh (con factor de conversión m³ a kWh)",
+        "common_suppliers": ["Naturgy", "Endesa Gas", "Iberdrola Clientes", "TotalEnergies", "Comercializadora Regulada Gas (TUR)"],
+        "source": "Sedigas / CNMC Panel de Hogares",
+        "optimization_tips": [
+            "Contrata la Tarifa de Último Recurso (TUR de Gas): está intervenida por ley y suele ser un 30-50% más barata que el mercado libre.",
+            "Regula el termostato a 20-21 °C de día y 16-17 °C de noche. Cada grado extra aumenta el consumo un 7-10%.",
+            "Purga los radiadores al inicio del otoño para eliminar bolsas de aire.",
+            "Revisa la presión de la caldera en frío (debe situarse entre 1,2 y 1,5 bar)."
+        ]
+    },
+    "alimentacion": {
+        "label": "Alimentación",
+        "icon": "shopping_cart",
+        "color": "#4edea3",
+        "national_avg_monthly": 395.00,
+        "unit_metric": "€/persona/mes",
+        "avg_unit_cost": 210.0,
+        "typical_consumption": "Hogar medio de 2 personas: ~380-450 €/mes",
+        "rate_structure": "Gasto discrecional y recurrente variable",
+        "common_suppliers": ["Mercadona", "Carrefour", "Lidl", "Dia", "Alcampo", "Eroski", "Aldi"],
+        "source": "INE - Encuesta de Presupuestos Familiares",
+        "optimization_tips": [
+            "Planifica menús semanales antes de comprar para evitar compras impulsivas y desperdicio.",
+            "Prioriza marcas de distribución / marca blanca en alimentos básicos (ahorro de hasta un 25-35%).",
+            "Compra fruta y verdura de temporada y a granel."
+        ]
+    },
+    "telecom": {
+        "label": "Internet & Telefonía",
+        "icon": "wifi",
+        "color": "#a78bfa",
+        "national_avg_monthly": 39.90,
+        "unit_metric": "€/mes paquete fibra+móvil",
+        "avg_unit_cost": 39.90,
+        "typical_consumption": "Fibra 300-600 Mbps + 1-2 líneas móviles con datos",
+        "rate_structure": "Cuota fija mensual convergente",
+        "common_suppliers": ["Digi", "O2", "Pepephone", "Vodafone", "Movistar", "Orange", "MásMóvil", "Simyo"],
+        "source": "CNMC - Panel de Hogares Telecomunicaciones",
+        "optimization_tips": [
+            "Revisa si pagas por servicios de TV, paquetes de datos ilimitados innecesarios o líneas que no usas.",
+            "Operadores low-cost (Digi, O2, Simyo, Pepephone) ofrecen fibra + móvil por 30-35 €/mes con misma cobertura.",
+            "Revisa tu factura para evitar cargos de roaming accidental o suscripciones a SMS premium."
+        ]
+    }
+}
+
 def classify_variable_expense(description: str, category: str) -> Optional[str]:
     """Clasifica un gasto en una de las 4 categorías variables clave (o None si no pertenece)."""
     d = (description or "").lower()
@@ -478,6 +570,218 @@ class RecurrentService:
                 "success": False,
                 "error": str(e),
                 "prediction": prediction
+            }
+
+    @classmethod
+    def get_supply_detail(cls, supply_key: str, custom_concept: Optional[str] = None) -> Dict[str, Any]:
+        """
+        Obtiene el desglose forense exhaustivo de una partida o suministro específico (ej: Agua, Luz, Gas, Alimentación),
+        con su serie histórica de recibos, métricas y comparativa con el benchmark medio oficial de España.
+        """
+        key = (supply_key or "agua").lower().strip()
+        # Mapeo a benchmark
+        benchmark = SPAIN_BENCHMARKS.get(key)
+        if not benchmark:
+            # Buscar coincidencia aproximada o fallback a categoría general
+            for k, b in SPAIN_BENCHMARKS.items():
+                if k in key or key in k:
+                    key = k
+                    benchmark = b
+                    break
+            if not benchmark:
+                benchmark = {
+                    "label": custom_concept or supply_key.capitalize(),
+                    "icon": "receipt_long",
+                    "color": "#38bdf8",
+                    "national_avg_monthly": 30.0,
+                    "unit_metric": "€/mes",
+                    "avg_unit_cost": 30.0,
+                    "typical_consumption": "Gasto recurrente de suministro / servicio",
+                    "rate_structure": "Cuota periódica habitual",
+                    "common_suppliers": ["Compañías suministradoras en España"],
+                    "source": "Estimación de mercado y CNMC",
+                    "optimization_tips": [
+                        "Compara tarifas periódicamente y revisa si existen servicios adicionales innecesarios.",
+                        "Revisa las condiciones contractuales y penalizaciones por permanencia."
+                    ]
+                }
+
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        # Extraer transacciones relevantes
+        cursor.execute("""
+            SELECT id, date, amount, category, description, account_id
+            FROM transactions
+            WHERE type = 'expense'
+            ORDER BY date ASC;
+        """)
+        all_expenses = [dict(r) for r in cursor.fetchall()]
+        conn.close()
+
+        # Filtrar movimientos de este suministro
+        matched_txs = []
+        monthly_map: Dict[str, float] = {}
+
+        for t in all_expenses:
+            desc = t.get("description", "") or ""
+            cat = t.get("category", "") or ""
+            c_type = classify_variable_expense(desc, cat)
+
+            is_match = False
+            amt = float(t.get("amount", 0.0))
+
+            if key in ["agua", "luz", "gas", "alimentacion"]:
+                if c_type == key:
+                    is_match = True
+                elif c_type == "split_luz_gas" and key in ["luz", "gas"]:
+                    is_match = True
+                    amt = round(amt / 2.0, 2)
+            else:
+                # Búsqueda por texto o concepto personalizado
+                search_term = (custom_concept or key).lower()
+                if search_term in desc.lower() or search_term in cat.lower():
+                    is_match = True
+
+            if is_match:
+                t_copy = dict(t)
+                t_copy["amount"] = amt
+                matched_txs.append(t_copy)
+                dt = t.get("date", "")
+                if dt and len(dt) >= 7:
+                    ym = dt[:7]
+                    monthly_map[ym] = monthly_map.get(ym, 0.0) + amt
+
+        # Ordenar recibos por fecha descendente (más recientes primero)
+        recent_receipts = sorted(matched_txs, key=lambda x: x.get("date", ""), reverse=True)
+
+        # Serie temporal mes a mes ordenada
+        sorted_months = sorted(monthly_map.keys())
+        timeline = []
+        for m in sorted_months:
+            parts = m.split("-")
+            label = f"{MONTH_NAMES_ES.get(parts[1], parts[1])} {parts[0]}" if len(parts) == 2 else m
+            timeline.append({
+                "month": m,
+                "label": label,
+                "amount": round(monthly_map[m], 2)
+            })
+
+        # Métricas del usuario
+        total_spent = sum(monthly_map.values())
+        active_months = len(monthly_map)
+        user_avg = round(total_spent / active_months, 2) if active_months > 0 else 0.0
+
+        last_receipt = recent_receipts[0] if recent_receipts else None
+        last_amount = float(last_receipt["amount"]) if last_receipt else 0.0
+        last_date = last_receipt["date"] if last_receipt else None
+
+        # Comparativa con el benchmark medio oficial de España
+        spain_avg = float(benchmark.get("national_avg_monthly", 20.0))
+        diff_amount = round(user_avg - spain_avg, 2)
+        diff_pct = round(((user_avg - spain_avg) / spain_avg) * 100, 1) if spain_avg > 0 else 0.0
+        is_efficient = (diff_amount <= 0)
+
+        if not active_months:
+            efficiency_status = "sin_datos"
+            efficiency_title = "Sin recibos suficientes"
+            efficiency_desc = f"Aún no se han detectado recibos de {benchmark['label']} en tus cuentas. La media en España se sitúa en €{spain_avg:.2f}/mes."
+        elif is_efficient:
+            pct_saving = abs(diff_pct)
+            efficiency_status = "eficiente"
+            efficiency_title = f"¡Consumo Óptimo! {pct_saving}% por debajo de la media nacional"
+            efficiency_desc = f"Tu gasto medio mensual (€{user_avg:.2f}/mes) es inferior a la media en España (€{spain_avg:.2f}/mes). Estás ahorrando aproximadamente €{abs(diff_amount):.2f}/mes respecto al estándar nacional."
+        else:
+            efficiency_status = "sobrecoste"
+            efficiency_title = f"Gasto Superior (+{diff_pct}% sobre la media nacional)"
+            efficiency_desc = f"Tu gasto medio mensual (€{user_avg:.2f}/mes) supera la media de hogares en España (€{spain_avg:.2f}/mes) en +€{diff_amount:.2f}/mes. Se recomienda auditar la factura para descartar consumos anómalos o tarifas elevadas."
+
+        return {
+            "success": True,
+            "key": key,
+            "label": benchmark.get("label", key.capitalize()),
+            "icon": benchmark.get("icon", "receipt"),
+            "color": benchmark.get("color", "#38bdf8"),
+            "benchmark": benchmark,
+            "metrics": {
+                "user_monthly_avg": user_avg,
+                "spain_monthly_avg": spain_avg,
+                "diff_amount": diff_amount,
+                "diff_pct": diff_pct,
+                "is_efficient": is_efficient,
+                "efficiency_status": efficiency_status,
+                "efficiency_title": efficiency_title,
+                "efficiency_desc": efficiency_desc,
+                "last_amount": last_amount,
+                "last_date": last_date,
+                "total_receipts_count": len(matched_txs),
+                "active_months_count": active_months,
+                "total_spent_accumulated": round(total_spent, 2)
+            },
+            "timeline": timeline,
+            "recent_receipts": recent_receipts[:15]
+        }
+
+    @classmethod
+    def audit_supply_with_ai(cls, supply_key: str, user_message: str, attached_doc_text: Optional[str] = None) -> Dict[str, Any]:
+        """
+        Ejecuta una auditoría conversacional con la IA local de Aura, focalizada exclusivamente
+        en un suministro o partida (Agua, Luz, Gas, etc.), comparando con recibos anteriores y la media nacional.
+        """
+        detail = cls.get_supply_detail(supply_key)
+        metrics = detail.get("metrics", {})
+        bench = detail.get("benchmark", {})
+        recent = detail.get("recent_receipts", [])[:5]
+
+        # Resumen de facturas previas
+        receipts_summary_text = "\n".join([
+            f"- Fecha: {r.get('date')} | Importe: €{float(r.get('amount', 0)):.2f} | Concepto: {r.get('description')}"
+            for r in recent
+        ]) or "No hay recibos anteriores registrados en la base de datos."
+
+        doc_context = ""
+        if attached_doc_text:
+            doc_context = f"\n\n### DATOS DE LA NUEVA FACTURA / RECIBO ADJUNTO POR EL USUARIO:\n{attached_doc_text[:2500]}\n"
+
+        prompt = (
+            f"Actúa como el Perito Forense y Auditor de Suministros y Facturas de Aura Vault en España.\n"
+            f"Estás auditando exclusivamente la partida de: **{detail['label']}**.\n\n"
+            f"### CONTEXTO DEL HOGAR Y FACTURACIÓN HISTÓRICA DEL USUARIO:\n"
+            f"- Suministro: {detail['label']}\n"
+            f"- Gasto medio mensual real del usuario: €{metrics.get('user_monthly_avg', 0):.2f} / mes\n"
+            f"- Último recibo registrado: €{metrics.get('last_amount', 0):.2f} (Fecha: {metrics.get('last_date', 'N/A')})\n"
+            f"- Comparativa Media en España ({bench.get('source', 'INE/CNMC')}): €{bench.get('national_avg_monthly', 0):.2f} / mes\n"
+            f"- Diagnóstico de eficiencia: {metrics.get('efficiency_title', 'Sin diagnóstico')} ({metrics.get('efficiency_desc', '')})\n"
+            f"- Estructura habitual de la tarifa en España: {bench.get('rate_structure', 'N/A')}\n"
+            f"- Medidas de ahorro oficiales recomendadas: {'; '.join(bench.get('optimization_tips', []))}\n\n"
+            f"### ÚLTIMOS RECIBOS CONTABILIZADOS EN SUS CUENTAS:\n"
+            f"{receipts_summary_text}"
+            f"{doc_context}\n\n"
+            f"### CONSULTA DEL USUARIO:\n"
+            f"\"{user_message}\"\n\n"
+            f"INSTRUCCIONES DE RESPUESTA:\n"
+            f"1. Responde de forma clara, directa, profesional y estructurada (usa negritas y viñetas).\n"
+            f"2. Si se adjuntó una nueva factura, compárala punto a punto con los recibos históricos anteriores del usuario (si el importe ha variado, si la subida es por mayor consumo en m³/kWh o por encarecimiento del precio unitario/término fijo, y si hay cobros indebidos).\n"
+            f"3. Contrasta las cifras con los precios oficiales y la media española ({bench.get('national_avg_monthly', 0)} €/mes y {bench.get('avg_unit_cost', 0)} {bench.get('unit_metric', '')}).\n"
+            f"4. Ofrece siempre 2-3 recomendaciones directas de optimización o reclamación específicas para {detail['label']} en España."
+        )
+
+        try:
+            from services.ollama_service import ollama_svc
+            ai_text = ollama_svc.chat_complete(prompt, persona="contable")
+            return {
+                "success": True,
+                "supply_key": supply_key,
+                "supply_label": detail["label"],
+                "answer": ai_text.strip(),
+                "metrics": metrics
+            }
+        except Exception as e:
+            logger.error(f"Error auditando suministro con IA: {e}")
+            return {
+                "success": False,
+                "error": str(e),
+                "fallback_answer": f"No se pudo completar la consulta con el motor de IA local ({str(e)}). Tu gasto medio en {detail['label']} es de €{metrics.get('user_monthly_avg', 0):.2f}/mes frente a la media española de €{bench.get('national_avg_monthly', 0):.2f}/mes."
             }
 
 recurrent_service = RecurrentService()

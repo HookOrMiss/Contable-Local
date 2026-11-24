@@ -6575,26 +6575,35 @@ window.printMonthlyReport = function() {
   window.print();
 };
 
-// --- Notificación Inteligente de Cierre de Mes (Día 1 de cada mes) ---
+// --- Notificación Inteligente Quincenal y Cierre de Mes (Día 15 y Fin de Mes / Día 1) ---
 window.checkMonthlyClosingNotification = function() {
   const banner = document.getElementById('banner-monthly-closing');
   if (!banner) return;
 
   const now = new Date();
   const day = now.getDate();
-  const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const lastDayOfMonth = new Date(year, month + 1, 0).getDate();
+  const currentMonthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
 
-  // Se activa el día 1 (o primeros 2 días del mes si aún no ha sido revisado ni descartado)
-  const isDayOne = (day === 1 || day === 2);
-  const dismissedMonth = localStorage.getItem('auravault_monthly_closing_dismissed');
+  const isMidMonth = (day === 15 || day === 16);
+  const isMonthEndOrStart = (day === lastDayOfMonth || day === 1 || day === 2);
 
-  if (isDayOne && dismissedMonth !== currentMonthKey) {
+  const dismissedKey = localStorage.getItem('auravault_reminder_dismissed');
+  const thisCycleKey = isMidMonth ? `${currentMonthKey}-15` : `${currentMonthKey}-end`;
+
+  const tag = document.getElementById('banner-monthly-closing-tag');
+  const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+  if (isMidMonth && dismissedKey !== thisCycleKey) {
     banner.classList.remove('hidden');
-    const tag = document.getElementById('banner-monthly-closing-tag');
+    if (tag) tag.innerText = `Día ${day} • Revisión Quincenal (${monthNames[month]})`;
+  } else if (isMonthEndOrStart && dismissedKey !== thisCycleKey) {
+    banner.classList.remove('hidden');
     if (tag) {
-      const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-      const prevMonthIdx = (now.getMonth() + 11) % 12;
-      tag.innerText = `Día ${day} • Cierre de ${monthNames[prevMonthIdx]}`;
+      const closingMonthName = (day === 1 || day === 2) ? monthNames[(month + 11) % 12] : monthNames[month];
+      tag.innerText = `Día ${day} • Cierre de Mes (${closingMonthName})`;
     }
   } else {
     banner.classList.add('hidden');
@@ -6603,22 +6612,70 @@ window.checkMonthlyClosingNotification = function() {
 
 window.dismissMonthlyClosingBanner = function() {
   const now = new Date();
-  const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const day = now.getDate();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const currentMonthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+  const thisCycleKey = (day >= 14 && day <= 20) ? `${currentMonthKey}-15` : `${currentMonthKey}-end`;
+  localStorage.setItem('auravault_reminder_dismissed', thisCycleKey);
   localStorage.setItem('auravault_monthly_closing_dismissed', currentMonthKey);
   const banner = document.getElementById('banner-monthly-closing');
   if (banner) banner.classList.add('hidden');
 };
 
-// Función para testear y previsualizar la notificación del día 1 bajo demanda
+// Función para testear y previsualizar la notificación quincenal / fin de mes
 window.testMonthlyClosingBanner = function(forceShow = true) {
   const banner = document.getElementById('banner-monthly-closing');
   if (!banner) return;
   if (forceShow) {
     banner.classList.remove('hidden');
     const tag = document.getElementById('banner-monthly-closing-tag');
-    if (tag) tag.innerText = "Simulación Día 1 • Cierre de Mes";
+    if (tag) tag.innerText = "Simulación Día 15 / Fin de Mes • Actualización de Cuentas";
   } else {
     banner.classList.add('hidden');
+  }
+};
+
+// Notificaciones nativas de Windows para Recordatorios Quincenales
+window.testWindowsNotificationNow = async function() {
+  try {
+    const res = await fetch('/api/reminders/test', { method: 'POST' });
+    const data = await res.json();
+    if (data.success) {
+      if (typeof showToast === 'function') {
+        showToast('Notificación nativa de Windows enviada al Centro de Notificaciones', 'success');
+      } else {
+        alert('Notificación nativa enviada al Centro de Notificaciones de Windows.');
+      }
+    } else {
+      alert('Error al emitir notificación: ' + (data.error || 'Desconocido'));
+    }
+  } catch (err) {
+    console.error('Error probando notificación Windows:', err);
+    alert('No se pudo comunicar con el servidor.');
+  }
+};
+
+window.installWindowsSchedulerTask = async function() {
+  try {
+    const res = await fetch('/api/reminders/install-windows-task', { method: 'POST' });
+    const data = await res.json();
+    if (data.success) {
+      const msg = `Tareas del Programador de Tareas de Windows registradas con éxito:\n\n• Día 15 (10:00 AM): ${data.tasks.day_15}\n• Fin de mes (18:00 PM): ${data.tasks.end_of_month}\n\nWindows te notificará directamente sin necesidad de tener la app abierta.`;
+      alert(msg);
+      const statusEl = document.getElementById('reminders-setting-status');
+      if (statusEl) {
+        statusEl.innerHTML = `
+          <span class="material-symbols-outlined text-[13px] text-primary">task_alt</span>
+          <span class="text-primary font-semibold">Tareas programadas de Windows registradas y activas</span>
+        `;
+      }
+    } else {
+      alert('Error registrando tareas en Windows: ' + (data.error || 'Permisos insuficientes'));
+    }
+  } catch (err) {
+    console.error('Error instalando tarea de Windows:', err);
+    alert('No se pudo programar la tarea en Windows.');
   }
 };
 
@@ -7908,12 +7965,18 @@ function renderRecurrentPrediction(data) {
           ? `€${fmt(it.range[0])} - €${fmt(it.range[1])}` 
           : (it.frequency || 'Mensual');
 
+        const detectedKey = detectSupplyKey(it.concept, it.category);
+        const safeConcept = escapeHtml(it.concept || '').replace(/'/g, "\\'");
+
         return `
-          <tr class="hover:bg-surface-container/60 transition-colors">
+          <tr class="hover:bg-surface-container/60 transition-colors cursor-pointer group" onclick="openSupplyAuditModal('${detectedKey}', '${safeConcept}')" title="Clic para abrir auditoría, comparar con la media en España o chatear con IA">
             <td class="py-2 px-3 whitespace-nowrap truncate">
-              <div class="flex items-center gap-2 min-w-0">
-                <span class="material-symbols-outlined text-[15px] text-on-surface-variant shrink-0">${it.icon || 'receipt'}</span>
-                <span class="font-medium text-on-surface truncate text-xs" title="${escapeHtml(it.concept)}">${escapeHtml(it.concept)}</span>
+              <div class="flex items-center justify-between min-w-0">
+                <div class="flex items-center gap-2 min-w-0 truncate">
+                  <span class="material-symbols-outlined text-[15px] text-on-surface-variant shrink-0 group-hover:text-secondary transition-colors">${it.icon || 'receipt'}</span>
+                  <span class="font-medium text-on-surface truncate text-xs group-hover:text-secondary transition-colors" title="${escapeHtml(it.concept)}">${escapeHtml(it.concept)}</span>
+                </div>
+                <span class="material-symbols-outlined text-[14px] text-secondary opacity-0 group-hover:opacity-100 transition-opacity shrink-0 ml-1" title="Auditar con IA">troubleshoot</span>
               </div>
             </td>
             <td class="py-2 px-3 text-on-surface-variant font-mono text-[11px] whitespace-nowrap truncate">${escapeHtml(it.category)}</td>
@@ -8067,14 +8130,19 @@ function renderRecurrentEvolution(data) {
         : `<span class="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-surface-container text-on-surface-variant shrink-0">Estable</span>`;
 
       const card = document.createElement('div');
-      card.className = "bg-surface-container/60 border border-outline-variant/40 rounded-xl px-3 py-2 flex items-center justify-between gap-2 shadow-sm hover:border-primary/40 transition-all";
+      card.className = "bg-surface-container/60 border border-outline-variant/40 rounded-xl px-3 py-2 flex items-center justify-between gap-2 shadow-sm hover:border-primary/40 transition-all cursor-pointer hover:scale-[1.01] hover:bg-surface-container-high/50 group";
+      card.title = `Clic para ver auditoría de ${cat.label}, comparar con la media en España y peritar facturas con IA`;
+      card.onclick = () => openSupplyAuditModal(k);
       card.innerHTML = `
         <div class="flex items-center gap-2 min-w-0">
-          <div class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style="background-color: ${cat.color}20; color: ${cat.color}">
+          <div class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform" style="background-color: ${cat.color}20; color: ${cat.color}">
             <span class="material-symbols-outlined text-[16px]">${cat.icon}</span>
           </div>
           <div class="flex flex-col min-w-0">
-            <span class="text-xs font-bold text-on-surface truncate leading-tight">${escapeHtml(cat.label)}</span>
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-bold text-on-surface truncate leading-tight group-hover:text-primary transition-colors">${escapeHtml(cat.label)}</span>
+              <span class="material-symbols-outlined text-[13px] text-secondary opacity-0 group-hover:opacity-100 transition-opacity" title="Auditar con IA">troubleshoot</span>
+            </div>
             <span class="text-[10px] font-mono text-on-surface-variant truncate leading-tight">Último: €${fmt(cat.current_month)}</span>
           </div>
         </div>
@@ -8137,4 +8205,558 @@ window.askAiAboutRecurrentExpenses = async function() {
   setTimeout(() => {
     insertPrompt("Realiza una auditoría forense de mis gastos recurrentes: analiza el impacto de mi alquiler y las fluctuaciones que estoy experimentando en mis recibos variables (alimentación, luz, agua y gas). ¿Qué medidas de contención o presupuesto sobre cerrado me recomiendas para el próximo mes?");
   }, 300);
+};
+
+// =========================================================================
+// --- MODAL DE AUDITORÍA DE SUMINISTRO (AGUA, LUZ, GAS, ETC.) & MINI-CHAT IA ---
+// =========================================================================
+
+let currentSupplyKey = 'agua';
+let currentSupplyCustomConcept = '';
+let currentSupplyData = null;
+let supplyTimelineChartInstance = null;
+let currentAttachedSupplyBillText = null;
+let currentAttachedSupplyBillName = null;
+let supplyChatHistory = [];
+
+function detectSupplyKey(concept, category) {
+  const text = `${concept || ''} ${category || ''}`.toLowerCase();
+  if (text.includes('agua') || text.includes('emasesa') || text.includes('canal') || text.includes('aqualia') || text.includes('agbar')) {
+    return 'agua';
+  }
+  if (text.includes('luz') || text.includes('electric') || text.includes('iberdrola') || text.includes('endesa') || text.includes('naturgy') || text.includes('energia') || text.includes('totalenergies')) {
+    return 'luz';
+  }
+  if (text.includes('gas') || text.includes('butano') || text.includes('repsol gas') || text.includes('calefaccion')) {
+    return 'gas';
+  }
+  if (text.includes('fibra') || text.includes('internet') || text.includes('telefono') || text.includes('movil') || text.includes('telecom') || text.includes('vodafone') || text.includes('orange') || text.includes('movistar') || text.includes('digi') || text.includes('o2')) {
+    return 'telecom';
+  }
+  if (text.includes('super') || text.includes('mercadona') || text.includes('carrefour') || text.includes('dia') || text.includes('lidl') || text.includes('alimentacion') || text.includes('comida') || text.includes('alcampo') || text.includes('eroski')) {
+    return 'alimentacion';
+  }
+  return 'agua';
+}
+
+window.openSupplyAuditModal = async function(supplyKey, customConcept = '') {
+  currentSupplyKey = supplyKey || 'agua';
+  currentSupplyCustomConcept = customConcept || '';
+  currentAttachedSupplyBillText = null;
+  currentAttachedSupplyBillName = null;
+  supplyChatHistory = [];
+
+  const modal = document.getElementById('modal-supply-detail');
+  if (!modal) return;
+
+  modal.classList.remove('hidden');
+  document.body.classList.add('overflow-hidden');
+
+  // Reset tab to benchmark initially
+  switchSupplyModalTab('benchmark');
+
+  // Reset bill badge
+  removeSupplyAttachedBill();
+
+  // Show loading indicator in header and card areas
+  const titleEl = document.getElementById('supply-modal-title');
+  if (titleEl) titleEl.innerText = `Cargando auditoría de ${customConcept || supplyKey}...`;
+
+  try {
+    const q = customConcept ? `?concept=${encodeURIComponent(customConcept)}` : '';
+    const res = await fetch(`/api/recurrent/supply/${encodeURIComponent(currentSupplyKey)}${q}`);
+    const data = await res.json();
+
+    if (!data.success) {
+      throw new Error(data.error || 'Error al obtener datos del suministro');
+    }
+
+    currentSupplyData = data;
+    renderSupplyDetailModal(data);
+    initSupplyChat(data);
+  } catch (err) {
+    console.error('Error abriendo auditoría de suministro:', err);
+    if (titleEl) titleEl.innerText = `Error al cargar auditoría`;
+    alert('No se pudo cargar la auditoría del suministro: ' + err.message);
+  }
+};
+
+window.closeSupplyAuditModal = function() {
+  const modal = document.getElementById('modal-supply-detail');
+  if (modal) modal.classList.add('hidden');
+  document.body.classList.remove('overflow-hidden');
+
+  if (supplyTimelineChartInstance) {
+    supplyTimelineChartInstance.destroy();
+    supplyTimelineChartInstance = null;
+  }
+};
+
+window.switchSupplyModalTab = function(tab) {
+  const btnBench = document.getElementById('supply-tab-btn-benchmark');
+  const btnChat = document.getElementById('supply-tab-btn-chat');
+  const viewBench = document.getElementById('supply-view-benchmark');
+  const viewChat = document.getElementById('supply-view-chat');
+
+  if (tab === 'benchmark') {
+    if (btnBench) {
+      btnBench.className = "px-3 py-1.5 rounded-xl text-xs font-semibold bg-primary/15 text-primary border border-primary/30 flex items-center gap-1.5 transition-all cursor-pointer";
+    }
+    if (btnChat) {
+      btnChat.className = "px-3 py-1.5 rounded-xl text-xs font-semibold text-on-surface-variant hover:text-on-surface hover:bg-surface-container flex items-center gap-1.5 transition-all cursor-pointer";
+    }
+    if (viewBench) viewBench.classList.remove('hidden');
+    if (viewChat) viewChat.classList.add('hidden');
+  } else {
+    if (btnBench) {
+      btnBench.className = "px-3 py-1.5 rounded-xl text-xs font-semibold text-on-surface-variant hover:text-on-surface hover:bg-surface-container flex items-center gap-1.5 transition-all cursor-pointer";
+    }
+    if (btnChat) {
+      btnChat.className = "px-3 py-1.5 rounded-xl text-xs font-semibold bg-secondary/15 text-secondary border border-secondary/30 flex items-center gap-1.5 transition-all cursor-pointer";
+    }
+    if (viewBench) viewBench.classList.add('hidden');
+    if (viewChat) viewChat.classList.remove('hidden');
+
+    // Descartar indicador de mensaje no leído
+    const unreadDot = document.getElementById('supply-chat-unread-dot');
+    if (unreadDot) unreadDot.classList.add('hidden');
+
+    // Scroll to bottom of chat
+    const chatBox = document.getElementById('supply-chat-messages');
+    if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+  }
+};
+
+function renderSupplyDetailModal(data) {
+  const metrics = data.metrics || {};
+  const benchmark = data.benchmark || {};
+  const receipts = data.recent_receipts || data.receipts || [];
+  const timeline = data.timeline || [];
+
+  const userAvg = metrics.user_monthly_avg ?? data.user_avg ?? 0;
+  const spainAvg = benchmark.national_avg_monthly ?? metrics.spain_monthly_avg ?? data.benchmark?.spain_avg ?? 0;
+  const lastReceipt = metrics.last_amount ?? data.last_receipt ?? 0;
+  const lastDate = metrics.last_date ?? data.last_date ?? 'N/D';
+  const unitCostStr = benchmark.avg_unit_cost ? `~${benchmark.avg_unit_cost} ${benchmark.unit_metric || ''}` : (benchmark.typical_consumption || 'N/D');
+
+  // 1. Cabecera e Identidad Visual
+  const titleEl = document.getElementById('supply-modal-title');
+  if (titleEl) titleEl.innerText = `Auditoría Forense de ${data.label || 'Suministro'}`;
+
+  const iconEl = document.getElementById('supply-modal-icon');
+  if (iconEl) iconEl.innerText = data.icon || benchmark.icon || 'water_drop';
+
+  const iconBox = document.getElementById('supply-modal-icon-box');
+  const supplyColor = data.color || benchmark.color || '#38bdf8';
+  if (iconBox) {
+    iconBox.style.backgroundColor = `${supplyColor}20`;
+    iconBox.style.color = supplyColor;
+  }
+
+  const badgeEl = document.getElementById('supply-modal-category-badge');
+  const count = metrics.total_receipts_count ?? receipts.length;
+  if (badgeEl) badgeEl.innerText = count ? `${count} recibos analizados` : 'Sin histórico';
+
+  // 2. Métricas y Tarjetas Clave
+  const elUserAvg = document.getElementById('supply-metric-user-avg');
+  if (elUserAvg) elUserAvg.innerText = `€${fmt(userAvg)}`;
+
+  const elLastReceipt = document.getElementById('supply-metric-last-receipt');
+  if (elLastReceipt) elLastReceipt.innerText = `Último recibo: €${fmt(lastReceipt)} (${lastDate})`;
+
+  const elSpainAvg = document.getElementById('supply-metric-spain-avg');
+  if (elSpainAvg) elSpainAvg.innerText = `€${fmt(spainAvg)}`;
+
+  const elUnitCost = document.getElementById('supply-metric-unit-cost');
+  if (elUnitCost) elUnitCost.innerText = `Tarifa ref: ${unitCostStr}`;
+
+  // 3. Diagnóstico de Eficiencia
+  const effPill = document.getElementById('supply-efficiency-pill');
+  const effDiff = document.getElementById('supply-efficiency-diff');
+  const effDesc = document.getElementById('supply-efficiency-desc');
+  if (effPill) {
+    const effStatus = metrics.efficiency_status || (userAvg > spainAvg ? 'sobrecoste' : 'optimo');
+    const diffPct = metrics.diff_pct || 0;
+    
+    if (effStatus === 'sobrecoste' || userAvg > spainAvg) {
+      effPill.innerText = `+${diffPct}% sobrecoste`;
+      effPill.className = "text-[10px] font-mono px-2 py-0.5 rounded-full font-bold border bg-amber-400/15 text-amber-300 border-amber-400/30";
+    } else {
+      effPill.innerText = `Eficiente (${diffPct}%)`;
+      effPill.className = "text-[10px] font-mono px-2 py-0.5 rounded-full font-bold border bg-primary/15 text-primary border-primary/30";
+    }
+  }
+  if (effDiff) {
+    const diffAmount = metrics.diff_amount ?? (userAvg - spainAvg);
+    const sign = diffAmount > 0 ? '+' : '';
+    effDiff.innerText = `Diferencia: ${sign}€${fmt(diffAmount)}`;
+  }
+  if (effDesc) {
+    effDesc.innerText = metrics.efficiency_desc || (userAvg > spainAvg ? 'Gasto por encima de la media de hogares en España.' : 'Consumo alineado u optimizado respecto a la media en España.');
+  }
+
+  // 4. Barra Comparativa Visual
+  const barUserVal = document.getElementById('supply-bar-user-val');
+  const barSpainVal = document.getElementById('supply-bar-spain-val');
+  const barUser = document.getElementById('supply-bar-user');
+  if (barUserVal) barUserVal.innerText = `€${fmt(userAvg)}`;
+  if (barSpainVal) barSpainVal.innerText = `€${fmt(spainAvg)}`;
+  if (barUser) {
+    const refVal = spainAvg || 1;
+    const maxVal = Math.max(userAvg, refVal) * 1.25 || 1;
+    const pct = Math.min(Math.max((userAvg / maxVal) * 100, 8), 100);
+    barUser.style.width = `${pct}%`;
+    barUser.style.backgroundColor = supplyColor;
+  }
+
+  // 5. Gráfica de Línea de Evolución Temporal
+  const monthsCountEl = document.getElementById('supply-chart-months-count');
+  if (monthsCountEl) monthsCountEl.innerText = `${timeline.length} meses analizados`;
+
+  const canvas = document.getElementById('supplyTimelineChart');
+  if (canvas && window.Chart) {
+    const ctx = canvas.getContext('2d');
+    if (supplyTimelineChartInstance) {
+      supplyTimelineChartInstance.destroy();
+    }
+    const labels = timeline.map(t => t.label || t.month);
+    const amounts = timeline.map(t => t.amount);
+
+    supplyTimelineChartInstance = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: labels.length ? labels : ['Sin datos'],
+        datasets: [
+          {
+            label: 'Tu Recibo (€)',
+            data: amounts.length ? amounts : [0],
+            borderColor: supplyColor,
+            backgroundColor: `${supplyColor}1a`,
+            borderWidth: 2.5,
+            pointBackgroundColor: supplyColor,
+            pointRadius: 4,
+            tension: 0.3,
+            fill: true
+          },
+          ...(spainAvg > 0 ? [{
+            label: `Media España (€${spainAvg.toFixed(2)})`,
+            data: (labels.length ? labels : ['Sin datos']).map(() => spainAvg),
+            borderColor: '#94a3b8',
+            borderWidth: 1.5,
+            borderDash: [5, 4],
+            pointRadius: 0,
+            fill: false
+          }] : [])
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: {
+            display: true,
+            labels: {
+              boxWidth: 12,
+              color: '#8e9099',
+              font: { size: 10, family: 'monospace' }
+            }
+          },
+          tooltip: {
+            backgroundColor: 'rgba(15, 19, 28, 0.95)',
+            borderColor: 'rgba(255, 255, 255, 0.12)',
+            borderWidth: 1,
+            titleFont: { size: 11, family: 'monospace' },
+            bodyFont: { size: 11, family: 'monospace' },
+            callbacks: {
+              label: (ctx) => ` ${ctx.dataset.label}: €${fmt(ctx.parsed.y)}`
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { color: 'rgba(255, 255, 255, 0.05)' },
+            ticks: { color: '#8e9099', font: { size: 9, family: 'monospace' } }
+          },
+          y: {
+            grid: { color: 'rgba(255, 255, 255, 0.05)' },
+            ticks: {
+              color: '#8e9099',
+              font: { size: 9, family: 'monospace' },
+              callback: (v) => `€${v}`
+            }
+          }
+        }
+      }
+    });
+  }
+
+  // 6. Lista de Recibos Históricos
+  const receiptsCountEl = document.getElementById('supply-receipts-count');
+  if (receiptsCountEl) receiptsCountEl.innerText = `${receipts.length} movimientos`;
+
+  const receiptsList = document.getElementById('supply-receipts-list');
+  if (receiptsList) {
+    if (receipts.length === 0) {
+      receiptsList.innerHTML = `<div class="py-6 text-center text-xs font-mono text-on-surface-variant">No hay recibos registrados para este suministro</div>`;
+    } else {
+      receiptsList.innerHTML = receipts.slice(0, 15).map(r => {
+        const diffBadge = r.diff_prev !== undefined && r.diff_prev !== 0 && r.diff_prev !== null && !isNaN(r.diff_prev)
+          ? (r.diff_prev > 0
+              ? `<span class="text-[9px] font-mono text-error font-semibold">+€${fmt(r.diff_prev)}</span>`
+              : `<span class="text-[9px] font-mono text-primary font-semibold">-€${fmt(Math.abs(r.diff_prev))}</span>`)
+          : `<span class="text-[9px] font-mono text-on-surface-variant">Base</span>`;
+        const concept = r.description || r.concept || 'Recibo';
+        return `
+          <div class="py-1.5 flex items-center justify-between text-xs font-mono">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-[10px] text-on-surface-variant shrink-0">${r.date || 'S/F'}</span>
+              <span class="text-on-surface font-medium truncate text-[11px]" title="${escapeHtml(concept)}">${escapeHtml(concept)}</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${diffBadge}
+              <span class="font-bold text-on-surface">€${fmt(r.amount)}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  // 7. Consejos Oficiales y Normativa de Ahorro
+  const tips = benchmark.optimization_tips || benchmark.tips || [];
+  const tipsList = document.getElementById('supply-tips-list');
+  if (tipsList && tips.length) {
+    tipsList.innerHTML = tips.map(tip => `<li>${escapeHtml(tip)}</li>`).join('');
+  }
+  const tipsTitle = document.getElementById('supply-tips-title');
+  if (tipsTitle && (benchmark.source || benchmark.official_source)) {
+    tipsTitle.innerText = `Medidas Oficiales (${benchmark.source || benchmark.official_source})`;
+  }
+}
+
+function initSupplyChat(data) {
+  const metrics = data.metrics || {};
+  const benchmark = data.benchmark || {};
+  const userAvg = metrics.user_monthly_avg ?? data.user_avg ?? 0;
+  const spainAvg = benchmark.national_avg_monthly ?? metrics.spain_monthly_avg ?? 0;
+
+  const chatTitle = document.getElementById('supply-chat-title');
+  if (chatTitle) chatTitle.innerText = `Perito IA de Facturas • ${data.label}`;
+
+  const chatContainer = document.getElementById('supply-chat-messages');
+  if (!chatContainer) return;
+
+  chatContainer.innerHTML = `
+    <div class="flex items-start gap-2.5">
+      <div class="w-7 h-7 rounded-lg bg-secondary/15 text-secondary flex items-center justify-center shrink-0 mt-0.5">
+        <span class="material-symbols-outlined text-[16px]">smart_toy</span>
+      </div>
+      <div class="bg-surface-container/70 border border-outline-variant/30 rounded-2xl p-3 text-xs leading-relaxed text-on-surface max-w-[90%]">
+        <p>¡Hola! Soy tu <strong>Auditor Especialista en Facturas de ${escapeHtml(data.label)}</strong>.</p>
+        <p class="mt-1.5 text-on-surface-variant">Tu gasto medio contabilizado es de <strong>€${fmt(userAvg)}/mes</strong> (frente a la media de hogares en España de <strong>€${fmt(spainAvg)}/mes</strong>).</p>
+        <p class="mt-1.5 text-on-surface-variant">Puedes <strong>adjuntar una nueva factura</strong> (icono 📎) para comparar tramos, cargos fijos o penalizaciones, o hacerme una consulta directa.</p>
+      </div>
+    </div>
+  `;
+}
+
+window.resetSupplyChat = function() {
+  supplyChatHistory = [];
+  removeSupplyAttachedBill();
+  if (currentSupplyData) {
+    initSupplyChat(currentSupplyData);
+  }
+};
+
+window.handleSupplyFileUpload = async function(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+
+  const badge = document.getElementById('supply-attached-bill-badge');
+  const badgeName = document.getElementById('supply-attached-bill-name');
+  const badgeStatus = document.getElementById('supply-attached-bill-status');
+
+  if (badge) {
+    badge.classList.remove('hidden');
+    badge.classList.add('flex');
+  }
+  if (badgeName) badgeName.innerText = file.name;
+  if (badgeStatus) {
+    badgeStatus.innerText = '(Leyendo documento...)';
+    badgeStatus.className = 'text-[10px] font-mono text-amber-400 font-semibold';
+  }
+
+  try {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const res = await fetch(`/api/recurrent/supply/${encodeURIComponent(currentSupplyKey)}/parse-bill`, {
+      method: 'POST',
+      body: formData
+    });
+    const data = await res.json();
+
+    if (data.success && data.text) {
+      currentAttachedSupplyBillText = data.text;
+      currentAttachedSupplyBillName = data.filename || file.name;
+      if (badgeStatus) {
+        badgeStatus.innerText = `(Factura procesada - ${data.pages || 1} pág.)`;
+        badgeStatus.className = 'text-[10px] font-mono text-primary font-semibold';
+      }
+
+      // Cambiar a la pestaña del mini-chat
+      switchSupplyModalTab('chat');
+
+      // Añadir aviso en el chat
+      appendSupplyChatNotice(`📄 **${escapeHtml(file.name)}** cargada correctamente (${data.chars_extracted} caracteres extraídos). Haz clic en enviar o pregúntame: *"Compara esta factura con mis recibos anteriores y dime si hay algún sobrecoste o error."*`);
+    } else {
+      throw new Error(data.error || 'No se pudo extraer texto del archivo');
+    }
+  } catch (err) {
+    console.error('Error parseando factura:', err);
+    alert('Error al leer la factura: ' + err.message);
+    removeSupplyAttachedBill();
+  } finally {
+    event.target.value = '';
+  }
+};
+
+window.removeSupplyAttachedBill = function() {
+  currentAttachedSupplyBillText = null;
+  currentAttachedSupplyBillName = null;
+  const badge = document.getElementById('supply-attached-bill-badge');
+  if (badge) {
+    badge.classList.add('hidden');
+    badge.classList.remove('flex');
+  }
+  const fileInput = document.getElementById('supply-file-input');
+  if (fileInput) fileInput.value = '';
+};
+
+function appendSupplyChatNotice(markdownText) {
+  const chatContainer = document.getElementById('supply-chat-messages');
+  if (!chatContainer) return;
+
+  const notice = document.createElement('div');
+  notice.className = "flex items-start gap-2.5";
+  notice.innerHTML = `
+    <div class="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center shrink-0 mt-0.5">
+      <span class="material-symbols-outlined text-[16px]">description</span>
+    </div>
+    <div class="bg-primary/10 border border-primary/20 rounded-2xl p-2.5 text-xs text-on-surface max-w-[90%]">
+      ${renderEnhancedMarkdown(markdownText)}
+    </div>
+  `;
+  chatContainer.appendChild(notice);
+  chatContainer.scrollTop = chatContainer.scrollHeight;
+}
+
+window.sendQuickSupplyPrompt = function(promptText) {
+  const input = document.getElementById('supply-chat-input');
+  if (input) {
+    input.value = promptText;
+    sendSupplyChatMessage();
+  }
+};
+
+window.sendSupplyChatMessage = async function() {
+  const input = document.getElementById('supply-chat-input');
+  if (!input) return;
+  const text = input.value.trim();
+  if (!text && !currentAttachedSupplyBillText) return;
+
+  input.value = '';
+  const messageToSend = text || "Analiza la factura adjunta y compárala con mis recibos históricos de este suministro.";
+
+  const chatContainer = document.getElementById('supply-chat-messages');
+  if (chatContainer) {
+    // Añadir mensaje de usuario
+    const userMsg = document.createElement('div');
+    userMsg.className = "flex items-start justify-end gap-2.5";
+    userMsg.innerHTML = `
+      <div class="bg-secondary/20 border border-secondary/30 text-on-surface rounded-2xl p-3 text-xs leading-relaxed max-w-[85%] font-medium">
+        ${escapeHtml(messageToSend)}
+        ${currentAttachedSupplyBillName ? `<div class="mt-1.5 text-[10px] font-mono text-secondary flex items-center gap-1"><span class="material-symbols-outlined text-[12px]">attachment</span>${escapeHtml(currentAttachedSupplyBillName)}</div>` : ''}
+      </div>
+      <div class="w-7 h-7 rounded-lg bg-surface-container text-on-surface flex items-center justify-center shrink-0 mt-0.5">
+        <span class="material-symbols-outlined text-[16px]">person</span>
+      </div>
+    `;
+    chatContainer.appendChild(userMsg);
+
+    // Indicador de escribiendo
+    const typing = document.createElement('div');
+    typing.id = 'supply-chat-typing';
+    typing.className = "flex items-center gap-2 text-xs font-mono text-secondary py-1";
+    typing.innerHTML = `<span class="animate-pulse">● ● ● Analizando consumo, histórico y tarifas oficiales...</span>`;
+    chatContainer.appendChild(typing);
+    chatContainer.scrollTop = chatContainer.scrollHeight;
+  }
+
+  // Deshabilitar botón enviar
+  const sendBtn = document.getElementById('btn-supply-chat-send');
+  if (sendBtn) sendBtn.disabled = true;
+
+  try {
+    const res = await fetch(`/api/recurrent/supply/${encodeURIComponent(currentSupplyKey)}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: messageToSend,
+        attached_doc_text: currentAttachedSupplyBillText,
+        history: supplyChatHistory
+      })
+    });
+    const data = await res.json();
+
+    const typingEl = document.getElementById('supply-chat-typing');
+    if (typingEl) typingEl.remove();
+
+    const aiReply = data.answer || data.reply;
+    if (data.success && aiReply) {
+      // Guardar en historial
+      supplyChatHistory.push({ role: 'user', content: messageToSend });
+      supplyChatHistory.push({ role: 'assistant', content: aiReply });
+
+      // Añadir mensaje de IA
+      if (chatContainer) {
+        const aiMsg = document.createElement('div');
+        aiMsg.className = "flex items-start gap-2.5";
+        aiMsg.innerHTML = `
+          <div class="w-7 h-7 rounded-lg bg-secondary/15 text-secondary flex items-center justify-center shrink-0 mt-0.5">
+            <span class="material-symbols-outlined text-[16px]">smart_toy</span>
+          </div>
+          <div class="bg-surface-container/80 border border-outline-variant/30 rounded-2xl p-3 text-xs leading-relaxed text-on-surface max-w-[90%] prose prose-invert prose-xs">
+            ${renderEnhancedMarkdown(aiReply)}
+          </div>
+        `;
+        chatContainer.appendChild(aiMsg);
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+      }
+    } else {
+      throw new Error(data.error || 'Respuesta vacía');
+    }
+  } catch (err) {
+    console.error('Error enviando mensaje al mini-chat:', err);
+    const typingEl = document.getElementById('supply-chat-typing');
+    if (typingEl) typingEl.remove();
+
+    if (chatContainer) {
+      const errMsg = document.createElement('div');
+      errMsg.className = "flex items-start gap-2.5";
+      errMsg.innerHTML = `
+        <div class="w-7 h-7 rounded-lg bg-error/15 text-error flex items-center justify-center shrink-0 mt-0.5">
+          <span class="material-symbols-outlined text-[16px]">error</span>
+        </div>
+        <div class="bg-error/10 border border-error/20 text-error rounded-2xl p-3 text-xs max-w-[85%]">
+          No se pudo completar el peritaje con IA: ${escapeHtml(err.message)}
+        </div>
+      `;
+      chatContainer.appendChild(errMsg);
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+  } finally {
+    if (sendBtn) sendBtn.disabled = false;
+  }
 };

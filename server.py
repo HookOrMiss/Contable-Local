@@ -45,6 +45,7 @@ from services.report_service import report_service
 from services.news_service import news_service
 from services.tool_service import tool_service
 from services.recurrent_service import recurrent_service
+from services.reminder_service import reminder_service
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("AuraServer")
@@ -1558,6 +1559,94 @@ async def handle_get_ai_forecast(request):
         logger.error(f"Error generando previsión con IA: {e}")
         return web.json_response({"success": False, "error": str(e)}, status=500)
 
+async def handle_get_supply_detail(request):
+    try:
+        key = request.match_info.get("key", "agua")
+        concept = request.query.get("concept")
+        loop = asyncio.get_event_loop()
+        data = await loop.run_in_executor(None, lambda: recurrent_service.get_supply_detail(key, concept))
+        return web.json_response(data)
+    except Exception as e:
+        logger.error(f"Error obteniendo detalle de suministro {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_supply_chat(request):
+    try:
+        key = request.match_info.get("key", "agua")
+        body = await request.json()
+        message = body.get("message", "Compara mi recibo con los anteriores y con la media en España.")
+        attachment_text = body.get("attachment_text") or body.get("attached_doc_text")
+        loop = asyncio.get_event_loop()
+        data = await loop.run_in_executor(None, lambda: recurrent_service.audit_supply_with_ai(key, message, attachment_text))
+        return web.json_response(data)
+    except Exception as e:
+        logger.error(f"Error en chat de suministro {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_supply_parse_bill(request):
+    try:
+        reader = await request.multipart()
+        field = await reader.next()
+        if not field or field.name != 'file':
+            return web.json_response({"success": False, "error": "No se recibió archivo 'file'"}, status=400)
+        
+        filename = field.filename or "factura.pdf"
+        file_bytes = await field.read()
+        
+        loop = asyncio.get_event_loop()
+        parsed = await loop.run_in_executor(None, lambda: document_parser.parse_file(file_bytes, filename))
+        return web.json_response(parsed)
+    except Exception as e:
+        logger.error(f"Error parseando factura de suministro {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_get_reminders_status(request):
+    try:
+        info = reminder_service.is_reminder_day()
+        settings = get_all_settings()
+        last_date = settings.get("last_bimonthly_reminder_date")
+        return web.json_response({
+            "success": True,
+            "reminder_info": info,
+            "last_notified_date": last_date,
+            "is_already_notified_today": (last_date == date.today().isoformat())
+        })
+    except Exception as e:
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_test_windows_notification(request):
+    try:
+        data = await request.json() if request.can_read_body else {}
+        force = data.get("force", True)
+        loop = asyncio.get_event_loop()
+        result = await loop.run_in_executor(None, lambda: reminder_service.check_and_send_scheduled_reminder(force=force))
+        return web.json_response(result)
+    except Exception as e:
+        logger.error(f"Error probando notificación de Windows {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_install_windows_task(request):
+    try:
+        loop = asyncio.get_event_loop()
+        result = await loop.run_in_executor(None, reminder_service.register_windows_task_scheduler)
+        return web.json_response(result)
+    except Exception as e:
+        logger.error(f"Error instalando tarea de Windows {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def background_reminder_worker(app):
+    logger.info("Monitor en segundo plano de recordatorios quincenales (Día 15 y Fin de mes) activo.")
+    try:
+        await asyncio.sleep(15) # Esperar a que la app termine de levantar
+        reminder_service.check_and_send_scheduled_reminder(force=False)
+        while True:
+            await asyncio.sleep(3600) # Comprobación cada 1 hora
+            reminder_service.check_and_send_scheduled_reminder(force=False)
+    except asyncio.CancelledError:
+        logger.info("Monitor de recordatorios quincenales detenido.")
+    except Exception as e:
+        logger.error(f"Error en worker de recordatorios: {e}")
+
 def create_app():
     app = web.Application()
 
@@ -1640,6 +1729,29 @@ def create_app():
     app.router.add_get("/api/recurrent/prediction", handle_get_expenses_prediction)
     app.router.add_post("/api/recurrent/ai-forecast", handle_get_ai_forecast)
     app.router.add_get("/api/recurrent/ai-forecast", handle_get_ai_forecast)
+    app.router.add_get("/api/recurrent/supply/{key}", handle_get_supply_detail)
+    app.router.add_post("/api/recurrent/supply/{key}/chat", handle_supply_chat)
+    app.router.add_post("/api/recurrent/supply/{key}/parse-bill", handle_supply_parse_bill)
+
+    app.router.add_get("/api/reminders/status", handle_get_reminders_status)
+    app.router.add_post("/api/reminders/test", handle_test_windows_notification)
+    app.router.add_post("/api/reminders/install-windows-task", handle_install_windows_task)
+
+    # Iniciar monitor de recordatorios quincenales en segundo plano
+    async def start_background_tasks(application):
+        application['reminder_task'] = asyncio.create_task(background_reminder_worker(application))
+
+    async def cleanup_background_tasks(application):
+        task = application.get('reminder_task')
+        if task:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+    app.on_startup.append(start_background_tasks)
+    app.on_cleanup.append(cleanup_background_tasks)
 
     # Servir archivos estáticos del frontend
     frontend_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontend")

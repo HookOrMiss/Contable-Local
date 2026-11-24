@@ -1166,6 +1166,210 @@
             </div>
           </div>
         </div>
+
+        <!-- MODAL: AUDITORÍA FORENSE DE SUMINISTRO & MINI-CHAT IA -->
+        <div id="modal-supply-detail" class="fixed inset-0 bg-surface-container-lowest/80 backdrop-blur-md z-50 flex items-center justify-center p-3 sm:p-4 hidden">
+          <div class="bg-surface-container-low border border-outline-variant/60 rounded-3xl w-full max-w-4xl p-5 sm:p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
+            <!-- Header -->
+            <div class="flex items-center justify-between border-b border-outline-variant/40 pb-3">
+              <div class="flex items-center gap-3">
+                <div id="supply-modal-icon-box" class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 shadow-sm">
+                  <span id="supply-modal-icon" class="material-symbols-outlined text-[24px]">water_drop</span>
+                </div>
+                <div class="flex flex-col">
+                  <div class="flex items-center gap-2">
+                    <h3 id="supply-modal-title" class="text-base font-bold text-on-surface">Auditoría de Agua</h3>
+                    <span id="supply-modal-category-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface-container border border-outline-variant/50 text-on-surface-variant font-semibold">Suministro</span>
+                  </div>
+                  <span class="text-[11px] text-on-surface-variant">Evolución histórica, benchmark oficial España (INE/CNMC) y auditor de facturas con IA</span>
+                </div>
+              </div>
+              <button onclick="closeSupplyAuditModal()" class="p-1.5 rounded-xl text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors cursor-pointer">
+                <span class="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </div>
+
+            <!-- Pestañas de Navegación del Modal -->
+            <div class="flex items-center gap-2 border-b border-outline-variant/30 pb-1">
+              <button id="supply-tab-btn-benchmark" onclick="switchSupplyModalTab('benchmark')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-primary/15 text-primary border border-primary/30 flex items-center gap-1.5 transition-all cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">analytics</span>
+                <span>Evolución & Media en España</span>
+              </button>
+              <button id="supply-tab-btn-chat" onclick="switchSupplyModalTab('chat')" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-on-surface-variant hover:text-on-surface hover:bg-surface-container flex items-center gap-1.5 transition-all cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">chat</span>
+                <span>Mini-Chat IA & Comparador de Recibos</span>
+                <span id="supply-chat-unread-dot" class="w-2 h-2 rounded-full bg-secondary hidden"></span>
+              </button>
+            </div>
+
+            <!-- VISTA 1: EVOLUCIÓN & COMPARATIVA CON ESPAÑA -->
+            <div id="supply-view-benchmark" class="flex flex-col gap-4">
+              <!-- Fila de Tarjetas Clave -->
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <!-- Tu Gasto Medio -->
+                <div class="p-3.5 rounded-2xl bg-surface-container/60 border border-outline-variant/40 flex flex-col gap-1">
+                  <span class="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant">Tu Gasto Medio Mensual</span>
+                  <div class="flex items-baseline gap-1">
+                    <span id="supply-metric-user-avg" class="text-xl font-bold font-mono text-on-surface">€0,00</span>
+                    <span class="text-[10px] text-on-surface-variant">/ mes</span>
+                  </div>
+                  <span id="supply-metric-last-receipt" class="text-[10px] font-mono text-on-surface-variant">Último recibo: €0,00</span>
+                </div>
+
+                <!-- Media Oficial en España -->
+                <div class="p-3.5 rounded-2xl bg-surface-container/60 border border-outline-variant/40 flex flex-col gap-1">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant">Media Oficial en España</span>
+                    <span class="text-[9px] font-mono text-primary font-semibold">INE / CNMC</span>
+                  </div>
+                  <div class="flex items-baseline gap-1">
+                    <span id="supply-metric-spain-avg" class="text-xl font-bold font-mono text-primary">€0,00</span>
+                    <span class="text-[10px] text-on-surface-variant">/ mes</span>
+                  </div>
+                  <span id="supply-metric-unit-cost" class="text-[10px] font-mono text-on-surface-variant">Tarifa referencia: ~1,85 €/m³</span>
+                </div>
+
+                <!-- Diagnóstico de Eficiencia -->
+                <div id="supply-efficiency-card" class="p-3.5 rounded-2xl bg-surface-container/60 border border-outline-variant/40 flex flex-col justify-between gap-1">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant">Diagnóstico de Tarifa</span>
+                    <span id="supply-efficiency-pill" class="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold">Calculando</span>
+                  </div>
+                  <span id="supply-efficiency-diff" class="text-sm font-bold font-mono text-on-surface">Diferencia: €0,00</span>
+                  <span id="supply-efficiency-desc" class="text-[10px] text-on-surface-variant leading-tight">Comparando con el estándar de hogares en España</span>
+                </div>
+              </div>
+
+              <!-- Barra visual comparativa: Tu Gasto vs Media España -->
+              <div class="p-3.5 rounded-2xl bg-surface-container/60 border border-outline-variant/40 flex flex-col gap-2">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-semibold text-on-surface flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-[16px] text-secondary">compare_arrows</span>
+                    <span>Comparativa Visual de Hogares en España</span>
+                  </span>
+                  <span id="supply-compare-text" class="text-[11px] font-mono text-on-surface-variant">Tu recibo vs Media nacional</span>
+                </div>
+                <div class="flex flex-col gap-1.5 text-xs font-mono">
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="text-on-surface">Tú: <strong id="supply-bar-user-val">€0,00</strong></span>
+                    <span class="text-on-surface-variant">Media España: <strong id="supply-bar-spain-val">€0,00</strong></span>
+                  </div>
+                  <div class="w-full bg-surface-container-high h-2.5 rounded-full overflow-hidden flex">
+                    <div id="supply-bar-user" class="h-full bg-secondary rounded-full transition-all duration-500" style="width: 50%;"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Bloque inferior de dos columnas: Gráfica de Variación en el Tiempo e Historial de Recibos -->
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <!-- Gráfica de Evolución Temporal -->
+                <div class="p-3.5 rounded-2xl bg-surface-container/60 border border-outline-variant/40 flex flex-col gap-2">
+                  <div class="flex items-center justify-between border-b border-outline-variant/30 pb-2">
+                    <span class="text-xs font-bold text-on-surface uppercase tracking-wide flex items-center gap-1.5">
+                      <span class="material-symbols-outlined text-[16px] text-amber-400">show_chart</span>
+                      <span>Variación de Recibos en el Tiempo</span>
+                    </span>
+                    <span class="text-[10px] font-mono text-on-surface-variant" id="supply-chart-months-count">Meses</span>
+                  </div>
+                  <div class="w-full h-44 relative">
+                    <canvas id="supplyTimelineChart"></canvas>
+                  </div>
+                </div>
+
+                <!-- Historial de Recibos Detectados -->
+                <div class="p-3.5 rounded-2xl bg-surface-container/60 border border-outline-variant/40 flex flex-col gap-2">
+                  <div class="flex items-center justify-between border-b border-outline-variant/30 pb-2">
+                    <span class="text-xs font-bold text-on-surface uppercase tracking-wide flex items-center gap-1.5">
+                      <span class="material-symbols-outlined text-[16px] text-primary">receipt</span>
+                      <span>Historial de Recibos Contabilizados</span>
+                    </span>
+                    <span class="text-[10px] font-mono text-on-surface-variant" id="supply-receipts-count">0 recibos</span>
+                  </div>
+                  <div class="overflow-y-auto max-h-44 flex flex-col gap-1.5 pr-1 divide-y divide-outline-variant/20" id="supply-receipts-list">
+                    <!-- Renderizado dinámicamente -->
+                  </div>
+                </div>
+              </div>
+
+              <!-- Consejos y optimización oficiales para este suministro -->
+              <div class="p-3.5 rounded-2xl bg-surface-container/60 border border-outline-variant/40 flex flex-col gap-2">
+                <span class="text-xs font-bold text-on-surface uppercase tracking-wide flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[16px] text-secondary">lightbulb</span>
+                  <span id="supply-tips-title">Medidas Recomendadas de Ahorro y Regulación en España</span>
+                </span>
+                <ul id="supply-tips-list" class="text-xs text-on-surface-variant space-y-1.5 list-disc list-inside leading-relaxed">
+                  <!-- Renderizado dinámicamente -->
+                </ul>
+              </div>
+            </div>
+
+            <!-- VISTA 2: MINI-CHAT IA FOCALIZADO & COMPARADOR DE RECIBOS -->
+            <div id="supply-view-chat" class="flex flex-col gap-3 hidden">
+              <!-- Banner superior del Mini-Chat -->
+              <div class="p-3 rounded-2xl bg-surface-container flex items-center justify-between gap-3 border border-outline-variant/40">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-8 h-8 rounded-xl bg-secondary/15 text-secondary flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-[18px]">smart_toy</span>
+                  </div>
+                  <div class="flex flex-col">
+                    <span class="text-xs font-bold text-on-surface" id="supply-chat-title">Perito IA de Facturas y Recibos</span>
+                    <span class="text-[10px] text-on-surface-variant">Compara tu nuevo recibo con los anteriores o audita tu tarifa</span>
+                  </div>
+                </div>
+                <button type="button" onclick="resetSupplyChat()" class="p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer" title="Limpiar conversación">
+                  <span class="material-symbols-outlined text-[16px]">refresh</span>
+                </button>
+              </div>
+
+              <!-- Contenedor del historial del Mini-Chat -->
+              <div id="supply-chat-messages" class="flex flex-col gap-3 p-3.5 rounded-2xl bg-surface-container-lowest/70 border border-outline-variant/40 min-h-[220px] max-h-[320px] overflow-y-auto">
+                <!-- Mensajes renderizados dinámicamente -->
+              </div>
+
+              <!-- Prompts Rápidos de 1 Clic -->
+              <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                <button type="button" onclick="sendQuickSupplyPrompt('¿Cómo está mi factura frente a la media española y qué tramo me conviene más?')" class="px-2.5 py-1 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/40 text-[10px] font-mono text-on-surface hover:text-secondary transition-colors shrink-0 cursor-pointer">
+                  ⚖️ Comparar con media en España
+                </button>
+                <button type="button" onclick="sendQuickSupplyPrompt('¿Por qué ha variado mi recibo y qué conceptos sospechosos debería revisar?')" class="px-2.5 py-1 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/40 text-[10px] font-mono text-on-surface hover:text-secondary transition-colors shrink-0 cursor-pointer">
+                  📈 Analizar variación y posibles sobrecostes
+                </button>
+                <button type="button" onclick="sendQuickSupplyPrompt('Dame 3 medidas directas para reducir este recibo en España sin perder calidad de vida.')" class="px-2.5 py-1 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/40 text-[10px] font-mono text-on-surface hover:text-secondary transition-colors shrink-0 cursor-pointer">
+                  💡 3 medidas de ahorro
+                </button>
+              </div>
+
+              <!-- Badge de Archivo Adjunto (Factura / Recibo subido) -->
+              <div id="supply-attached-bill-badge" class="hidden items-center justify-between px-3 py-1.5 rounded-xl bg-surface-container border border-secondary/40 text-xs">
+                <div class="flex items-center gap-2 truncate">
+                  <span class="material-symbols-outlined text-secondary text-[16px]">receipt_long</span>
+                  <span id="supply-attached-bill-name" class="font-medium text-on-surface truncate font-mono text-[11px]">factura.pdf</span>
+                  <span id="supply-attached-bill-status" class="text-[10px] font-mono text-secondary font-semibold">(Procesada)</span>
+                </div>
+                <button type="button" onclick="removeSupplyAttachedBill()" class="p-1 hover:text-error text-on-surface-variant transition-colors flex items-center cursor-pointer" title="Quitar archivo adjunto">
+                  <span class="material-symbols-outlined text-[14px]">close</span>
+                </button>
+              </div>
+
+              <!-- Barra de Entrada del Mini-Chat -->
+              <div class="flex items-center gap-2 p-2 rounded-2xl bg-surface-container border border-outline-variant/60">
+                <!-- Botón de Adjuntar Factura -->
+                <label class="p-2 text-on-surface-variant hover:text-secondary hover:bg-surface-container-high rounded-xl transition-colors cursor-pointer shrink-0 flex items-center justify-center" title="Adjuntar nueva factura en PDF, imagen o texto para compararla con las anteriores">
+                  <span class="material-symbols-outlined text-[20px]">attach_file</span>
+                  <input type="file" id="supply-file-input" accept=".pdf,.png,.jpg,.jpeg,.csv,.txt" class="hidden" onchange="handleSupplyFileUpload(event)"/>
+                </label>
+
+                <!-- Input de texto -->
+                <input type="text" id="supply-chat-input" placeholder="Pregunta sobre tu recibo o compara una nueva factura..." class="w-full bg-transparent border-none outline-none text-xs text-on-surface placeholder:text-on-surface-variant/60 px-1 py-1" onkeydown="if(event.key==='Enter') sendSupplyChatMessage()"/>
+
+                <!-- Botón Enviar -->
+                <button type="button" id="btn-supply-chat-send" onclick="sendSupplyChatMessage()" class="w-8 h-8 rounded-xl bg-secondary text-on-secondary hover:bg-secondary/90 flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]">send</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- ========================================== -->
@@ -1763,6 +1967,39 @@
                   <span>Importar JSON</span>
                   <input type="file" id="input-import-backup" accept=".json" class="hidden"/>
                 </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 5: Recordatorios Quincenales del Sistema (Día 15 y Fin de Mes) -->
+          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-xl bg-secondary/15 flex items-center justify-center text-secondary">
+                <span class="material-symbols-outlined text-[22px]">notifications_active</span>
+              </div>
+              <div class="flex flex-col">
+                <h3 class="text-sm font-semibold text-on-surface">Recordatorios Quincenales de Actualización</h3>
+                <span class="text-[11px] font-mono text-secondary">Día 15 y Último día de cada mes</span>
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-2 pt-2 border-t border-outline-variant/40">
+              <p class="text-xs text-on-surface-variant leading-relaxed">
+                Recibe avisos nativos en el panel de notificaciones de Windows para actualizar tus movimientos, extractos e inversiones a mitad y cierre de mes, <strong class="text-on-surface">incluso sin tener la app abierta</strong>.
+              </p>
+              <div class="flex flex-col sm:flex-row gap-2.5 mt-2">
+                <button type="button" onclick="testWindowsNotificationNow()" class="flex-1 py-2 px-3 rounded-xl bg-secondary/15 hover:bg-secondary/25 text-secondary border border-secondary/30 text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+                  <span class="material-symbols-outlined text-[16px]">notifications</span>
+                  <span>Probar Notificación Windows</span>
+                </button>
+                <button type="button" onclick="installWindowsSchedulerTask()" class="flex-1 py-2 px-3 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface border border-outline-variant/60 text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+                  <span class="material-symbols-outlined text-[16px]">schedule</span>
+                  <span>Programar en Windows (sin abrir app)</span>
+                </button>
+              </div>
+              <div id="reminders-setting-status" class="text-[10px] font-mono text-on-surface-variant mt-1 flex items-center gap-1">
+                <span class="material-symbols-outlined text-[13px] text-primary">check_circle</span>
+                <span>Monitor en segundo plano activo cada hora</span>
               </div>
             </div>
           </div>
