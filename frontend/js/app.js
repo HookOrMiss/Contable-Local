@@ -8221,22 +8221,47 @@ let supplyChatHistory = [];
 
 function detectSupplyKey(concept, category) {
   const text = `${concept || ''} ${category || ''}`.toLowerCase();
-  if (text.includes('agua') || text.includes('emasesa') || text.includes('canal') || text.includes('aqualia') || text.includes('agbar')) {
-    return 'agua';
+
+  // 1. Alquiler / Vivienda / Hipoteca
+  if (text.includes('alquiler') || text.includes('renta') || text.includes('vivienda') || text.includes('arrendamiento') || text.includes('hipoteca') || text.includes('casero') || text.includes('inmobiliaria')) {
+    return 'alquiler';
   }
-  if (text.includes('luz') || text.includes('electric') || text.includes('iberdrola') || text.includes('endesa') || text.includes('naturgy') || text.includes('energia') || text.includes('totalenergies')) {
-    return 'luz';
-  }
-  if (text.includes('gas') || text.includes('butano') || text.includes('repsol gas') || text.includes('calefaccion')) {
-    return 'gas';
-  }
-  if (text.includes('fibra') || text.includes('internet') || text.includes('telefono') || text.includes('movil') || text.includes('telecom') || text.includes('vodafone') || text.includes('orange') || text.includes('movistar') || text.includes('digi') || text.includes('o2')) {
+
+  // 2. Wifi, Fibra, Internet & Telefonía móvil
+  const telecomKeywords = [
+    'wifi', 'wi-fi', 'fibra', 'internet', 'telefono', 'teléfono', 'movil', 'móvil', 
+    'telecom', 'digi', 'pepephone', 'o2', 'vodafone', 'orange', 'movistar', 
+    'masmovil', 'másmóvil', 'yoigo', 'lowi', 'finetwork', 'simyo', 'jazztel', 'adsl'
+  ];
+  if (telecomKeywords.some(k => text.includes(k))) {
     return 'telecom';
   }
-  if (text.includes('super') || text.includes('mercadona') || text.includes('carrefour') || text.includes('dia') || text.includes('lidl') || text.includes('alimentacion') || text.includes('comida') || text.includes('alcampo') || text.includes('eroski')) {
+
+  // 3. Luz & Electricidad
+  if (text.includes('luz') || text.includes('electric') || text.includes('iberdrola') || text.includes('endesa') || text.includes('naturgy') || text.includes('energia') || text.includes('energía') || text.includes('totalenergies') || text.includes('holaluz') || text.includes('curenergia')) {
+    return 'luz';
+  }
+
+  // 4. Gas & Calefacción
+  if (text.includes('gas') || text.includes('butano') || text.includes('repsol gas') || text.includes('calefaccion') || text.includes('calefacción') || text.includes('bombona')) {
+    return 'gas';
+  }
+
+  // 5. Agua & Saneamiento
+  if (text.includes('agua') || text.includes('emasesa') || text.includes('canal') || text.includes('aqualia') || text.includes('agbar') || text.includes('sorea') || text.includes('hidralia') || text.includes('facsa')) {
+    return 'agua';
+  }
+
+  // 6. Alimentación & Supermercado
+  if (text.includes('super') || text.includes('mercadona') || text.includes('carrefour') || text.includes('dia') || text.includes('lidl') || text.includes('alimentacion') || text.includes('alimentación') || text.includes('comida') || text.includes('alcampo') || text.includes('eroski') || text.includes('consum') || text.includes('aldi')) {
     return 'alimentacion';
   }
-  return 'agua';
+
+  // Fallback inteligente según categoría
+  if ((category || '').toLowerCase().includes('vivienda')) return 'alquiler';
+  if ((category || '').toLowerCase().includes('suscripciones')) return 'telecom';
+
+  return 'alquiler';
 }
 
 window.openSupplyAuditModal = async function(supplyKey, customConcept = '') {
@@ -8291,6 +8316,19 @@ window.closeSupplyAuditModal = function() {
     supplyTimelineChartInstance = null;
   }
 };
+
+// Cerrar modales de gastos recurrentes al hacer clic fuera del contenido
+['modal-supply-detail', 'modal-ai-forecast'].forEach(modalId => {
+  const el = document.getElementById(modalId);
+  if (el) {
+    el.addEventListener('click', (e) => {
+      if (e.target === el) {
+        if (modalId === 'modal-supply-detail') window.closeSupplyAuditModal();
+        else if (modalId === 'modal-ai-forecast') window.closeAiForecastModal();
+      }
+    });
+  }
+});
 
 window.switchSupplyModalTab = function(tab) {
   const btnBench = document.getElementById('supply-tab-btn-benchmark');
@@ -8381,7 +8419,10 @@ function renderSupplyDetailModal(data) {
   if (elAnnualBaseline) elAnnualBaseline.innerText = `Anual: €${fmt(spainAnnualAvg)}`;
 
   const elSpainBadge = document.getElementById('supply-metric-spain-badge');
-  if (elSpainBadge) elSpainBadge.innerText = `INE/CNMC • ${seasonalMonth}`;
+  if (elSpainBadge) {
+    const src = benchmark.source ? benchmark.source.split('/')[0].split('(')[0].trim() : 'Media Oficial';
+    elSpainBadge.innerText = `${src} • ${seasonalMonth}`;
+  }
 
   const elSeasonText = document.getElementById('supply-metric-season-text');
   if (elSeasonText) {

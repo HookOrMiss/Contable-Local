@@ -55,40 +55,58 @@ MONTH_NAMES_ES = {
     "09": "Septiembre", "10": "Octubre", "11": "Noviembre", "12": "Diciembre"
 }
 
-# Benchmarks oficiales de referencia en España (INE, CNMC, IDAE, OCU)
+# Benchmarks oficiales de referencia en España (INE, CNMC, IDAE, MITMA, AEAS, Sedigas)
 SPAIN_BENCHMARKS = {
+    "alquiler": {
+        "label": "Alquiler / Vivienda",
+        "icon": "home",
+        "color": "#6366f1",
+        "national_avg_monthly": 780.00,
+        "unit_metric": "€/mes vivienda habitual",
+        "avg_unit_cost": 11.20,
+        "typical_consumption": "Vivienda en arrendamiento habitual (media nacional MITMA: ~780 €/m; ciudades medianas: 450-550 €/m; capitales: 850-1.300 €/m)",
+        "rate_structure": "Renta pactada según contrato LAU (actualización anual vinculada por ley al IPC/IRAV) + comunidad/IBI según pacto",
+        "common_suppliers": ["Propietarios particulares", "Inmobiliarias", "Socimis", "Vivienda pública / VPO"],
+        "source": "Ministerio de Vivienda / MITMA (Sistema Estatal de Precios de Alquiler) e INE",
+        "optimization_tips": [
+            "Regla del Banco de España: la renta del alquiler no debe sobrepasar el 30%-35% de los ingresos netos familiares.",
+            "Aplica la deducción por alquiler de vivienda habitual en tu declaración de IRPF autonómica (ahorro de hasta un 10%-15% anual según tu edad y CCAA).",
+            "Verifica que la fianza obligatoria de 1 mes esté legalmente depositada en el organismo público autonómico (ej. AVRA en Andalucía, IVIMA en Madrid).",
+            "Si tienes los suministros a tu nombre y cumples los requisitos de renta, puedes solicitar el Bono Social Eléctrico para reducir tu factura de luz entre un 40% y 80%."
+        ]
+    },
     "agua": {
-        "label": "Agua",
+        "label": "Agua & Saneamiento",
         "icon": "water_drop",
         "color": "#38bdf8",
-        "national_avg_monthly": 19.10,
+        "national_avg_monthly": 19.80,
         "unit_metric": "€/m³",
-        "avg_unit_cost": 1.85,
-        "typical_consumption": "110-130 litros/persona/día (~3,5 m³/mes por habitante)",
-        "rate_structure": "Cuota fija de servicio + bloques de consumo progresivo + saneamiento/alcantarillado",
-        "common_suppliers": ["Aqualia", "Canal de Isabel II", "Aigües de Barcelona (Agbar)", "Emasesa", "Hidralia", "Facsa"],
-        "source": "INE / Asociación Española de Abastecimientos de Agua y Saneamiento (AEAS)",
+        "avg_unit_cost": 2.07,
+        "typical_consumption": "133 litros/persona/día (~3,5-4 m³/mes por habitante según INE, ~9,5 m³/mes por hogar medio de 2,4 personas)",
+        "rate_structure": "Cuota fija de servicio + bloques de consumo progresivo (más caro por tramos) + canon de saneamiento y depuración + IVA (10%)",
+        "common_suppliers": ["Aqualia (FCC)", "Canal de Isabel II", "Aigües de Barcelona (Agbar)", "Emasesa", "Hidralia", "Facsa"],
+        "source": "INE (Estadística de Suministro de Agua) / AEAS (Asociación Española de Abastecimientos de Agua y Saneamiento)",
         "optimization_tips": [
-            "Comprueba fugas invisibles: anota el contador antes de acostarte y verifica si ha corrido sin usar agua.",
-            "Instala reductores de caudal o aireadores en grifos y alcachofas (ahorro de hasta un 40-50% de agua).",
-            "Verifica si te están aplicando cuotas de mantenimiento de contador o seguros no solicitados.",
-            "Si conviven más personas en el hogar, solicita a tu compañía ampliar los m³ del tramo básico bonificado."
+            "Comprueba fugas invisibles: anota el contador antes de acostarte y verifica si ha corrido sin usar agua por la noche.",
+            "Instala reductores de caudal o aireadores en grifos y alcachofas (ahorro directo de hasta un 40% de consumo de agua).",
+            "Verifica si te están aplicando cuotas de mantenimiento de contador, seguros o conceptos no regulados.",
+            "Si sois más miembros empadronados en la vivienda, solicita a tu suministradora ampliar los m³ del tramo básico bonificado."
         ]
     },
     "luz": {
         "label": "Luz & Electricidad",
         "icon": "bolt",
         "color": "#fbbf24",
-        "national_avg_monthly": 58.40,
+        "national_avg_monthly": 62.50,
         "unit_metric": "€/kWh",
-        "avg_unit_cost": 0.15,
-        "typical_consumption": "250-290 kWh/mes (hogar medio de 2-3 personas)",
-        "rate_structure": "Término de potencia (€/kW/año) + Término de energía consumida (€/kWh en tramos punta/llano/valle) + Alquiler contador + Impuesto eléctrico + IVA",
+        "avg_unit_cost": 0.155,
+        "typical_consumption": "240-280 kWh/mes (hogar medio de 2-3 personas, potencia contratada media 4,0 kW)",
+        "rate_structure": "Término fijo de potencia (€/kW/año) + Término de energía consumida (€/kWh en tramos punta/llano/valle) + Alquiler de contador + Impuesto Eléctrico (3,8%-5,11%) + IVA (21%)",
         "common_suppliers": ["Iberdrola", "Endesa", "Naturgy", "TotalEnergies", "Curenergía (PVPC)", "Energía XXI", "Repsol", "Holaluz"],
-        "source": "Comisión Nacional de los Mercados y la Competencia (CNMC) / Red Eléctrica de España",
+        "source": "Comisión Nacional de los Mercados y la Competencia (CNMC) / Red Eléctrica de España (REE)",
         "optimization_tips": [
-            "Ajusta la potencia contratada: revisa el pico de potencia real (maxímetro) en la web de tu distribuidora (i-DE, E-Redes, UFD). Bajar 1 kW ahorra ~45 €/año.",
-            "Revisa si tu tarifa de mercado libre supera el precio del PVPC regulado o si incluye servicios de mantenimiento innecesarios.",
+            "Ajusta la potencia contratada: revisa el pico de potencia máxima real (maxímetro) en la web de tu distribuidora (i-DE, E-Redes, UFD). Bajar 1 kW ahorra ~45 €/año.",
+            "Revisa si tu tarifa de mercado libre supera el precio de referencia del PVPC regulado o si incluye servicios de mantenimiento innecesarios.",
             "Aprovecha las horas valle (fines de semana completos y de 00:00 a 08:00 h) para electrodomésticos intensivos.",
             "Comprueba si cumples los requisitos para solicitar el Bono Social Eléctrico (descuento del 40% al 80%)."
         ]
@@ -97,31 +115,31 @@ SPAIN_BENCHMARKS = {
         "label": "Gas & Calefacción",
         "icon": "local_fire_department",
         "color": "#f87171",
-        "national_avg_monthly": 42.50,
+        "national_avg_monthly": 45.00,
         "unit_metric": "€/kWh",
-        "avg_unit_cost": 0.06,
-        "typical_consumption": "350-500 kWh/mes en invierno con calefacción / ~1 bombona cada 45 días sin calefacción",
+        "avg_unit_cost": 0.065,
+        "typical_consumption": "Hogar con calefacción a gas: 500-800 kWh/mes en invierno (~70-110 €/mes) / Solo agua caliente y cocina: ~150 kWh/mes (~18-22 €/mes)",
         "rate_structure": "Término fijo mensual + Término de energía por kWh (con factor de conversión m³ a kWh)",
         "common_suppliers": ["Naturgy", "Endesa Gas", "Iberdrola Clientes", "TotalEnergies", "Comercializadora Regulada Gas (TUR)"],
         "source": "Sedigas / CNMC Panel de Hogares",
         "optimization_tips": [
-            "Contrata la Tarifa de Último Recurso (TUR de Gas): está intervenida por ley y suele ser un 30-50% más barata que el mercado libre.",
-            "Regula el termostato a 20-21 °C de día y 16-17 °C de noche. Cada grado extra aumenta el consumo un 7-10%.",
+            "Contrata la Tarifa de Último Recurso (TUR de Gas): está intervenida por ley y suele ser un 30-50% más económica que el mercado libre.",
+            "Regula el termostato a 20-21 °C de día y 16-17 °C de noche. Cada grado adicional incrementa el consumo un 7-10%.",
             "Purga los radiadores al inicio del otoño para eliminar bolsas de aire.",
             "Revisa la presión de la caldera en frío (debe situarse entre 1,2 y 1,5 bar)."
         ]
     },
     "alimentacion": {
-        "label": "Alimentación",
+        "label": "Alimentación & Despensa",
         "icon": "shopping_cart",
         "color": "#4edea3",
-        "national_avg_monthly": 395.00,
-        "unit_metric": "€/persona/mes",
+        "national_avg_monthly": 444.00,
+        "unit_metric": "€/mes hogar medio",
         "avg_unit_cost": 210.0,
-        "typical_consumption": "Hogar medio de 2 personas: ~380-450 €/mes",
-        "rate_structure": "Gasto discrecional y recurrente variable",
-        "common_suppliers": ["Mercadona", "Carrefour", "Lidl", "Dia", "Alcampo", "Eroski", "Aldi"],
-        "source": "INE - Encuesta de Presupuestos Familiares",
+        "typical_consumption": "Cesta de la compra familiar (hogar medio 2,4 personas según INE): ~420-480 €/mes (o ~190-220 €/persona/mes)",
+        "rate_structure": "Gasto recurrente de consumo básico en supermercados y alimentación",
+        "common_suppliers": ["Mercadona", "Carrefour", "Lidl", "Dia", "Alcampo", "Eroski", "Aldi", "Consum"],
+        "source": "INE - Encuesta de Presupuestos Familiares (EPF)",
         "optimization_tips": [
             "Planifica menús semanales antes de comprar para evitar compras impulsivas y desperdicio.",
             "Prioriza marcas de distribución / marca blanca en alimentos básicos (ahorro de hasta un 25-35%).",
@@ -129,20 +147,20 @@ SPAIN_BENCHMARKS = {
         ]
     },
     "telecom": {
-        "label": "Internet & Telefonía",
+        "label": "Fibra, Wifi & Telefonía",
         "icon": "wifi",
         "color": "#a78bfa",
-        "national_avg_monthly": 39.90,
+        "national_avg_monthly": 44.50,
         "unit_metric": "€/mes paquete fibra+móvil",
-        "avg_unit_cost": 39.90,
-        "typical_consumption": "Fibra 300-600 Mbps + 1-2 líneas móviles con datos",
-        "rate_structure": "Cuota fija mensual convergente",
-        "common_suppliers": ["Digi", "O2", "Pepephone", "Vodafone", "Movistar", "Orange", "MásMóvil", "Simyo"],
-        "source": "CNMC - Panel de Hogares Telecomunicaciones",
+        "avg_unit_cost": 44.50,
+        "typical_consumption": "Fibra óptica 300-600 Mbps + móvil con datos ilimitados (Low-Cost Digi/O2/Pepephone: 20-33€ | Operadores tradicionales: 55-75€)",
+        "rate_structure": "Cuota fija mensual convergente (tarifa plana sin componente de estacionalidad)",
+        "common_suppliers": ["Digi", "O2", "Pepephone", "Vodafone", "Movistar", "Orange", "MásMóvil", "Lowi", "Simyo", "Finetwork", "Yoigo"],
+        "source": "CNMC - Panel de Hogares Telecomunicaciones (Informe Trimestral)",
         "optimization_tips": [
-            "Revisa si pagas por servicios de TV, paquetes de datos ilimitados innecesarios o líneas que no usas.",
-            "Operadores low-cost (Digi, O2, Simyo, Pepephone) ofrecen fibra + móvil por 30-35 €/mes con misma cobertura.",
-            "Revisa tu factura para evitar cargos de roaming accidental o suscripciones a SMS premium."
+            "Operadores low-cost (Digi, O2, Simyo, Pepephone, Lowi, Finetwork) ofrecen fibra + móvil desde 20-30 €/mes utilizando exactamente las mismas redes (Movistar, Orange, Vodafone).",
+            "Revisa si pagas por servicios de TV, paquetes de datos ilimitados innecesarios o líneas suplementarias sin uso.",
+            "Comprueba tu velocidad contratada: para teletrabajo y streaming 4K, 300-500 Mbps es óptimo y mucho más económico que 1 Gbps."
         ]
     }
 }
@@ -150,6 +168,10 @@ SPAIN_BENCHMARKS = {
 # Factores de estacionalidad mensual para España (Ene..Dic / 12 meses)
 # Representan el multiplicador respecto a la media anual (1.0 = media anual)
 SPAIN_SEASONALITY = {
+    "alquiler": {
+        "weights": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+        "explanation": "El alquiler se rige por contratos anuales fijos LAU con renta pactada continua sin estacionalidad climática."
+    },
     "agua": {
         # Mayor consumo en verano: olas de calor, piscinas, duchas frecuentes, riego
         "weights": [0.93, 0.92, 0.94, 0.95, 0.98, 1.10, 1.20, 1.22, 1.08, 0.96, 0.94, 0.93],
@@ -649,28 +671,59 @@ class RecurrentService:
         all_expenses = [dict(r) for r in cursor.fetchall()]
         conn.close()
 
-        # Filtrar movimientos de este suministro
+        # Filtrar movimientos de este suministro o partida recurrente
         matched_txs = []
         monthly_map: Dict[str, float] = {}
 
         for t in all_expenses:
-            desc = t.get("description", "") or ""
-            cat = t.get("category", "") or ""
-            c_type = classify_variable_expense(desc, cat)
-
-            is_match = False
+            desc = (t.get("description", "") or "").lower()
+            cat = (t.get("category", "") or "").lower()
             amt = float(t.get("amount", 0.0))
+            is_match = False
 
-            if key in ["agua", "luz", "gas", "alimentacion"]:
-                if c_type == key:
+            if key == "alquiler":
+                alquiler_kws = ["alquiler", "arrendamiento", "renta", "hipoteca", "casero", "inmobiliaria"]
+                if cat in ["vivienda", "alquiler", "hipoteca"] or any(k in desc for k in alquiler_kws):
                     is_match = True
-                elif c_type == "split_luz_gas" and key in ["luz", "gas"]:
+            elif key == "telecom" or key in ["wifi", "fibra", "internet"]:
+                if "alsa" in desc:
+                    is_match = False
+                else:
+                    telecom_kws = [
+                        "digi", "vodafone", "orange", "movistar", "telefonica", "telefónica", 
+                        "o2", "pepephone", "yoigo", "masmovil", "másmóvil", "finetwork", 
+                        "lowi", "simyo", "jazztel", "wifi", "wi-fi", "fibra", "telecom", 
+                        "adsl", "linea movil", "línea móvil", "tarifa movil"
+                    ]
+                    if any(k in desc for k in telecom_kws) or cat in ["telecom", "comunicaciones", "internet"] or ("suscripciones" in cat and any(k in desc for k in ["digi", "o2", "fibra", "movil", "móvil"])):
+                        is_match = True
+            elif key == "luz":
+                luz_kws = ["endesa", "iberdrola", "naturgy", "holaluz", "totalenergies", "luz", "electricidad", "recibo luz", "energia", "energía", "curenergia", "repsol luz"]
+                if any(k in desc for k in luz_kws):
+                    is_match = True
+                elif "gas y luz" in desc or "luz y gas" in desc:
                     is_match = True
                     amt = round(amt / 2.0, 2)
+            elif key == "gas":
+                gas_kws = ["gas natural", "gas butano", "butano", "bombona", "naturgy gas", "madrileña red", "repsol gas", "cepsa gas", "recibo gas", "calefaccion gas", "calefacción", "tur gas"]
+                if any(k in desc for k in gas_kws):
+                    is_match = True
+                elif "gas y luz" in desc or "luz y gas" in desc:
+                    is_match = True
+                    amt = round(amt / 2.0, 2)
+            elif key == "agua":
+                agua_kws = ["agua", "aqualia", "canal de isabel", "canal isabel", "aguas", "emasesa", "aqualogy", "agbar", "sorea", "hidralia", "facsa", "recibo agua"]
+                if any(k in desc for k in agua_kws):
+                    is_match = True
+            elif key == "alimentacion":
+                super_kws = ["mercadona", "carrefour", "dia retail", "dia 2", "lidl", "alcampo", "eroski", "consum", "supermercado", "hipercor", "bonpreu", "alimerka", "froiz", "aldi", "spar", "coviran", "covirán", "panaderia", "fruteria", "carniceria", "comida", "alimentos", "alimentacion", "alimentación"]
+                if cat in ["alimentación", "alimentacion", "supermercado"] or any(k in desc for k in super_kws):
+                    is_match = True
             else:
-                # Búsqueda por texto o concepto personalizado
+                # Búsqueda por concepto personalizado
                 search_term = (custom_concept or key).lower()
-                if search_term in desc.lower() or search_term in cat.lower():
+                tokens = [tk for tk in re.split(r'[\s/,\-_]+', search_term) if len(tk) >= 3 and tk not in ['recibo', 'pago', 'cuota', 'para']]
+                if any(tk in desc or tk in cat for tk in tokens) if tokens else (search_term in desc or search_term in cat):
                     is_match = True
 
             if is_match:
