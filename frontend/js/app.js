@@ -8859,11 +8859,10 @@ window.openInvestmentSimulatorModal = function(options = {}) {
   if (options.preset && BUILTIN_SIM_PRESETS[options.preset]) {
     applySimulationPreset(options.preset);
   } else if (options.initial_a !== undefined) {
-    setSliderVal('sim-slider-initial-a', options.initial_a);
-    if (options.monthly_a !== undefined) setSliderVal('sim-slider-monthly-a', options.monthly_a);
-    if (options.rate_a !== undefined) setSliderVal('sim-slider-rate-a', options.rate_a);
-    if (options.years !== undefined) setSliderVal('sim-slider-years', options.years);
-    updateSimulatorSliderLabels();
+    setSimulatorParam('initial-a', options.initial_a);
+    if (options.monthly_a !== undefined) setSimulatorParam('monthly-a', options.monthly_a);
+    if (options.rate_a !== undefined) setSimulatorParam('rate-a', options.rate_a);
+    if (options.years !== undefined) setSimulatorParam('years', options.years);
     updateInvestmentSimulation();
   } else {
     // Aplicar preset actual o boglehead por defecto
@@ -8914,19 +8913,37 @@ function getSliderVal(id, fallback = 0) {
   return el ? parseFloat(el.value) || fallback : fallback;
 }
 
+function setSimulatorParam(key, val) {
+  setSliderVal(`sim-slider-${key}`, val);
+  const numEl = document.getElementById(`sim-num-${key}`);
+  if (numEl) numEl.value = val;
+}
+
 window.applySimulationPreset = function(presetKey) {
   currentActivePresetKey = presetKey;
   const p = BUILTIN_SIM_PRESETS[presetKey];
   if (!p) return;
 
-  setSliderVal('sim-slider-initial-a', p.initial_a);
-  setSliderVal('sim-slider-initial-b', p.initial_b);
-  setSliderVal('sim-slider-monthly-a', p.monthly_a);
-  setSliderVal('sim-slider-monthly-b', p.monthly_b);
-  setSliderVal('sim-slider-rate-a', p.rate_a);
-  setSliderVal('sim-slider-rate-b', p.rate_b);
-  setSliderVal('sim-slider-years', p.years);
-  setSliderVal('sim-slider-inflation', p.inflation);
+  setSimulatorParam('initial-a', p.initial_a);
+  setSimulatorParam('initial-b', p.initial_b);
+  setSimulatorParam('monthly-a', p.monthly_a);
+  setSimulatorParam('monthly-b', p.monthly_b);
+  setSimulatorParam('rate-a', p.rate_a);
+  setSimulatorParam('rate-b', p.rate_b);
+  setSimulatorParam('years', p.years);
+  setSimulatorParam('inflation', p.inflation);
+
+  // Asegurar que ambos bloques se marquen activos si estaban desactivados
+  const toggleA = document.getElementById('sim-toggle-block-a');
+  const toggleB = document.getElementById('sim-toggle-block-b');
+  if (toggleA && !toggleA.checked) {
+    toggleA.checked = true;
+    window.toggleSimulatorBlock('a', true);
+  }
+  if (toggleB && !toggleB.checked) {
+    toggleB.checked = true;
+    window.toggleSimulatorBlock('b', true);
+  }
 
   // Actualizar estilos de los botones de preset
   const presetBtns = document.querySelectorAll('.sim-preset-btn');
@@ -8938,55 +8955,65 @@ window.applySimulationPreset = function(presetKey) {
     }
   });
 
-  updateSimulatorSliderLabels();
+  const yearsLabel = document.getElementById('sim-chart-years-label');
+  if (yearsLabel) yearsLabel.innerText = `${p.years}`;
+
   updateInvestmentSimulation();
 };
 
-function updateSimulatorSliderLabels() {
-  const initialA = getSliderVal('sim-slider-initial-a');
-  const monthlyA = getSliderVal('sim-slider-monthly-a');
-  const rateA = getSliderVal('sim-slider-rate-a');
+window.onSimulatorSliderChange = function(numInputId, value) {
+  const numInput = document.getElementById(numInputId);
+  if (numInput) numInput.value = value;
 
-  const initialB = getSliderVal('sim-slider-initial-b');
-  const monthlyB = getSliderVal('sim-slider-monthly-b');
-  const rateB = getSliderVal('sim-slider-rate-b');
+  if (numInputId === 'sim-num-years') {
+    const yearsLabel = document.getElementById('sim-chart-years-label');
+    if (yearsLabel) yearsLabel.innerText = `${value}`;
+  }
 
-  const years = getSliderVal('sim-slider-years');
-  const infl = getSliderVal('sim-slider-inflation');
+  updateInvestmentSimulation();
+};
 
-  const setT = (id, txt) => { const el = document.getElementById(id); if (el) el.innerText = txt; };
+window.onSimulatorNumInputChange = function(sliderId, value) {
+  const slider = document.getElementById(sliderId);
+  if (slider) slider.value = value;
 
-  setT('sim-val-initial-a', `€${fmt(initialA)}`);
-  setT('sim-val-monthly-a', `€${fmt(monthlyA)}`);
-  setT('sim-val-rate-a', `${rateA.toFixed(1)}%`);
+  if (sliderId === 'sim-slider-years') {
+    const yearsLabel = document.getElementById('sim-chart-years-label');
+    if (yearsLabel) yearsLabel.innerText = `${value}`;
+  }
 
-  setT('sim-val-initial-b', `€${fmt(initialB)}`);
-  setT('sim-val-monthly-b', `€${fmt(monthlyB)}`);
-  setT('sim-val-rate-b', `${rateB.toFixed(1)}%`);
+  updateInvestmentSimulation();
+};
 
-  setT('sim-val-years', `${years} años`);
-  setT('sim-val-inflation', `${infl.toFixed(1)}%`);
-
-  const yearsLabel = document.getElementById('sim-chart-years-label');
-  if (yearsLabel) yearsLabel.innerText = `${years}`;
-}
-
-window.onSimulatorSliderChange = function() {
-  updateSimulatorSliderLabels();
+window.toggleSimulatorBlock = function(blockKey, isChecked) {
+  const controls = document.getElementById(`sim-controls-block-${blockKey}`);
+  if (controls) {
+    if (isChecked) {
+      controls.classList.remove('opacity-35', 'pointer-events-none');
+    } else {
+      controls.classList.add('opacity-35', 'pointer-events-none');
+    }
+  }
   updateInvestmentSimulation();
 };
 
 window.updateInvestmentSimulation = function() {
-  const initialA = getSliderVal('sim-slider-initial-a', 0);
-  const monthlyA = getSliderVal('sim-slider-monthly-a', 0);
-  const rateA = getSliderVal('sim-slider-rate-a', 0);
+  const isBlockAActive = document.getElementById('sim-toggle-block-a')?.checked ?? true;
+  const isBlockBActive = document.getElementById('sim-toggle-block-b')?.checked ?? true;
 
-  const initialB = getSliderVal('sim-slider-initial-b', 0);
-  const monthlyB = getSliderVal('sim-slider-monthly-b', 0);
-  const rateB = getSliderVal('sim-slider-rate-b', 0);
+  const initialA = isBlockAActive ? getSliderVal('sim-slider-initial-a', 0) : 0;
+  const monthlyA = isBlockAActive ? getSliderVal('sim-slider-monthly-a', 0) : 0;
+  const rateA = isBlockAActive ? getSliderVal('sim-slider-rate-a', 0) : 0;
+
+  const initialB = isBlockBActive ? getSliderVal('sim-slider-initial-b', 0) : 0;
+  const monthlyB = isBlockBActive ? getSliderVal('sim-slider-monthly-b', 0) : 0;
+  const rateB = isBlockBActive ? getSliderVal('sim-slider-rate-b', 0) : 0;
 
   const years = parseInt(getSliderVal('sim-slider-years', 15), 10);
   const inflation = getSliderVal('sim-slider-inflation', 2.0);
+
+  const yearsLabel = document.getElementById('sim-chart-years-label');
+  if (yearsLabel) yearsLabel.innerText = `${years}`;
 
   // Fórmulas financieras de capitalización mensual exacta
   const r_m_a = (rateA / 100.0) / 12.0;
@@ -9104,8 +9131,9 @@ window.updateInvestmentSimulation = function() {
               order: 1
             },
             {
-              label: 'Bloque A (Renta Variable)',
+              label: 'Renta Variable (Acciones / ETFs)',
               data: seriesA,
+              hidden: !isBlockAActive,
               borderColor: '#38bdf8',
               backgroundColor: 'transparent',
               borderWidth: 2,
@@ -9116,8 +9144,9 @@ window.updateInvestmentSimulation = function() {
               order: 2
             },
             {
-              label: 'Bloque B (Renta Fija / Monetario)',
+              label: 'Renta Fija / Monetario',
               data: seriesB,
+              hidden: !isBlockBActive,
               borderColor: '#fbbf24',
               backgroundColor: 'transparent',
               borderWidth: 2,
@@ -9186,10 +9215,23 @@ window.updateInvestmentSimulation = function() {
       simChartInstance.data.labels = labels;
       simChartInstance.data.datasets[0].data = seriesTotal;
       simChartInstance.data.datasets[1].data = seriesA;
+      simChartInstance.data.datasets[1].hidden = !isBlockAActive;
       simChartInstance.data.datasets[2].data = seriesB;
+      simChartInstance.data.datasets[2].hidden = !isBlockBActive;
       simChartInstance.data.datasets[3].data = seriesCapital;
       simChartInstance.update();
     }
+  }
+};
+
+window.applyAiSimulationCalibration = function() {
+  if (!currentSimAiRec) return;
+  setSimulatorParam('rate-a', currentSimAiRec.calibrated_rate_a);
+  setSimulatorParam('rate-b', currentSimAiRec.calibrated_rate_b);
+  updateInvestmentSimulation();
+  switchSimulatorTab('calc');
+  if (typeof showToast === 'function') {
+    showToast('Calibración realista de la IA aplicada a tus rentabilidades', 'success');
   }
 };
 
@@ -9257,17 +9299,5 @@ window.runSimulationAiAudit = async function(forceRefresh = false) {
         <span>Error ejecutando auditoría: ${escapeHtml(err.message)}</span>
       </div>
     `;
-  }
-};
-
-window.applyAiSimulationCalibration = function() {
-  if (!currentSimAiRec) return;
-  setSliderVal('sim-slider-rate-a', currentSimAiRec.calibrated_rate_a);
-  setSliderVal('sim-slider-rate-b', currentSimAiRec.calibrated_rate_b);
-  updateSimulatorSliderLabels();
-  updateInvestmentSimulation();
-  switchSimulatorTab('calc');
-  if (typeof showToast === 'function') {
-    showToast('Calibración realista de la IA aplicada a tus sliders de rentabilidad', 'success');
   }
 };
