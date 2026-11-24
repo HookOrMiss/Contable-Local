@@ -8330,11 +8330,17 @@ window.switchSupplyModalTab = function(tab) {
 function renderSupplyDetailModal(data) {
   const metrics = data.metrics || {};
   const benchmark = data.benchmark || {};
+  const seasonality = benchmark.seasonality || {};
   const receipts = data.recent_receipts || data.receipts || [];
   const timeline = data.timeline || [];
 
   const userAvg = metrics.user_monthly_avg ?? data.user_avg ?? 0;
-  const spainAvg = benchmark.national_avg_monthly ?? metrics.spain_monthly_avg ?? data.benchmark?.spain_avg ?? 0;
+  const spainAnnualAvg = metrics.spain_monthly_avg ?? benchmark.national_avg_monthly ?? 20.0;
+  const spainSeasonalAvg = metrics.spain_seasonal_avg ?? (seasonality.spain_seasonal_avg ?? spainAnnualAvg);
+  const seasonalMonth = metrics.seasonal_month_name || seasonality.month_name || 'Mes actual';
+  const seasonalFactor = metrics.seasonal_factor || seasonality.factor || 1.0;
+  const seasonalFactorPct = metrics.seasonal_factor_pct || seasonality.factor_pct || 0;
+
   const lastReceipt = metrics.last_amount ?? data.last_receipt ?? 0;
   const lastDate = metrics.last_date ?? data.last_date ?? 'N/D';
   const unitCostStr = benchmark.avg_unit_cost ? `~${benchmark.avg_unit_cost} ${benchmark.unit_metric || ''}` : (benchmark.typical_consumption || 'N/D');
@@ -8364,22 +8370,35 @@ function renderSupplyDetailModal(data) {
   const elLastReceipt = document.getElementById('supply-metric-last-receipt');
   if (elLastReceipt) elLastReceipt.innerText = `Último recibo: €${fmt(lastReceipt)} (${lastDate})`;
 
+  // Media Oficial en España ajustada a la estacionalidad del mes analizado
   const elSpainAvg = document.getElementById('supply-metric-spain-avg');
-  if (elSpainAvg) elSpainAvg.innerText = `€${fmt(spainAvg)}`;
+  if (elSpainAvg) elSpainAvg.innerText = `€${fmt(spainSeasonalAvg)}`;
 
   const elUnitCost = document.getElementById('supply-metric-unit-cost');
   if (elUnitCost) elUnitCost.innerText = `Tarifa ref: ${unitCostStr}`;
 
-  // 3. Diagnóstico de Eficiencia
+  const elAnnualBaseline = document.getElementById('supply-metric-annual-baseline');
+  if (elAnnualBaseline) elAnnualBaseline.innerText = `Anual: €${fmt(spainAnnualAvg)}`;
+
+  const elSpainBadge = document.getElementById('supply-metric-spain-badge');
+  if (elSpainBadge) elSpainBadge.innerText = `INE/CNMC • ${seasonalMonth}`;
+
+  const elSeasonText = document.getElementById('supply-metric-season-text');
+  if (elSeasonText) {
+    const sign = seasonalFactorPct > 0 ? '+' : '';
+    elSeasonText.innerText = `${seasonalMonth}: Factor ${seasonalFactor.toFixed(2)}x (${sign}${seasonalFactorPct}%)`;
+  }
+
+  // 3. Diagnóstico de Eficiencia frente al mes estacional
   const effPill = document.getElementById('supply-efficiency-pill');
   const effDiff = document.getElementById('supply-efficiency-diff');
   const effDesc = document.getElementById('supply-efficiency-desc');
   if (effPill) {
-    const effStatus = metrics.efficiency_status || (userAvg > spainAvg ? 'sobrecoste' : 'optimo');
-    const diffPct = metrics.diff_pct || 0;
+    const effStatus = metrics.efficiency_status || (userAvg > spainSeasonalAvg ? 'sobrecoste' : 'optimo');
+    const diffPct = metrics.diff_pct_seasonal ?? metrics.diff_pct ?? 0;
     
-    if (effStatus === 'sobrecoste' || userAvg > spainAvg) {
-      effPill.innerText = `+${diffPct}% sobrecoste`;
+    if (effStatus === 'sobrecoste' || userAvg > spainSeasonalAvg) {
+      effPill.innerText = `+${diffPct}% en ${seasonalMonth}`;
       effPill.className = "text-[10px] font-mono px-2 py-0.5 rounded-full font-bold border bg-amber-400/15 text-amber-300 border-amber-400/30";
     } else {
       effPill.innerText = `Eficiente (${diffPct}%)`;
@@ -8387,29 +8406,33 @@ function renderSupplyDetailModal(data) {
     }
   }
   if (effDiff) {
-    const diffAmount = metrics.diff_amount ?? (userAvg - spainAvg);
+    const diffAmount = metrics.diff_amount_seasonal ?? (userAvg - spainSeasonalAvg);
     const sign = diffAmount > 0 ? '+' : '';
     effDiff.innerText = `Diferencia: ${sign}€${fmt(diffAmount)}`;
   }
   if (effDesc) {
-    effDesc.innerText = metrics.efficiency_desc || (userAvg > spainAvg ? 'Gasto por encima de la media de hogares en España.' : 'Consumo alineado u optimizado respecto a la media en España.');
+    effDesc.innerText = metrics.efficiency_desc || (userAvg > spainSeasonalAvg 
+      ? `Gasto superior a la media de hogares en España para el mes de ${seasonalMonth}.` 
+      : `Consumo alineado u optimizado respecto a la media de España para ${seasonalMonth}.`);
   }
 
-  // 4. Barra Comparativa Visual
+  // 4. Barra Comparativa Visual Ajustada por Estacionalidad
   const barUserVal = document.getElementById('supply-bar-user-val');
   const barSpainVal = document.getElementById('supply-bar-spain-val');
   const barUser = document.getElementById('supply-bar-user');
+  const compText = document.getElementById('supply-compare-text');
   if (barUserVal) barUserVal.innerText = `€${fmt(userAvg)}`;
-  if (barSpainVal) barSpainVal.innerText = `€${fmt(spainAvg)}`;
+  if (barSpainVal) barSpainVal.innerText = `€${fmt(spainSeasonalAvg)}`;
+  if (compText) compText.innerText = `Tu gasto vs Media España en ${seasonalMonth} (${seasonalFactor.toFixed(2)}x factor estacional)`;
   if (barUser) {
-    const refVal = spainAvg || 1;
+    const refVal = spainSeasonalAvg || 1;
     const maxVal = Math.max(userAvg, refVal) * 1.25 || 1;
     const pct = Math.min(Math.max((userAvg / maxVal) * 100, 8), 100);
     barUser.style.width = `${pct}%`;
     barUser.style.backgroundColor = supplyColor;
   }
 
-  // 5. Gráfica de Línea de Evolución Temporal
+  // 5. Gráfica de Línea de Evolución Temporal con Curva Estacional Dinámica
   const monthsCountEl = document.getElementById('supply-chart-months-count');
   if (monthsCountEl) monthsCountEl.innerText = `${timeline.length} meses analizados`;
 
@@ -8438,13 +8461,15 @@ function renderSupplyDetailModal(data) {
             tension: 0.3,
             fill: true
           },
-          ...(spainAvg > 0 ? [{
-            label: `Media España (€${spainAvg.toFixed(2)})`,
-            data: (labels.length ? labels : ['Sin datos']).map(() => spainAvg),
+          ...(timeline.length > 0 ? [{
+            label: `Media España Estacional (€)`,
+            data: timeline.map(t => t.spain_seasonal ?? spainSeasonalAvg),
             borderColor: '#94a3b8',
-            borderWidth: 1.5,
+            borderWidth: 2,
             borderDash: [5, 4],
-            pointRadius: 0,
+            pointRadius: 3,
+            pointBackgroundColor: '#94a3b8',
+            tension: 0.3,
             fill: false
           }] : [])
         ]
@@ -8758,5 +8783,491 @@ window.sendSupplyChatMessage = async function() {
     }
   } finally {
     if (sendBtn) sendBtn.disabled = false;
+  }
+};
+
+// =========================================================================
+// --- SIMULADOR DE INVERSIÓN A LARGO PLAZO (DCA + INTERÉS COMPUESTO) ---
+// =========================================================================
+
+let simChartInstance = null;
+let currentActivePresetKey = 'boglehead_80_20';
+let currentSimAiRec = null;
+
+const BUILTIN_SIM_PRESETS = {
+  boglehead_80_20: {
+    initial_a: 1600,
+    initial_b: 400,
+    monthly_a: 240,
+    monthly_b: 60,
+    rate_a: 8.0,
+    rate_b: 3.2,
+    years: 20,
+    inflation: 2.0
+  },
+  aggressive_100: {
+    initial_a: 2000,
+    initial_b: 0,
+    monthly_a: 350,
+    monthly_b: 0,
+    rate_a: 10.0,
+    rate_b: 0.0,
+    years: 25,
+    inflation: 2.0
+  },
+  all_weather: {
+    initial_a: 1000,
+    initial_b: 1500,
+    monthly_a: 150,
+    monthly_b: 200,
+    rate_a: 7.0,
+    rate_b: 4.0,
+    years: 15,
+    inflation: 2.0
+  },
+  fire_movement: {
+    initial_a: 3000,
+    initial_b: 1000,
+    monthly_a: 500,
+    monthly_b: 150,
+    rate_a: 8.5,
+    rate_b: 3.5,
+    years: 18,
+    inflation: 2.0
+  },
+  conservative_capital: {
+    initial_a: 500,
+    initial_b: 2000,
+    monthly_a: 75,
+    monthly_b: 175,
+    rate_a: 6.0,
+    rate_b: 3.4,
+    years: 8,
+    inflation: 2.0
+  }
+};
+
+window.openInvestmentSimulatorModal = function(options = {}) {
+  const modal = document.getElementById('modal-investment-simulator');
+  if (!modal) return;
+
+  modal.classList.remove('hidden');
+  document.body.classList.add('overflow-hidden');
+
+  switchSimulatorTab('calc');
+
+  if (options.preset && BUILTIN_SIM_PRESETS[options.preset]) {
+    applySimulationPreset(options.preset);
+  } else if (options.initial_a !== undefined) {
+    setSliderVal('sim-slider-initial-a', options.initial_a);
+    if (options.monthly_a !== undefined) setSliderVal('sim-slider-monthly-a', options.monthly_a);
+    if (options.rate_a !== undefined) setSliderVal('sim-slider-rate-a', options.rate_a);
+    if (options.years !== undefined) setSliderVal('sim-slider-years', options.years);
+    updateSimulatorSliderLabels();
+    updateInvestmentSimulation();
+  } else {
+    // Aplicar preset actual o boglehead por defecto
+    applySimulationPreset(currentActivePresetKey || 'boglehead_80_20');
+  }
+};
+
+window.closeInvestmentSimulatorModal = function() {
+  const modal = document.getElementById('modal-investment-simulator');
+  if (modal) modal.classList.add('hidden');
+  document.body.classList.remove('overflow-hidden');
+
+  if (simChartInstance) {
+    simChartInstance.destroy();
+    simChartInstance = null;
+  }
+};
+
+window.switchSimulatorTab = function(tab) {
+  const btnCalc = document.getElementById('sim-tab-btn-calc');
+  const btnAi = document.getElementById('sim-tab-btn-ai');
+  const viewCalc = document.getElementById('sim-view-calc');
+  const viewAi = document.getElementById('sim-view-ai');
+
+  if (tab === 'calc') {
+    if (btnCalc) btnCalc.className = "px-3 py-1.5 rounded-xl text-xs font-semibold bg-primary/15 text-primary border border-primary/30 flex items-center gap-1.5 transition-all cursor-pointer";
+    if (btnAi) btnAi.className = "px-3 py-1.5 rounded-xl text-xs font-semibold text-on-surface-variant hover:text-on-surface hover:bg-surface-container flex items-center gap-1.5 transition-all cursor-pointer";
+    if (viewCalc) viewCalc.classList.remove('hidden');
+    if (viewAi) viewAi.classList.add('hidden');
+  } else {
+    if (btnCalc) btnCalc.className = "px-3 py-1.5 rounded-xl text-xs font-semibold text-on-surface-variant hover:text-on-surface hover:bg-surface-container flex items-center gap-1.5 transition-all cursor-pointer";
+    if (btnAi) btnAi.className = "px-3 py-1.5 rounded-xl text-xs font-semibold bg-secondary/15 text-secondary border border-secondary/30 flex items-center gap-1.5 transition-all cursor-pointer";
+    if (viewCalc) viewCalc.classList.add('hidden');
+    if (viewAi) viewAi.classList.remove('hidden');
+
+    const dot = document.getElementById('sim-ai-status-dot');
+    if (dot) dot.classList.add('hidden');
+  }
+};
+
+function setSliderVal(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.value = val;
+}
+
+function getSliderVal(id, fallback = 0) {
+  const el = document.getElementById(id);
+  return el ? parseFloat(el.value) || fallback : fallback;
+}
+
+window.applySimulationPreset = function(presetKey) {
+  currentActivePresetKey = presetKey;
+  const p = BUILTIN_SIM_PRESETS[presetKey];
+  if (!p) return;
+
+  setSliderVal('sim-slider-initial-a', p.initial_a);
+  setSliderVal('sim-slider-initial-b', p.initial_b);
+  setSliderVal('sim-slider-monthly-a', p.monthly_a);
+  setSliderVal('sim-slider-monthly-b', p.monthly_b);
+  setSliderVal('sim-slider-rate-a', p.rate_a);
+  setSliderVal('sim-slider-rate-b', p.rate_b);
+  setSliderVal('sim-slider-years', p.years);
+  setSliderVal('sim-slider-inflation', p.inflation);
+
+  // Actualizar estilos de los botones de preset
+  const presetBtns = document.querySelectorAll('.sim-preset-btn');
+  presetBtns.forEach(btn => {
+    if (btn.getAttribute('onclick')?.includes(presetKey)) {
+      btn.className = "sim-preset-btn px-2.5 py-1 rounded-xl text-xs font-semibold bg-primary/20 text-primary border border-primary/40 shrink-0 transition-all cursor-pointer shadow-sm";
+    } else {
+      btn.className = "sim-preset-btn px-2.5 py-1 rounded-xl text-xs font-semibold text-on-surface-variant hover:text-on-surface hover:bg-surface-container border border-outline-variant/40 shrink-0 transition-all cursor-pointer";
+    }
+  });
+
+  updateSimulatorSliderLabels();
+  updateInvestmentSimulation();
+};
+
+function updateSimulatorSliderLabels() {
+  const initialA = getSliderVal('sim-slider-initial-a');
+  const monthlyA = getSliderVal('sim-slider-monthly-a');
+  const rateA = getSliderVal('sim-slider-rate-a');
+
+  const initialB = getSliderVal('sim-slider-initial-b');
+  const monthlyB = getSliderVal('sim-slider-monthly-b');
+  const rateB = getSliderVal('sim-slider-rate-b');
+
+  const years = getSliderVal('sim-slider-years');
+  const infl = getSliderVal('sim-slider-inflation');
+
+  const setT = (id, txt) => { const el = document.getElementById(id); if (el) el.innerText = txt; };
+
+  setT('sim-val-initial-a', `€${fmt(initialA)}`);
+  setT('sim-val-monthly-a', `€${fmt(monthlyA)}`);
+  setT('sim-val-rate-a', `${rateA.toFixed(1)}%`);
+
+  setT('sim-val-initial-b', `€${fmt(initialB)}`);
+  setT('sim-val-monthly-b', `€${fmt(monthlyB)}`);
+  setT('sim-val-rate-b', `${rateB.toFixed(1)}%`);
+
+  setT('sim-val-years', `${years} años`);
+  setT('sim-val-inflation', `${infl.toFixed(1)}%`);
+
+  const yearsLabel = document.getElementById('sim-chart-years-label');
+  if (yearsLabel) yearsLabel.innerText = `${years}`;
+}
+
+window.onSimulatorSliderChange = function() {
+  updateSimulatorSliderLabels();
+  updateInvestmentSimulation();
+};
+
+window.updateInvestmentSimulation = function() {
+  const initialA = getSliderVal('sim-slider-initial-a', 0);
+  const monthlyA = getSliderVal('sim-slider-monthly-a', 0);
+  const rateA = getSliderVal('sim-slider-rate-a', 0);
+
+  const initialB = getSliderVal('sim-slider-initial-b', 0);
+  const monthlyB = getSliderVal('sim-slider-monthly-b', 0);
+  const rateB = getSliderVal('sim-slider-rate-b', 0);
+
+  const years = parseInt(getSliderVal('sim-slider-years', 15), 10);
+  const inflation = getSliderVal('sim-slider-inflation', 2.0);
+
+  // Fórmulas financieras de capitalización mensual exacta
+  const r_m_a = (rateA / 100.0) / 12.0;
+  const r_m_b = (rateB / 100.0) / 12.0;
+
+  const labels = [];
+  const seriesTotal = [];
+  const seriesA = [];
+  const seriesB = [];
+  const seriesCapital = [];
+
+  for (let t = 0; t <= years; t++) {
+    const m = t * 12;
+
+    // Bloque A
+    let valA = 0;
+    if (r_m_a > 0) {
+      const gA = Math.pow(1.0 + r_m_a, m);
+      valA = initialA * gA + monthlyA * ((gA - 1.0) / r_m_a);
+    } else {
+      valA = initialA + (monthlyA * m);
+    }
+
+    // Bloque B
+    let valB = 0;
+    if (r_m_b > 0) {
+      const gB = Math.pow(1.0 + r_m_b, m);
+      valB = initialB * gB + monthlyB * ((gB - 1.0) / r_m_b);
+    } else {
+      valB = initialB + (monthlyB * m);
+    }
+
+    const valTot = valA + valB;
+    const capTot = (initialA + initialB) + (monthlyA + monthlyB) * m;
+
+    labels.push(t === 0 ? 'Inicio' : `Año ${t}`);
+    seriesTotal.push(Math.round(valTot));
+    seriesA.push(Math.round(valA));
+    seriesB.push(Math.round(valB));
+    seriesCapital.push(Math.round(capTot));
+  }
+
+  const finalTotal = seriesTotal[seriesTotal.length - 1] || 0;
+  const finalCapital = seriesCapital[seriesCapital.length - 1] || 1;
+  const finalProfit = Math.max(0, finalTotal - finalCapital);
+  const finalA = seriesA[seriesA.length - 1] || 0;
+  const finalB = seriesB[seriesB.length - 1] || 0;
+
+  const multiplier = (finalTotal / finalCapital).toFixed(2);
+  const profitPct = (((finalTotal - finalCapital) / finalCapital) * 100).toFixed(1);
+
+  // Ajuste por inflación
+  const inflFactor = Math.pow(1.0 + (inflation / 100.0), years);
+  const realValInflation = Math.round(finalTotal / inflFactor);
+
+  // Regla del 4%
+  const annualPassive = Math.round(finalTotal * 0.04);
+  const monthlyPassive = Math.round(annualPassive / 12);
+
+  // Estimación IRPF del Ahorro España (19%-28%)
+  let tax = 0;
+  if (finalProfit > 0) {
+    tax += Math.min(finalProfit, 6000) * 0.19;
+    if (finalProfit > 6000) tax += Math.min(finalProfit - 6000, 44000) * 0.21;
+    if (finalProfit > 50000) tax += Math.min(finalProfit - 50000, 150000) * 0.23;
+    if (finalProfit > 200000) tax += Math.min(finalProfit - 200000, 100000) * 0.27;
+    if (finalProfit > 300000) tax += (finalProfit - 300000) * 0.28;
+  }
+  tax = Math.round(tax);
+  const netValue = Math.max(0, finalTotal - tax);
+
+  // Actualizar KPIs en el DOM
+  const setEl = (id, txt) => { const el = document.getElementById(id); if (el) el.innerText = txt; };
+
+  setEl('sim-kpi-capital-total', `€${fmt(finalCapital)}`);
+  setEl('sim-kpi-capital-breakdown', `Inicial: €${fmt(initialA + initialB)} | €${fmt(monthlyA + monthlyB)}/m`);
+
+  setEl('sim-kpi-profit-total', `+€${fmt(finalProfit)}`);
+  setEl('sim-kpi-multiplier-badge', `x${multiplier}`);
+  setEl('sim-kpi-profit-pct', `+${profitPct}% retorno acumulado`);
+
+  setEl('sim-kpi-value-total', `€${fmt(finalTotal)}`);
+  setEl('sim-kpi-value-real-infl', `Poder real (${inflation}% infl): €${fmt(realValInflation)}`);
+
+  setEl('sim-kpi-monthly-passive', `€${fmt(monthlyPassive)}`);
+  setEl('sim-kpi-annual-passive', `€${fmt(annualPassive)} / año retiro seguro (4%)`);
+
+  setEl('sim-display-block-a-total', `€${fmt(finalA)}`);
+  setEl('sim-display-block-b-total', `€${fmt(finalB)}`);
+
+  setEl('sim-display-tax', `-€${fmt(tax)}`);
+  setEl('sim-display-net-value', `€${fmt(netValue)}`);
+
+  // Actualizar Gráfica Chart.js
+  const canvas = document.getElementById('investmentSimulationChart');
+  if (canvas && window.Chart) {
+    const ctx = canvas.getContext('2d');
+
+    if (!simChartInstance) {
+      simChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [
+            {
+              label: 'Total Cartera Combinada',
+              data: seriesTotal,
+              borderColor: '#4edea3',
+              backgroundColor: 'rgba(78, 222, 163, 0.12)',
+              borderWidth: 2.8,
+              pointBackgroundColor: '#4edea3',
+              pointRadius: years > 25 ? 2 : 3.5,
+              tension: 0.3,
+              fill: true,
+              order: 1
+            },
+            {
+              label: 'Bloque A (Renta Variable)',
+              data: seriesA,
+              borderColor: '#38bdf8',
+              backgroundColor: 'transparent',
+              borderWidth: 2,
+              pointBackgroundColor: '#38bdf8',
+              pointRadius: years > 25 ? 1.5 : 2.5,
+              tension: 0.3,
+              fill: false,
+              order: 2
+            },
+            {
+              label: 'Bloque B (Renta Fija / Monetario)',
+              data: seriesB,
+              borderColor: '#fbbf24',
+              backgroundColor: 'transparent',
+              borderWidth: 2,
+              pointBackgroundColor: '#fbbf24',
+              pointRadius: years > 25 ? 1.5 : 2.5,
+              tension: 0.3,
+              fill: false,
+              order: 3
+            },
+            {
+              label: 'Capital Total Aportado',
+              data: seriesCapital,
+              borderColor: '#94a3b8',
+              backgroundColor: 'transparent',
+              borderWidth: 1.8,
+              borderDash: [5, 5],
+              pointRadius: 0,
+              tension: 0,
+              fill: false,
+              order: 4
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          animation: { duration: 250 },
+          plugins: {
+            legend: {
+              display: true,
+              labels: {
+                boxWidth: 12,
+                color: '#8e9099',
+                font: { size: 10, family: 'monospace' }
+              }
+            },
+            tooltip: {
+              backgroundColor: 'rgba(15, 19, 28, 0.95)',
+              borderColor: 'rgba(255, 255, 255, 0.12)',
+              borderWidth: 1,
+              titleFont: { size: 11, family: 'monospace' },
+              bodyFont: { size: 11, family: 'monospace' },
+              callbacks: {
+                label: (ctx) => ` ${ctx.dataset.label}: €${fmt(ctx.parsed.y)}`
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: 'rgba(255, 255, 255, 0.05)' },
+              ticks: { color: '#8e9099', font: { size: 9, family: 'monospace' } }
+            },
+            y: {
+              grid: { color: 'rgba(255, 255, 255, 0.05)' },
+              ticks: {
+                color: '#8e9099',
+                font: { size: 9, family: 'monospace' },
+                callback: (v) => `€${fmt(v)}`
+              }
+            }
+          }
+        }
+      });
+    } else {
+      simChartInstance.data.labels = labels;
+      simChartInstance.data.datasets[0].data = seriesTotal;
+      simChartInstance.data.datasets[1].data = seriesA;
+      simChartInstance.data.datasets[2].data = seriesB;
+      simChartInstance.data.datasets[3].data = seriesCapital;
+      simChartInstance.update();
+    }
+  }
+};
+
+window.runSimulationAiAudit = async function(forceRefresh = false) {
+  const container = document.getElementById('sim-ai-report-container');
+  if (!container) return;
+
+  container.innerHTML = `
+    <div class="flex flex-col items-center justify-center py-10 gap-2.5 text-xs text-on-surface-variant font-mono">
+      <span class="material-symbols-outlined text-[32px] text-secondary animate-spin">progress_activity</span>
+      <span class="text-secondary font-bold">Analizando simulación con el modelo local de Aura...</span>
+      <span class="text-[10px] text-on-surface-variant/80">Contrastando rentabilidades con S&P 500, MSCI World, inflación y fiscalidad IRPF en España</span>
+    </div>
+  `;
+
+  const banner = document.getElementById('sim-ai-apply-banner');
+  if (banner) banner.classList.add('hidden');
+
+  const payload = {
+    initial_a: getSliderVal('sim-slider-initial-a'),
+    initial_b: getSliderVal('sim-slider-initial-b'),
+    monthly_a: getSliderVal('sim-slider-monthly-a'),
+    monthly_b: getSliderVal('sim-slider-monthly-b'),
+    rate_a: getSliderVal('sim-slider-rate-a'),
+    rate_b: getSliderVal('sim-slider-rate-b'),
+    years: parseInt(getSliderVal('sim-slider-years'), 10),
+    inflation_rate: getSliderVal('sim-slider-inflation'),
+    strategy_name: currentActivePresetKey ? BUILTIN_SIM_PRESETS[currentActivePresetKey]?.name : 'Estrategia Personalizada'
+  };
+
+  try {
+    const res = await fetch('/api/investments/simulate-ai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+
+    if (!data.success || !data.analysis) {
+      throw new Error(data.error || 'No se pudo generar la auditoría de inversión con IA.');
+    }
+
+    container.innerHTML = `
+      <div class="prose prose-invert prose-xs text-xs text-on-surface leading-relaxed max-w-none space-y-3">
+        ${renderEnhancedMarkdown(data.analysis)}
+      </div>
+    `;
+
+    if (data.recommendation) {
+      currentSimAiRec = data.recommendation;
+      const recText = document.getElementById('sim-ai-rec-text');
+      if (recText) {
+        recText.innerText = `RV ${data.recommendation.calibrated_rate_a}% | RF ${data.recommendation.calibrated_rate_b}%`;
+      }
+      if (banner) {
+        banner.classList.remove('hidden');
+        banner.classList.add('flex');
+      }
+    }
+  } catch (err) {
+    console.error('Error en auditoría IA de inversión:', err);
+    container.innerHTML = `
+      <div class="p-4 rounded-xl bg-error/15 border border-error/30 text-error text-xs flex items-center gap-2">
+        <span class="material-symbols-outlined text-[18px]">error</span>
+        <span>Error ejecutando auditoría: ${escapeHtml(err.message)}</span>
+      </div>
+    `;
+  }
+};
+
+window.applyAiSimulationCalibration = function() {
+  if (!currentSimAiRec) return;
+  setSliderVal('sim-slider-rate-a', currentSimAiRec.calibrated_rate_a);
+  setSliderVal('sim-slider-rate-b', currentSimAiRec.calibrated_rate_b);
+  updateSimulatorSliderLabels();
+  updateInvestmentSimulation();
+  switchSimulatorTab('calc');
+  if (typeof showToast === 'function') {
+    showToast('Calibración realista de la IA aplicada a tus sliders de rentabilidad', 'success');
   }
 };

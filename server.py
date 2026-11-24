@@ -46,6 +46,7 @@ from services.news_service import news_service
 from services.tool_service import tool_service
 from services.recurrent_service import recurrent_service
 from services.reminder_service import reminder_service
+from services.investment_simulation_service import investment_simulation_service, SIMULATION_PRESETS
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("AuraServer")
@@ -725,6 +726,54 @@ async def handle_investment_dca_buy(request):
         "new_avg_price": new_avg,
         "total_cost": total_cost
     })
+
+async def handle_get_simulation_presets(request):
+    return web.json_response({"success": True, "presets": SIMULATION_PRESETS})
+
+async def handle_calculate_simulation(request):
+    try:
+        body = await request.json()
+        initial_a = float(body.get("initial_a", 1000))
+        initial_b = float(body.get("initial_b", 500))
+        monthly_a = float(body.get("monthly_a", 200))
+        monthly_b = float(body.get("monthly_b", 100))
+        rate_a = float(body.get("rate_a", 8.0))
+        rate_b = float(body.get("rate_b", 3.5))
+        years = int(body.get("years", 15))
+        inflation_rate = float(body.get("inflation_rate", 2.0))
+
+        sim = investment_simulation_service.calculate_compound_dca(
+            initial_a, initial_b, monthly_a, monthly_b, rate_a, rate_b, years, inflation_rate
+        )
+        return web.json_response(sim)
+    except Exception as e:
+        logger.error(f"Error calculando simulación de inversión: {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=400)
+
+async def handle_simulate_investment_ai(request):
+    try:
+        body = await request.json()
+        initial_a = float(body.get("initial_a", 1000))
+        initial_b = float(body.get("initial_b", 500))
+        monthly_a = float(body.get("monthly_a", 200))
+        monthly_b = float(body.get("monthly_b", 100))
+        rate_a = float(body.get("rate_a", 8.0))
+        rate_b = float(body.get("rate_b", 3.5))
+        years = int(body.get("years", 15))
+        inflation_rate = float(body.get("inflation_rate", 2.0))
+        strategy_name = body.get("strategy_name") or body.get("asset_name")
+
+        loop = asyncio.get_event_loop()
+        res = await loop.run_in_executor(
+            None,
+            lambda: investment_simulation_service.audit_simulation_with_ai(
+                initial_a, initial_b, monthly_a, monthly_b, rate_a, rate_b, years, inflation_rate, strategy_name
+            )
+        )
+        return web.json_response(res)
+    except Exception as e:
+        logger.error(f"Error en auditoría IA de simulación: {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
 
 async def handle_update_account(request):
     acc_id = request.match_info.get("id")
@@ -1680,6 +1729,9 @@ def create_app():
     app.router.add_delete("/api/investments/{id}", handle_delete_investment)
     app.router.add_post("/api/investments/{symbol}/ai-analysis", handle_investment_ai_analysis)
     app.router.add_post("/api/investments/{symbol}/dca-buy", handle_investment_dca_buy)
+    app.router.add_get("/api/investments/simulation-presets", handle_get_simulation_presets)
+    app.router.add_post("/api/investments/simulate", handle_calculate_simulation)
+    app.router.add_post("/api/investments/simulate-ai", handle_simulate_investment_ai)
     app.router.add_patch("/api/accounts/{id}", handle_update_account)
     app.router.add_put("/api/accounts/{id}", handle_update_account)
     app.router.add_delete("/api/accounts/{id}", handle_delete_account)

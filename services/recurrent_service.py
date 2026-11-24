@@ -147,6 +147,36 @@ SPAIN_BENCHMARKS = {
     }
 }
 
+# Factores de estacionalidad mensual para España (Ene..Dic / 12 meses)
+# Representan el multiplicador respecto a la media anual (1.0 = media anual)
+SPAIN_SEASONALITY = {
+    "agua": {
+        # Mayor consumo en verano: olas de calor, piscinas, duchas frecuentes, riego
+        "weights": [0.93, 0.92, 0.94, 0.95, 0.98, 1.10, 1.20, 1.22, 1.08, 0.96, 0.94, 0.93],
+        "explanation": "El agua en España aumenta entre un +10% y +22% en los meses estivales (junio a septiembre) por altas temperaturas, riego y duchas más frecuentes, descendiendo el resto del año."
+    },
+    "luz": {
+        # Bimodal en España: pico de invierno (calefacción/luces) y pico de verano (aire acondicionado)
+        "weights": [1.18, 1.15, 0.95, 0.88, 0.86, 0.98, 1.14, 1.18, 0.94, 0.92, 1.04, 1.16],
+        "explanation": "La electricidad en España tiene dos picos: invierno (diciembre-febrero por frío y menos horas de sol) y verano (julio-agosto por climatización extrema). Primavera y otoño son los periodos más económicos."
+    },
+    "gas": {
+        # Máxima estacionalidad: calefacción invernal vs mínimos veraniegos (solo ACS)
+        "weights": [1.65, 1.55, 1.25, 0.90, 0.65, 0.45, 0.40, 0.40, 0.48, 0.85, 1.30, 1.60],
+        "explanation": "El gas registra la estacionalidad más extrema en España: en los meses fríos (noviembre-marzo) la calefacción puede disparar el recibo hasta un +65% sobre la media anual, mientras que en verano se reduce a mínimos (solo agua caliente y cocina)."
+    },
+    "alimentacion": {
+        # Pico navideño en diciembre, contención en enero
+        "weights": [0.92, 0.94, 0.97, 0.98, 0.99, 1.00, 1.03, 1.05, 0.98, 0.98, 1.02, 1.25],
+        "explanation": "La cesta de la compra en España repunta fuertemente en diciembre (+25% por festividades y eventos navideños), seguido de una caída en enero por la 'cuesta de enero' y contención del gasto familiar."
+    },
+    "telecom": {
+        # Prácticamente plana todo el año
+        "weights": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+        "explanation": "La telefonía y fibra óptica se rige por contratos y tarifas planas mensuales continuas, sin fluctuación climática ni estacional."
+    }
+}
+
 def classify_variable_expense(description: str, category: str) -> Optional[str]:
     """Clasifica un gasto en una de las 4 categorías variables clave (o None si no pertenece)."""
     d = (description or "").lower()
@@ -655,16 +685,31 @@ class RecurrentService:
         # Ordenar recibos por fecha descendente (más recientes primero)
         recent_receipts = sorted(matched_txs, key=lambda x: x.get("date", ""), reverse=True)
 
-        # Serie temporal mes a mes ordenada
+        # Obtener información de estacionalidad oficial en España
+        season_info = SPAIN_SEASONALITY.get(key, {
+            "weights": [1.0] * 12,
+            "explanation": "Gasto estable sin fluctuación estacional notable en España."
+        })
+        season_weights = season_info.get("weights", [1.0] * 12)
+        spain_annual_avg = float(benchmark.get("national_avg_monthly", 20.0))
+
+        # Serie temporal mes a mes ordenada con benchmark estacional dinámico para cada mes
         sorted_months = sorted(monthly_map.keys())
         timeline = []
         for m in sorted_months:
             parts = m.split("-")
             label = f"{MONTH_NAMES_ES.get(parts[1], parts[1])} {parts[0]}" if len(parts) == 2 else m
+            m_num = int(parts[1]) if len(parts) == 2 and parts[1].isdigit() else datetime.now().month
+            m_factor = season_weights[max(0, min(11, m_num - 1))]
+            spain_month_seasonal = round(spain_annual_avg * m_factor, 2)
+
             timeline.append({
                 "month": m,
                 "label": label,
-                "amount": round(monthly_map[m], 2)
+                "amount": round(monthly_map[m], 2),
+                "spain_seasonal": spain_month_seasonal,
+                "spain_annual": spain_annual_avg,
+                "seasonal_factor": m_factor
             })
 
         # Métricas del usuario
@@ -676,25 +721,53 @@ class RecurrentService:
         last_amount = float(last_receipt["amount"]) if last_receipt else 0.0
         last_date = last_receipt["date"] if last_receipt else None
 
-        # Comparativa con el benchmark medio oficial de España
-        spain_avg = float(benchmark.get("national_avg_monthly", 20.0))
-        diff_amount = round(user_avg - spain_avg, 2)
-        diff_pct = round(((user_avg - spain_avg) / spain_avg) * 100, 1) if spain_avg > 0 else 0.0
-        is_efficient = (diff_amount <= 0)
+        # Mes de referencia para la comparativa estacional: el mes del último recibo o el mes actual
+        ref_month_num = datetime.now().month
+        if last_date and len(last_date) >= 7:
+            try:
+                ref_month_num = int(last_date.split("-")[1])
+            except Exception:
+                ref_month_num = datetime.now().month
+
+        current_seasonal_factor = season_weights[max(0, min(11, ref_month_num - 1))]
+        spain_seasonal_avg = round(spain_annual_avg * current_seasonal_factor, 2)
+        month_label_es = MONTH_NAMES_ES.get(f"{ref_month_num:02d}", f"Mes {ref_month_num}")
+        seasonal_factor_pct = round((current_seasonal_factor - 1.0) * 100, 1)
+
+        # Comparativa con el benchmark (tanto anual como estacional mensual)
+        diff_amount = round(user_avg - spain_annual_avg, 2)
+        diff_pct = round(((user_avg - spain_annual_avg) / spain_annual_avg) * 100, 1) if spain_annual_avg > 0 else 0.0
+        
+        diff_amount_seasonal = round(user_avg - spain_seasonal_avg, 2)
+        diff_pct_seasonal = round(((user_avg - spain_seasonal_avg) / spain_seasonal_avg) * 100, 1) if spain_seasonal_avg > 0 else 0.0
+        is_efficient_seasonal = (diff_amount_seasonal <= 0)
 
         if not active_months:
             efficiency_status = "sin_datos"
             efficiency_title = "Sin recibos suficientes"
-            efficiency_desc = f"Aún no se han detectado recibos de {benchmark['label']} en tus cuentas. La media en España se sitúa en €{spain_avg:.2f}/mes."
-        elif is_efficient:
-            pct_saving = abs(diff_pct)
+            efficiency_desc = f"Aún no se han detectado recibos de {benchmark['label']} en tus cuentas. La media en España se sitúa en €{spain_annual_avg:.2f}/mes (ajustada a {month_label_es}: €{spain_seasonal_avg:.2f}/mes)."
+        elif is_efficient_seasonal:
+            pct_saving = abs(diff_pct_seasonal)
             efficiency_status = "eficiente"
-            efficiency_title = f"¡Consumo Óptimo! {pct_saving}% por debajo de la media nacional"
-            efficiency_desc = f"Tu gasto medio mensual (€{user_avg:.2f}/mes) es inferior a la media en España (€{spain_avg:.2f}/mes). Estás ahorrando aproximadamente €{abs(diff_amount):.2f}/mes respecto al estándar nacional."
+            sign_est = "+" if seasonal_factor_pct > 0 else ""
+            efficiency_title = f"¡Consumo Eficiente en {month_label_es}! {pct_saving}% por debajo de la media estacional"
+            efficiency_desc = f"Tu gasto (€{user_avg:.2f}/m) bate la media estacional de España para {month_label_es} (€{spain_seasonal_avg:.2f}/m, estacionalidad {sign_est}{seasonal_factor_pct}%). Ahorras aprox. €{abs(diff_amount_seasonal):.2f}/mes respecto al estándar de este periodo."
         else:
+            sign_est = "+" if seasonal_factor_pct > 0 else ""
             efficiency_status = "sobrecoste"
-            efficiency_title = f"Gasto Superior (+{diff_pct}% sobre la media nacional)"
-            efficiency_desc = f"Tu gasto medio mensual (€{user_avg:.2f}/mes) supera la media de hogares en España (€{spain_avg:.2f}/mes) en +€{diff_amount:.2f}/mes. Se recomienda auditar la factura para descartar consumos anómalos o tarifas elevadas."
+            efficiency_title = f"Gasto Superior (+{diff_pct_seasonal}% vs media {month_label_es})"
+            efficiency_desc = f"Tu gasto medio (€{user_avg:.2f}/m) supera la media estacional de España en {month_label_es} (€{spain_seasonal_avg:.2f}/m, estacionalidad {sign_est}{seasonal_factor_pct}%) en +€{diff_amount_seasonal:.2f}/mes. Recomendable auditar potencia/término fijo o consumo punta."
+
+        benchmark_data = dict(benchmark)
+        benchmark_data["seasonality"] = {
+            "month_num": ref_month_num,
+            "month_name": month_label_es,
+            "factor": current_seasonal_factor,
+            "factor_pct": seasonal_factor_pct,
+            "explanation": season_info.get("explanation", ""),
+            "spain_seasonal_avg": spain_seasonal_avg,
+            "spain_annual_avg": spain_annual_avg
+        }
 
         return {
             "success": True,
@@ -702,13 +775,19 @@ class RecurrentService:
             "label": benchmark.get("label", key.capitalize()),
             "icon": benchmark.get("icon", "receipt"),
             "color": benchmark.get("color", "#38bdf8"),
-            "benchmark": benchmark,
+            "benchmark": benchmark_data,
             "metrics": {
                 "user_monthly_avg": user_avg,
-                "spain_monthly_avg": spain_avg,
+                "spain_monthly_avg": spain_annual_avg,
+                "spain_seasonal_avg": spain_seasonal_avg,
+                "seasonal_factor": current_seasonal_factor,
+                "seasonal_factor_pct": seasonal_factor_pct,
+                "seasonal_month_name": month_label_es,
                 "diff_amount": diff_amount,
                 "diff_pct": diff_pct,
-                "is_efficient": is_efficient,
+                "diff_amount_seasonal": diff_amount_seasonal,
+                "diff_pct_seasonal": diff_pct_seasonal,
+                "is_efficient": is_efficient_seasonal,
                 "efficiency_status": efficiency_status,
                 "efficiency_title": efficiency_title,
                 "efficiency_desc": efficiency_desc,
@@ -750,7 +829,9 @@ class RecurrentService:
             f"- Suministro: {detail['label']}\n"
             f"- Gasto medio mensual real del usuario: €{metrics.get('user_monthly_avg', 0):.2f} / mes\n"
             f"- Último recibo registrado: €{metrics.get('last_amount', 0):.2f} (Fecha: {metrics.get('last_date', 'N/A')})\n"
-            f"- Comparativa Media en España ({bench.get('source', 'INE/CNMC')}): €{bench.get('national_avg_monthly', 0):.2f} / mes\n"
+            f"- Comparativa Media en España ({bench.get('source', 'INE/CNMC')}): €{bench.get('national_avg_monthly', 0):.2f} / mes anual\n"
+            f"- Comparativa Estacional ({metrics.get('seasonal_month_name', 'Mes actual')}): €{metrics.get('spain_seasonal_avg', 0):.2f} / mes (factor estacional: {metrics.get('seasonal_factor', 1.0):.2f}x, {'+' if metrics.get('seasonal_factor_pct', 0) > 0 else ''}{metrics.get('seasonal_factor_pct', 0)}%)\n"
+            f"- Estacionalidad en España: {bench.get('seasonality', {}).get('explanation', '')}\n"
             f"- Diagnóstico de eficiencia: {metrics.get('efficiency_title', 'Sin diagnóstico')} ({metrics.get('efficiency_desc', '')})\n"
             f"- Estructura habitual de la tarifa en España: {bench.get('rate_structure', 'N/A')}\n"
             f"- Medidas de ahorro oficiales recomendadas: {'; '.join(bench.get('optimization_tips', []))}\n\n"
