@@ -1,0 +1,573 @@
+// =========================================================================
+// MÓDULO: Cuentas Bancarias, Tesorería & Rosco de Gastos (ES Module)
+// =========================================================================
+
+import { fmt, escapeHtml, formatCompactDate } from "./utils.js";
+
+let categoryDonutChartInstance = null;
+let cachedCategoryExpenses = null;
+
+// --- 6. Cuentas & Tesorería (Rosco de Gastos + Detalle Enriquecido) ---
+function getAccountCategoryBadge(acc) {
+  const type = acc.type || 'checking';
+  if (type === 'emergency') {
+    return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-tertiary/15 text-tertiary border border-tertiary/30 font-semibold">Colchón</span>`;
+  }
+  if (type === 'savings') {
+    const taeStr = (acc.interest_rate && acc.interest_rate > 0) ? ` (${acc.interest_rate}% TAE)` : '';
+    return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-secondary/15 text-secondary border border-secondary/30 font-semibold">Meta${taeStr}</span>`;
+  }
+  if (type === 'investment') {
+    return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-400/15 text-sky-400 border border-sky-400/30 font-semibold">Broker</span>`;
+  }
+  if (type === 'crypto') {
+    return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-400 border border-amber-400/30 font-semibold">Cripto</span>`;
+  }
+  return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 font-semibold">Operativa</span>`;
+}
+
+function renderAccounts(accounts) {
+  const container = document.getElementById('accounts-cards-container');
+  if (!container) return;
+  container.innerHTML = '';
+
+  if (accounts.length === 0) {
+    container.innerHTML = `
+      <div class="col-span-3 p-6 text-center rounded-2xl bg-surface-container border border-outline-variant/40 text-xs text-on-surface-variant">
+        No tienes cuentas registradas. Pulsa en "Nueva Cuenta" para dar de alta tu cuenta corriente o fondo de ahorro.
+      </div>
+    `;
+    return;
+  }
+
+  accounts.forEach(acc => {
+    const card = document.createElement('div');
+    card.className = "relative overflow-hidden rounded-2xl bg-surface-container-low border border-outline-variant/60 p-5 flex flex-col justify-between h-48 group hover:border-primary/40 transition-all shadow-sm cursor-pointer";
+    card.onclick = (e) => {
+      if (!e.target.closest('button')) {
+        openAccountDetail(acc.id);
+      }
+    };
+
+    const badge = getAccountCategoryBadge(acc);
+    const accColor = acc.color || '#4edea3';
+
+    // Micro-indicador sutil de Saldo Mínimo o Meta
+    let minIndicatorHtml = '';
+    const minVal = parseFloat(acc.goal_amount) || 0;
+    if (minVal > 0) {
+      if (acc.type === 'savings') {
+        const pct = Math.min(100, Math.round(((parseFloat(acc.balance) || 0) / minVal) * 100));
+        minIndicatorHtml = `
+          <div class="flex items-center gap-1.5 mt-1 text-[10px] font-mono text-tertiary">
+            <span class="material-symbols-outlined text-[12px]">flag</span>
+            <span>Meta: €${fmt(minVal)} (${pct}%)</span>
+          </div>
+        `;
+      } else {
+        const diff = (parseFloat(acc.balance) || 0) - minVal;
+        if (diff >= 0) {
+          minIndicatorHtml = `
+            <div class="flex items-center gap-1 mt-1 text-[10px] font-mono text-primary font-medium" title="Saldo por encima del umbral mínimo">
+              <span class="material-symbols-outlined text-[12px] text-primary">trending_up</span>
+              <span>Mín: €${fmt(minVal)} (+€${fmt(diff)})</span>
+            </div>
+          `;
+        } else {
+          const deficit = Math.abs(diff);
+          minIndicatorHtml = `
+            <div class="flex items-center gap-1 mt-1 text-[10px] font-mono text-amber-400 font-medium" title="Saldo por debajo del umbral mínimo">
+              <span class="material-symbols-outlined text-[12px] text-amber-400">warning</span>
+              <span>Mín: €${fmt(minVal)} (-€${fmt(deficit)})</span>
+            </div>
+          `;
+        }
+      }
+    }
+
+    card.innerHTML = `
+      <div class="flex justify-between items-start">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl flex items-center justify-center group-hover:scale-105 transition-transform" style="background-color: ${accColor}1a; color: ${accColor};">
+            <span class="material-symbols-outlined text-[20px]">${acc.icon || 'account_balance'}</span>
+          </div>
+          <div class="flex flex-col">
+            <h4 class="text-sm font-semibold text-on-surface group-hover:text-primary transition-colors">${escapeHtml(acc.name)}</h4>
+            <span class="text-[10px] font-mono text-on-surface-variant uppercase">${escapeHtml(acc.type || 'checking')}</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          ${badge}
+          <button onclick="event.stopPropagation(); openEditAccountModal(${acc.id})" class="opacity-0 group-hover:opacity-100 p-1 text-on-surface-variant hover:text-primary transition-all rounded cursor-pointer" title="Editar cuenta">
+            <span class="material-symbols-outlined text-[16px]">edit</span>
+          </button>
+          <button onclick="event.stopPropagation(); deleteAccount(${acc.id})" class="opacity-0 group-hover:opacity-100 p-1 text-on-surface-variant hover:text-error transition-all rounded cursor-pointer" title="Eliminar cuenta">
+            <span class="material-symbols-outlined text-[16px]">delete</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="my-auto flex flex-col">
+        <span class="text-2xl font-bold font-sans text-on-surface">€${fmt(acc.balance)}</span>
+        ${minIndicatorHtml}
+      </div>
+
+      <div class="flex items-center justify-between text-[11px] font-mono text-on-surface-variant pt-2 border-t border-outline-variant/40">
+        <span>Acceder al extracto</span>
+        <span class="material-symbols-outlined text-[16px] text-primary group-hover:translate-x-1 transition-transform">arrow_forward</span>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+// Render Desglose de Gastos por Categoría con Rosco (Chart.js)
+function renderCategoryExpenses(categories) {
+  if (categories) cachedCategoryExpenses = categories;
+  const container = document.getElementById('category-expenses-container');
+  if (!container) return;
+  container.innerHTML = '';
+
+  if (!categories || categories.length === 0) {
+    if (categoryDonutChartInstance) {
+      categoryDonutChartInstance.destroy();
+      categoryDonutChartInstance = null;
+    }
+    container.innerHTML = `
+      <div class="flex flex-col items-center justify-center py-8 text-center text-xs text-on-surface-variant gap-2">
+        <span class="material-symbols-outlined text-3xl text-outline opacity-40">donut_large</span>
+        <span class="font-medium">Sin gastos registrados para categorizar</span>
+        <span class="text-[11px] opacity-70">Importa extractos o añade movimientos para ver el desglose</span>
+      </div>
+    `;
+    return;
+  }
+
+  const totalMonthExpense = categories.reduce((sum, c) => sum + c.total, 0) || 1;
+  const palette = ['#4edea3', '#38bdf8', '#d0bcff', '#f87171', '#fbbf24', '#80d5d4', '#a78bfa'];
+
+  // Actualizar Donut Chart
+  const canvas = document.getElementById('categoryExpensesDonutChart');
+  if (canvas && window.Chart) {
+    const ctx = canvas.getContext('2d');
+    if (categoryDonutChartInstance) {
+      categoryDonutChartInstance.destroy();
+      categoryDonutChartInstance = null;
+    }
+
+    categoryDonutChartInstance = new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: categories.map(c => c.category),
+        datasets: [{
+          data: categories.map(c => c.total),
+          backgroundColor: palette.slice(0, categories.length),
+          borderColor: '#0f131c',
+          borderWidth: 2,
+          hoverOffset: 4
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 250 },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: 'rgba(15, 19, 28, 0.95)',
+            borderColor: 'rgba(255, 255, 255, 0.1)',
+            borderWidth: 1,
+            callbacks: {
+              label: (ctx) => ` €${fmt(ctx.parsed)} (${((ctx.parsed / totalMonthExpense) * 100).toFixed(0)}%)`
+            }
+          }
+        },
+        cutout: '70%'
+      }
+    });
+  }
+
+  // Lista compacta con barra de color
+  categories.forEach((c, idx) => {
+    const pct = ((c.total / totalMonthExpense) * 100).toFixed(0);
+    const color = palette[idx % palette.length];
+    const row = document.createElement('div');
+    row.className = "flex items-center justify-between text-xs py-1 border-b border-outline-variant/30";
+    row.innerHTML = `
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${color}"></span>
+        <span class="font-medium text-on-surface truncate">${escapeHtml(c.category)}</span>
+      </div>
+      <div class="flex items-center gap-2 font-mono shrink-0">
+        <span class="text-on-surface-variant text-[11px]">${pct}%</span>
+        <span class="font-semibold text-on-surface">€${fmt(c.total)}</span>
+      </div>
+    `;
+    container.appendChild(row);
+  });
+}
+
+let txShowAll = false;
+
+// Render Ledger de Transacciones
+function renderTransactions(txs) {
+  const tbody = document.getElementById('tx-table-body');
+  if (!tbody) return;
+  tbody.innerHTML = '';
+
+  let filtered = txs;
+  if (window.txCurrentFilter === 'expense') filtered = txs.filter(t => t.type === 'expense' && t.category !== 'Transferencia');
+  if (window.txCurrentFilter === 'income') filtered = txs.filter(t => t.type === 'income' && t.category !== 'Transferencia');
+  if (window.txCurrentFilter === 'transfer') filtered = txs.filter(t => t.category === 'Transferencia');
+
+  const countLabel = document.getElementById('tx-table-count-label');
+  const btnToggle = document.getElementById('btn-toggle-all-txs');
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-xs text-on-surface-variant">No hay movimientos coincidentes.</td></tr>`;
+    if (countLabel) countLabel.innerText = '0 movimientos';
+    if (btnToggle) {
+      btnToggle.innerHTML = '';
+      btnToggle.classList.add('hidden');
+    }
+    return;
+  }
+
+  const MAX_RECENT = 11; // Reducido para encajar perfectamente sin scroll
+  const displayTxs = filtered.slice(0, MAX_RECENT);
+
+  if (countLabel) {
+    if (filtered.length > MAX_RECENT) {
+      countLabel.innerText = `Mostrando los últimos ${displayTxs.length} de ${filtered.length} movimientos`;
+    } else {
+      countLabel.innerText = `${filtered.length} movimiento(s)`;
+    }
+  }
+
+  if (btnToggle) {
+    if (filtered.length > MAX_RECENT) {
+      btnToggle.innerHTML = `<span>Ver todos (${filtered.length})</span><span class="material-symbols-outlined text-[14px]">open_in_new</span>`;
+      btnToggle.onclick = () => window.openAllTransactionsModal('all');
+      btnToggle.classList.remove('hidden');
+    } else {
+      btnToggle.innerHTML = '';
+      btnToggle.classList.add('hidden');
+    }
+  }
+
+  displayTxs.forEach(tx => {
+    const isTransfer = tx.category === 'Transferencia';
+    const isIncome = tx.type === 'income';
+    const sign = isTransfer ? '⇄ ' : (isIncome ? '+' : '-');
+    const color = isTransfer ? 'text-secondary' : (isIncome ? 'text-primary' : 'text-error font-semibold');
+    const icon = isTransfer ? 'sync_alt' : (isIncome ? 'south_west' : 'shopping_bag');
+    const iconBg = isTransfer ? 'bg-secondary/15 text-secondary' : (isIncome ? 'bg-primary/15 text-primary' : 'bg-error/15 text-error');
+
+    const tr = document.createElement('tr');
+    tr.className = "hover:bg-surface-container-high/40 transition-colors";
+    tr.innerHTML = `
+      <td class="py-2 px-3 min-w-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="w-6 h-6 rounded-lg ${iconBg} flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[13px]">${icon}</span>
+          </div>
+          <span class="text-xs font-medium text-on-surface truncate max-w-[200px] lg:max-w-[240px]" title="${escapeHtml(tx.description || tx.category)}">${escapeHtml(tx.description || tx.category)}</span>
+        </div>
+      </td>
+      <td class="py-2 px-3 text-xs text-on-surface-variant font-mono whitespace-nowrap w-28 truncate" title="${escapeHtml(tx.account_name || 'Bóveda')}">${escapeHtml(tx.account_name || 'Bóveda')}</td>
+      <td class="py-2 px-3 whitespace-nowrap w-32">
+        <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface-container border border-outline-variant/60 text-on-surface inline-block truncate max-w-[120px]">
+          ${escapeHtml(tx.category)}
+        </span>
+      </td>
+      <td class="py-2 px-3 text-xs text-on-surface-variant font-mono whitespace-nowrap w-24 text-center" title="${tx.date}">${formatCompactDate(tx.date) || tx.date}</td>
+      <td class="py-2 px-3 text-right font-mono text-xs font-semibold ${color} whitespace-nowrap w-32">
+        ${sign}€${fmt(tx.amount)}
+      </td>
+      <td class="py-2 px-2 text-center w-12 whitespace-nowrap">
+        <button onclick="window.deleteTransaction(${tx.id})" class="p-1 text-on-surface-variant hover:text-error transition-colors rounded cursor-pointer" title="Eliminar movimiento">
+          <span class="material-symbols-outlined text-[16px]">delete</span>
+        </button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+window.toggleAllTransactionsView = function() {
+  window.openAllTransactionsModal('all');
+};
+
+// Filtro de tipo en transacciones (Pills)
+document.addEventListener('click', (e) => {
+  if (e.target.matches('#tx-filter-pills button')) {
+    const pills = document.querySelectorAll('#tx-filter-pills button');
+    pills.forEach(p => p.className = "px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface transition-colors");
+    e.target.className = "px-2.5 py-1 rounded-lg font-medium bg-primary/20 text-primary transition-colors";
+    window.txCurrentFilter = e.target.getAttribute('data-filter');
+    renderTransactions(window.allTransactions);
+  }
+});
+
+const searchInput = document.getElementById('tx-search-input');
+if (searchInput) {
+  searchInput.addEventListener('input', (e) => {
+    const query = e.target.value.toLowerCase();
+    const filtered = window.allTransactions.filter(tx => 
+      (tx.description && tx.description.toLowerCase().includes(query)) ||
+      (tx.category && tx.category.toLowerCase().includes(query))
+    );
+    renderTransactions(filtered);
+  });
+}
+
+function populateAccountsDropdown(accounts) {
+  ['tx-account', 'transfer-from-account', 'transfer-to-account'].forEach(selId => {
+    const sel = document.getElementById(selId);
+    if (!sel) return;
+    sel.innerHTML = '';
+    accounts.forEach(acc => {
+      const opt = document.createElement('option');
+      opt.value = acc.id;
+      opt.innerText = `${acc.name} (€${fmt(acc.balance)})`;
+      sel.appendChild(opt);
+    });
+  });
+}
+
+// --- 7. Detalle de Cuenta Individual Enriquecido (Nivel 2) ---
+window.openAccountDetail = async function(accountId) {
+  window.activeAccountId = accountId;
+  const hub = document.getElementById('accounts-level-hub');
+  const detail = document.getElementById('accounts-level-detail');
+  if (hub && detail) {
+    hub.classList.add('hidden');
+    detail.classList.remove('hidden');
+  }
+
+  try {
+    const res = await fetch(`/api/accounts/${accountId}/detail-stats`);
+    const stats = await res.json();
+    const acc = stats.account;
+    window.activeAccount = acc;
+
+    document.getElementById('acc-detail-name').innerText = acc.name;
+    const typeBadge = document.getElementById('acc-detail-type');
+    if (typeBadge) {
+      typeBadge.innerHTML = getAccountCategoryBadge(acc);
+      typeBadge.className = "inline-flex items-center";
+    }
+    document.getElementById('acc-detail-balance').innerText = `€${fmt(acc.balance)}`;
+
+    // Indicador visual de Mínimo Deseado / Target en el panel de Saldo
+    const minIndicator = document.getElementById('acc-detail-min-indicator');
+    if (minIndicator) {
+      const isGoal = acc.type === 'savings';
+      const matchingGoal = (window.allGoals || []).find(g => 
+        (g.title && acc.name && g.title.toLowerCase() === acc.name.toLowerCase()) ||
+        (isGoal && g.title && acc.name && (acc.name.toLowerCase().includes(g.title.toLowerCase()) || g.title.toLowerCase().includes(acc.name.toLowerCase())))
+      );
+      const targetAmt = (matchingGoal ? parseFloat(matchingGoal.target_amount) : 0) || parseFloat(acc.goal_amount) || 0;
+
+      if (isGoal && targetAmt > 0) {
+        const bal = parseFloat(acc.balance) || 0;
+        const now = new Date();
+        const startDt = (matchingGoal && matchingGoal.created_at) ? new Date(matchingGoal.created_at) : new Date(now.getFullYear(), 0, 1);
+        const targetDt = (matchingGoal && matchingGoal.target_date) ? new Date(matchingGoal.target_date) : new Date(now.getFullYear(), 11, 31);
+        const t0 = startDt.getTime();
+        const t1 = targetDt.getTime() > t0 ? targetDt.getTime() : (t0 + 365 * 86400000);
+        const frac = Math.max(0, Math.min(1, (now.getTime() - t0) / (t1 - t0)));
+        const targetToday = Math.round(targetAmt * frac * 100) / 100;
+        const diff = bal - targetToday;
+        const totalPct = Math.min(100, Math.round((bal / targetAmt) * 100));
+
+        if (diff >= 0) {
+          minIndicator.className = "text-[10px] font-mono mt-1.5 flex items-center gap-1 text-primary font-medium";
+          minIndicator.innerHTML = `
+            <span class="material-symbols-outlined text-[13px]">trending_up</span>
+            <span>Ritmo Óptimo: +€${fmt(diff)} sobre lo necesario hoy (previsto hoy: €${fmt(targetToday)} | meta: €${fmt(targetAmt)} • ${totalPct}%)</span>
+          `;
+        } else {
+          const deficit = Math.abs(diff);
+          minIndicator.className = "text-[10px] font-mono mt-1.5 flex items-center gap-1 text-amber-400 font-medium";
+          minIndicator.innerHTML = `
+            <span class="material-symbols-outlined text-[13px]">warning</span>
+            <span>Ritmo Rezagado: -€${fmt(deficit)} bajo lo necesario hoy (previsto hoy: €${fmt(targetToday)} | meta: €${fmt(targetAmt)} • ${totalPct}%)</span>
+          `;
+        }
+      } else {
+        const minVal = parseFloat(acc.goal_amount) || 0;
+        if (minVal > 0) {
+          const diff = (parseFloat(acc.balance) || 0) - minVal;
+          if (diff >= 0) {
+            minIndicator.className = "text-[10px] font-mono mt-1.5 flex items-center gap-1 text-primary font-medium";
+            minIndicator.innerHTML = `
+              <span class="material-symbols-outlined text-[13px]">trending_up</span>
+              <span>+€${fmt(diff)} por encima del mín. de seguridad (mín: €${fmt(minVal)})</span>
+            `;
+          } else {
+            const deficit = Math.abs(diff);
+            minIndicator.className = "text-[10px] font-mono mt-1.5 flex items-center gap-1 text-amber-400 font-medium";
+            minIndicator.innerHTML = `
+              <span class="material-symbols-outlined text-[13px]">warning</span>
+              <span>-€${fmt(deficit)} por debajo del mín. de seguridad (mín: €${fmt(minVal)})</span>
+            `;
+          }
+        } else {
+          minIndicator.className = "text-[10px] font-mono mt-1.5 text-on-surface-variant/60";
+          minIndicator.innerHTML = `<span>Liquidación en tiempo real</span>`;
+        }
+      }
+    }
+
+    // Panel de Auditoría IA de esta cuenta
+    const aiPanel = document.getElementById('acc-detail-ai-panel');
+    if (aiPanel) {
+      if (window.accountAiAnalysisCache[accountId]) {
+        window.renderAccountAiAnalysis(window.accountAiAnalysisCache[accountId]);
+        aiPanel.classList.remove('hidden');
+      } else {
+        aiPanel.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('acc-detail-income').innerText = `€${fmt(stats.current_income)}`;
+    const incComp = document.getElementById('acc-detail-income-compare');
+    if (incComp) {
+      const sign = stats.income_change_pct >= 0 ? '+' : '';
+      incComp.innerText = `${sign}${stats.income_change_pct}% vs mes anterior`;
+      incComp.className = `text-[10px] font-mono ${stats.income_change_pct >= 0 ? 'text-primary' : 'text-error'}`;
+    }
+
+    document.getElementById('acc-detail-expense').innerText = `€${fmt(stats.current_expense)}`;
+    const expComp = document.getElementById('acc-detail-expense-compare');
+    if (expComp) {
+      const sign = stats.expense_change_pct >= 0 ? '+' : '';
+      expComp.innerText = `${sign}${stats.expense_change_pct}% vs mes anterior`;
+      expComp.className = `text-[10px] font-mono ${stats.expense_change_pct <= 0 ? 'text-primary' : 'text-error'}`;
+    }
+
+    document.getElementById('acc-detail-net-savings').innerText = `€${fmt(stats.monthly_savings)}`;
+
+    // Gráfica de evolución de esta cuenta
+    window.loadAccountTimelineChart(window.accountTimelineCurrentView, accountId);
+
+    // Desglose de gastos de esta cuenta
+    const catContainer = document.getElementById('acc-detail-categories-list');
+    if (catContainer) {
+      catContainer.innerHTML = '';
+      if (stats.categories.length === 0) {
+        catContainer.innerHTML = `<span class="text-xs text-on-surface-variant py-4 text-center">Sin gastos este mes.</span>`;
+      } else {
+        const totalExp = stats.categories.reduce((s, c) => s + c.total, 0) || 1;
+        stats.categories.forEach(c => {
+          const pct = ((c.total / totalExp) * 100).toFixed(0);
+          const row = document.createElement('div');
+          row.className = "flex justify-between items-center text-xs py-1.5 border-b border-outline-variant/30";
+          row.innerHTML = `
+            <span class="font-medium text-on-surface">${escapeHtml(c.category)}</span>
+            <div class="flex items-center gap-2 font-mono">
+              <span class="text-[10px] text-on-surface-variant">${pct}%</span>
+              <span class="font-semibold text-primary">€${fmt(c.total)}</span>
+            </div>
+          `;
+          catContainer.appendChild(row);
+        });
+      }
+    }
+
+    // Movimientos de esta cuenta
+    const tbody = document.getElementById('acc-detail-tx-body');
+    const footerCount = document.getElementById('acc-detail-tx-count');
+    const footerBtn = document.getElementById('btn-open-acc-all-txs');
+    if (tbody) {
+      tbody.innerHTML = '';
+      if (!stats.transactions || stats.transactions.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-xs text-on-surface-variant">Sin movimientos registrados en esta cuenta.</td></tr>`;
+        if (footerCount) footerCount.innerText = '0 movimientos';
+        if (footerBtn) footerBtn.classList.add('hidden');
+      } else {
+        const MAX_DETAIL_RECENT = 8;
+        const totalAccTxs = stats.transactions.length;
+        const visibleDetailTxs = stats.transactions.slice(0, MAX_DETAIL_RECENT);
+
+        if (footerCount) {
+          if (totalAccTxs > MAX_DETAIL_RECENT) {
+            footerCount.innerText = `Mostrando los últimos ${visibleDetailTxs.length} de ${totalAccTxs} movimientos`;
+          } else {
+            footerCount.innerText = `${totalAccTxs} movimiento(s)`;
+          }
+        }
+
+        if (footerBtn) {
+          if (totalAccTxs > MAX_DETAIL_RECENT) {
+            footerBtn.innerHTML = `<span>Ver todos (${totalAccTxs})</span><span class="material-symbols-outlined text-[14px]">open_in_new</span>`;
+            footerBtn.onclick = () => window.openAllTransactionsModal(stats.account.id, stats.account.name);
+            footerBtn.classList.remove('hidden');
+          } else {
+            footerBtn.classList.add('hidden');
+          }
+        }
+
+        visibleDetailTxs.forEach(tx => {
+          const isTransfer = tx.category === 'Transferencia';
+          const isIncome = tx.type === 'income';
+          const sign = isTransfer ? '⇄ ' : (isIncome ? '+' : '-');
+          const color = isTransfer ? 'text-secondary' : (isIncome ? 'text-primary' : 'text-error font-semibold');
+
+          const tr = document.createElement('tr');
+          tr.className = "hover:bg-surface-container-high/40 transition-colors";
+          tr.innerHTML = `
+            <td class="py-2 px-3 text-xs font-medium text-on-surface min-w-0">
+              <span class="truncate max-w-[200px] lg:max-w-[260px] block" title="${escapeHtml(tx.description || tx.category)}">${escapeHtml(tx.description || tx.category)}</span>
+            </td>
+            <td class="py-2 px-3 whitespace-nowrap w-32">
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface-container border border-outline-variant/60 text-on-surface inline-block truncate max-w-[120px]">
+                ${escapeHtml(tx.category)}
+              </span>
+            </td>
+            <td class="py-2 px-3 text-xs text-on-surface-variant font-mono whitespace-nowrap w-24 text-center" title="${tx.date}">${formatCompactDate(tx.date) || tx.date}</td>
+            <td class="py-2 px-3 text-right font-mono text-xs font-semibold ${color} whitespace-nowrap w-32">${sign}€${fmt(tx.amount)}</td>
+            <td class="py-2 px-2 text-center w-12 whitespace-nowrap">
+              <button onclick="window.deleteTransaction(${tx.id})" class="p-1 text-on-surface-variant hover:text-error transition-colors rounded cursor-pointer" title="Eliminar movimiento">
+                <span class="material-symbols-outlined text-[16px]">delete</span>
+              </button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+    }
+  } catch (err) {
+    console.error("Error cargando detalle de cuenta:", err);
+  }
+};
+
+window.closeAccountDetail = function() {
+  window.activeAccountId = null;
+  const hub = document.getElementById('accounts-level-hub');
+  const detail = document.getElementById('accounts-level-detail');
+  const aiPanel = document.getElementById('acc-detail-ai-panel');
+  if (aiPanel) aiPanel.classList.add('hidden');
+  if (hub && detail) {
+    detail.classList.add('hidden');
+    hub.classList.remove('hidden');
+  }
+};
+
+
+
+// Bindeo global para compatibilidad
+window.getAccountCategoryBadge = getAccountCategoryBadge;
+window.renderAccounts = renderAccounts;
+window.renderCategoryExpenses = renderCategoryExpenses;
+window.renderTransactions = renderTransactions;
+window.populateAccountsDropdown = populateAccountsDropdown;
+
+export {
+  getAccountCategoryBadge,
+  renderAccounts,
+  renderCategoryExpenses,
+  renderTransactions,
+  populateAccountsDropdown
+};
