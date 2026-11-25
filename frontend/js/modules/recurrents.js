@@ -61,7 +61,7 @@ function detectSupplyKey(concept, category) {
   return 'alquiler';
 }
 
-window.openSupplyAuditModal = async function(supplyKey, customConcept = '') {
+async function openSupplyAuditModal(supplyKey, customConcept = '') {
   currentSupplyKey = supplyKey || 'agua';
   currentSupplyCustomConcept = customConcept || '';
   currentAttachedSupplyBillText = null;
@@ -103,7 +103,7 @@ window.openSupplyAuditModal = async function(supplyKey, customConcept = '') {
   }
 };
 
-window.closeSupplyAuditModal = function() {
+function closeSupplyAuditModal() {
   const modal = document.getElementById('modal-supply-detail');
   if (modal) modal.classList.add('hidden');
   document.body.classList.remove('overflow-hidden');
@@ -128,7 +128,7 @@ window.closeSupplyAuditModal = function() {
   }
 });
 
-window.switchSupplyModalTab = function(tab) {
+function switchSupplyModalTab(tab) {
   const btnBench = document.getElementById('supply-tab-btn-benchmark');
   const btnChat = document.getElementById('supply-tab-btn-chat');
   const viewBench = document.getElementById('supply-view-benchmark');
@@ -425,15 +425,15 @@ function initSupplyChat(data) {
   `;
 }
 
-window.resetSupplyChat = function() {
+function resetSupplyChat() {
   supplyChatHistory = [];
   removeSupplyAttachedBill();
   if (currentSupplyData) {
     initSupplyChat(currentSupplyData);
   }
-};
+}
 
-window.handleSupplyFileUpload = async function(event) {
+async function handleSupplyFileUpload(event) {
   const file = event.target.files?.[0];
   if (!file) return;
 
@@ -486,7 +486,7 @@ window.handleSupplyFileUpload = async function(event) {
   }
 };
 
-window.removeSupplyAttachedBill = function() {
+function removeSupplyAttachedBill() {
   currentAttachedSupplyBillText = null;
   currentAttachedSupplyBillName = null;
   const badge = document.getElementById('supply-attached-bill-badge');
@@ -496,7 +496,7 @@ window.removeSupplyAttachedBill = function() {
   }
   const fileInput = document.getElementById('supply-file-input');
   if (fileInput) fileInput.value = '';
-};
+}
 
 function appendSupplyChatNotice(markdownText) {
   const chatContainer = document.getElementById('supply-chat-messages');
@@ -516,15 +516,15 @@ function appendSupplyChatNotice(markdownText) {
   chatContainer.scrollTop = chatContainer.scrollHeight;
 }
 
-window.sendQuickSupplyPrompt = function(promptText) {
+function sendQuickSupplyPrompt(promptText) {
   const input = document.getElementById('supply-chat-input');
   if (input) {
     input.value = promptText;
     sendSupplyChatMessage();
   }
-};
+}
 
-window.sendSupplyChatMessage = async function() {
+async function sendSupplyChatMessage() {
   const input = document.getElementById('supply-chat-input');
   if (!input) return;
   const text = input.value.trim();
@@ -623,11 +623,31 @@ window.sendSupplyChatMessage = async function() {
   } finally {
     if (sendBtn) sendBtn.disabled = false;
   }
-};
+}
 
+window.openSupplyAuditModal = openSupplyAuditModal;
+window.closeSupplyAuditModal = closeSupplyAuditModal;
+window.switchSupplyModalTab = switchSupplyModalTab;
+window.resetSupplyChat = resetSupplyChat;
+window.handleSupplyFileUpload = handleSupplyFileUpload;
+window.removeSupplyAttachedBill = removeSupplyAttachedBill;
+window.sendQuickSupplyPrompt = sendQuickSupplyPrompt;
+window.sendSupplyChatMessage = sendSupplyChatMessage;
+window.detectSupplyKey = detectSupplyKey;
+window.renderSupplyDetailModal = renderSupplyDetailModal;
+window.initSupplyChat = initSupplyChat;
+window.appendSupplyChatNotice = appendSupplyChatNotice;
 
 export {
   detectSupplyKey,
+  openSupplyAuditModal,
+  closeSupplyAuditModal,
+  switchSupplyModalTab,
+  resetSupplyChat,
+  handleSupplyFileUpload,
+  removeSupplyAttachedBill,
+  sendQuickSupplyPrompt,
+  sendSupplyChatMessage,
   renderSupplyDetailModal,
   initSupplyChat,
   appendSupplyChatNotice

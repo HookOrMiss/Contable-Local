@@ -720,7 +720,8 @@ window.deleteChatSessionAction = async function(sessionId) {
 async function loadChatHistory() {
   try {
     const res = await fetch(`/api/chat/messages?session_id=${window.activeSessionId}`);
-    const messages = await res.json();
+    const raw = await res.json();
+    const messages = Array.isArray(raw) ? raw : (raw?.messages || []);
     const container = document.getElementById('chat-messages-scroll');
     if (!container) return;
     container.innerHTML = '';
@@ -1057,37 +1058,33 @@ window.removeAttachedDocument = function() {
 
 
 
-// Bindeo global
+// Bindeo global para funciones de inicialización
 window.initQuickAI = initQuickAI;
 window.updateQuickAIScreen = updateQuickAIScreen;
 window.appendQuickAIMessage = appendQuickAIMessage;
+window.initShortcuts = initShortcuts;
 window.initChat = initChat;
-window.renderChatConversations = renderChatConversations;
-window.renderChatProjects = renderChatProjects;
-window.openProjectModal = openProjectModal;
-window.closeProjectModal = closeProjectModal;
-window.createProject = createProject;
-window.selectChatProject = selectChatProject;
-window.startNewChat = startNewChat;
+window.populateProjectsDropdown = populateProjectsDropdown;
+window.loadChatSessions = loadChatSessions;
+window.renderChatProjectsTree = renderChatProjectsTree;
+window.initChatEditModal = initChatEditModal;
+window.initProjectModal = initProjectModal;
 window.loadChatHistory = loadChatHistory;
-window.sendChatMessage = sendChatMessage;
 window.appendChatMessage = appendChatMessage;
-window.insertPrompt = insertPrompt;
+window.initFileAttachment = initFileAttachment;
 
 export {
   initQuickAI,
   updateQuickAIScreen,
   appendQuickAIMessage,
+  initShortcuts,
   initChat,
-  renderChatConversations,
-  renderChatProjects,
-  openProjectModal,
-  closeProjectModal,
-  createProject,
-  selectChatProject,
-  startNewChat,
+  populateProjectsDropdown,
+  loadChatSessions,
+  renderChatProjectsTree,
+  initChatEditModal,
+  initProjectModal,
   loadChatHistory,
-  sendChatMessage,
   appendChatMessage,
-  insertPrompt
+  initFileAttachment
 };

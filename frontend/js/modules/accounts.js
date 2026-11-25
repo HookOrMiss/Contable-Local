@@ -4,9 +4,6 @@
 
 import { fmt, escapeHtml, formatCompactDate } from "./utils.js";
 
-let categoryDonutChartInstance = null;
-let cachedCategoryExpenses = null;
-
 // --- 6. Cuentas & Tesorería (Rosco de Gastos + Detalle Enriquecido) ---
 function getAccountCategoryBadge(acc) {
   const type = acc.type || 'checking';
@@ -123,15 +120,15 @@ function renderAccounts(accounts) {
 
 // Render Desglose de Gastos por Categoría con Rosco (Chart.js)
 function renderCategoryExpenses(categories) {
-  if (categories) cachedCategoryExpenses = categories;
+  if (categories) window.cachedCategoryExpenses = categories;
   const container = document.getElementById('category-expenses-container');
   if (!container) return;
   container.innerHTML = '';
 
   if (!categories || categories.length === 0) {
-    if (categoryDonutChartInstance) {
-      categoryDonutChartInstance.destroy();
-      categoryDonutChartInstance = null;
+    if (window.categoryDonutChartInstance) {
+      window.categoryDonutChartInstance.destroy();
+      window.categoryDonutChartInstance = null;
     }
     container.innerHTML = `
       <div class="flex flex-col items-center justify-center py-8 text-center text-xs text-on-surface-variant gap-2">
@@ -150,12 +147,12 @@ function renderCategoryExpenses(categories) {
   const canvas = document.getElementById('categoryExpensesDonutChart');
   if (canvas && window.Chart) {
     const ctx = canvas.getContext('2d');
-    if (categoryDonutChartInstance) {
-      categoryDonutChartInstance.destroy();
-      categoryDonutChartInstance = null;
+    if (window.categoryDonutChartInstance) {
+      window.categoryDonutChartInstance.destroy();
+      window.categoryDonutChartInstance = null;
     }
 
-    categoryDonutChartInstance = new Chart(ctx, {
+    window.categoryDonutChartInstance = new Chart(ctx, {
       type: 'doughnut',
       data: {
         labels: categories.map(c => c.category),
@@ -336,7 +333,7 @@ function populateAccountsDropdown(accounts) {
 }
 
 // --- 7. Detalle de Cuenta Individual Enriquecido (Nivel 2) ---
-window.openAccountDetail = async function(accountId) {
+async function openAccountDetail(accountId) {
   window.activeAccountId = accountId;
   const hub = document.getElementById('accounts-level-hub');
   const detail = document.getElementById('accounts-level-detail');
@@ -423,7 +420,7 @@ window.openAccountDetail = async function(accountId) {
     // Panel de Auditoría IA de esta cuenta
     const aiPanel = document.getElementById('acc-detail-ai-panel');
     if (aiPanel) {
-      if (window.accountAiAnalysisCache[accountId]) {
+      if (typeof window.renderAccountAiAnalysis === 'function' && window.accountAiAnalysisCache[accountId]) {
         window.renderAccountAiAnalysis(window.accountAiAnalysisCache[accountId]);
         aiPanel.classList.remove('hidden');
       } else {
@@ -450,7 +447,9 @@ window.openAccountDetail = async function(accountId) {
     document.getElementById('acc-detail-net-savings').innerText = `€${fmt(stats.monthly_savings)}`;
 
     // Gráfica de evolución de esta cuenta
-    window.loadAccountTimelineChart(window.accountTimelineCurrentView, accountId);
+    if (typeof window.loadAccountTimelineChart === 'function') {
+      window.loadAccountTimelineChart(window.accountTimelineCurrentView, accountId);
+    }
 
     // Desglose de gastos de esta cuenta
     const catContainer = document.getElementById('acc-detail-categories-list');
@@ -543,7 +542,7 @@ window.openAccountDetail = async function(accountId) {
   }
 };
 
-window.closeAccountDetail = function() {
+function closeAccountDetail() {
   window.activeAccountId = null;
   const hub = document.getElementById('accounts-level-hub');
   const detail = document.getElementById('accounts-level-detail');
@@ -563,11 +562,15 @@ window.renderAccounts = renderAccounts;
 window.renderCategoryExpenses = renderCategoryExpenses;
 window.renderTransactions = renderTransactions;
 window.populateAccountsDropdown = populateAccountsDropdown;
+window.openAccountDetail = openAccountDetail;
+window.closeAccountDetail = closeAccountDetail;
 
 export {
   getAccountCategoryBadge,
   renderAccounts,
   renderCategoryExpenses,
   renderTransactions,
-  populateAccountsDropdown
+  populateAccountsDropdown,
+  openAccountDetail,
+  closeAccountDetail
 };

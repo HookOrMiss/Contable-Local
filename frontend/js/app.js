@@ -1,11 +1,48 @@
 // Aura Vault • Sovereign Finance Desktop Client
 // 100% Local AI & Private Financial Management (ES Modules Architecture)
 
-import './modules/utils.js';
-import './modules/accounts.js';
-import './modules/recurrents.js';
-import './modules/simulator.js';
-import './modules/ai_chat.js';
+import { 
+  fmt, 
+  escapeHtml, 
+  formatCompactDate, 
+  renderEnhancedMarkdown, 
+  showToast 
+} from './modules/utils.js';
+
+import { 
+  getAccountCategoryBadge, 
+  renderAccounts, 
+  renderCategoryExpenses, 
+  renderTransactions, 
+  populateAccountsDropdown,
+  openAccountDetail,
+  closeAccountDetail
+} from './modules/accounts.js';
+
+import { 
+  initQuickAI, 
+  updateQuickAIScreen, 
+  initShortcuts, 
+  initChat, 
+  populateProjectsDropdown, 
+  loadChatSessions, 
+  initChatEditModal, 
+  initProjectModal, 
+  loadChatHistory, 
+  initFileAttachment 
+} from './modules/ai_chat.js';
+
+import { 
+  detectSupplyKey,
+  openSupplyAuditModal,
+  closeSupplyAuditModal,
+  switchSupplyModalTab
+} from './modules/recurrents.js';
+
+import { 
+  openInvestmentSimulatorModal,
+  closeInvestmentSimulatorModal
+} from './modules/simulator.js';
 
 let currentScreen = 'dashboard';
 let currentPersona = 'auto'; // 'auto' | 'contable' | 'inversiones' | 'fiscal' | 'general'
@@ -22,6 +59,7 @@ let activeAccount = null;
 let timelineChartInstance = null;
 let accountChartInstance = null;
 let categoryDonutChartInstance = null;
+let cachedCategoryExpenses = null;
 
 let pendingAttachment = null;
 let currentAttachedDocument = null;
@@ -38,10 +76,8 @@ let collapsedProjects = {};
 let draggedSessionId = null;
 let accountAiAnalysisCache = {};
 
-// Formateador de moneda robusto y global
-const fmt = (num) => new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(num) || 0);
+// Formateador de moneda derivado
 const formatCurrency = (num) => `€${fmt(num)}`;
-window.fmt = fmt;
 window.formatCurrency = formatCurrency;
 
 
@@ -63,7 +99,9 @@ const syncProps = {
   allSettings: () => allSettings,
   allProjects: () => allProjects,
   allSessions: () => allSessions,
-  accountAiAnalysisCache: () => accountAiAnalysisCache
+  accountAiAnalysisCache: () => accountAiAnalysisCache,
+  cachedCategoryExpenses: () => cachedCategoryExpenses,
+  categoryDonutChartInstance: () => categoryDonutChartInstance
 };
 
 const syncSetters = {
@@ -83,7 +121,9 @@ const syncSetters = {
   allSettings: (v) => { allSettings = v; },
   allProjects: (v) => { allProjects = v; },
   allSessions: (v) => { allSessions = v; },
-  accountAiAnalysisCache: (v) => { accountAiAnalysisCache = v; }
+  accountAiAnalysisCache: (v) => { accountAiAnalysisCache = v; },
+  cachedCategoryExpenses: (v) => { cachedCategoryExpenses = v; },
+  categoryDonutChartInstance: (v) => { categoryDonutChartInstance = v; }
 };
 
 Object.keys(syncProps).forEach(key => {
@@ -95,8 +135,18 @@ Object.keys(syncProps).forEach(key => {
 });
 
 window.switchTab = switchTab;
+window.loadAllData = loadAllData;
+window.runVaultInit = runVaultInit;
+window.detectSupplyKey = detectSupplyKey;
+window.openAccountDetail = openAccountDetail;
+window.closeAccountDetail = closeAccountDetail;
+window.openSupplyAuditModal = openSupplyAuditModal;
+window.closeSupplyAuditModal = closeSupplyAuditModal;
+window.switchSupplyModalTab = switchSupplyModalTab;
+window.openInvestmentSimulatorModal = openInvestmentSimulatorModal;
+window.closeInvestmentSimulatorModal = closeInvestmentSimulatorModal;
 
-document.addEventListener('DOMContentLoaded', () => {
+function runVaultInit() {
   initTabs();
   initShortcuts();
   initModals();
@@ -114,7 +164,13 @@ document.addEventListener('DOMContentLoaded', () => {
   initGlobalSearch();
   initFileAttachment();
   loadAllData();
-});
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', runVaultInit);
+} else {
+  runVaultInit();
+}
 
 // --- 1. Navegación por Pestañas ---
 function initTabs() {
@@ -163,7 +219,7 @@ function switchTab(tabName) {
   }
 
   if (tabName === 'recurrentes') {
-    loadRecurrentView();
+    if (window.loadRecurrentView) window.loadRecurrentView();
   }
 
   if (tabName === 'ajustes') {
@@ -2479,6 +2535,7 @@ async function loadAccountTimelineChart(view, accountId) {
     console.error("Error timeline cuenta:", e);
   }
 }
+window.loadAccountTimelineChart = loadAccountTimelineChart;
 
 function renderAccountTimelineChart(data) {
   const canvas = document.getElementById('accountTimelineChart');
@@ -2618,6 +2675,7 @@ function renderAccountTimelineChart(data) {
     }
   });
 }
+window.renderAccountTimelineChart = renderAccountTimelineChart;
 
 // --- 8. Modales y Operaciones CRUD ---
 function initModals() {
@@ -4154,25 +4212,6 @@ function initBankImportModal() {
       resetImportModal();
     }
   });
-}
-
-function formatCompactDate(dateStr) {
-  if (!dateStr) return '';
-  const m = String(dateStr).match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (m) {
-    const yr = m[1].slice(-2);
-    const mo = m[2].padStart(2, '0');
-    const da = m[3].padStart(2, '0');
-    return `${da}/${mo}/${yr}`;
-  }
-  const m2 = String(dateStr).match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
-  if (m2) {
-    const da = m2[1].padStart(2, '0');
-    const mo = m2[2].padStart(2, '0');
-    const yr = m2[3].slice(-2);
-    return `${da}/${mo}/${yr}`;
-  }
-  return dateStr;
 }
 
 function showImportToast(msg) {

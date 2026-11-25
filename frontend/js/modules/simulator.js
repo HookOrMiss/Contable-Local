@@ -68,7 +68,7 @@ const BUILTIN_SIM_PRESETS = {
   }
 };
 
-window.openInvestmentSimulatorModal = function(options = {}) {
+function openInvestmentSimulatorModal(options = {}) {
   const modal = document.getElementById('modal-investment-simulator');
   if (!modal) return;
 
@@ -91,7 +91,7 @@ window.openInvestmentSimulatorModal = function(options = {}) {
   }
 };
 
-window.closeInvestmentSimulatorModal = function() {
+function closeInvestmentSimulatorModal() {
   const modal = document.getElementById('modal-investment-simulator');
   if (modal) modal.classList.add('hidden');
   document.body.classList.remove('overflow-hidden');
@@ -521,4 +521,12 @@ window.runSimulationAiAudit = async function(forceRefresh = false) {
       </div>
     `;
   }
+};
+
+window.openInvestmentSimulatorModal = openInvestmentSimulatorModal;
+window.closeInvestmentSimulatorModal = closeInvestmentSimulatorModal;
+
+export {
+  openInvestmentSimulatorModal,
+  closeInvestmentSimulatorModal
 };
