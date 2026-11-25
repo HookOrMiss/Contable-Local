@@ -2461,8 +2461,8 @@
   <!-- ========================================================== -->
   <!-- MODAL: SIMULADOR DE INVERSIÓN A LARGO PLAZO (DCA + INTERÉS) -->
   <!-- ========================================================== -->
-  <div id="modal-investment-simulator" class="fixed inset-0 bg-surface-container-lowest/80 backdrop-blur-md z-50 flex items-center justify-center p-2 sm:p-3 hidden">
-    <div class="bg-surface-container-low border border-outline-variant/60 rounded-3xl w-full max-w-4xl p-4 sm:p-5 shadow-2xl flex flex-col gap-3 max-h-[96vh] overflow-hidden">
+  <div id="modal-investment-simulator" onclick="if (event.target === this) closeInvestmentSimulatorModal()" class="fixed inset-0 bg-surface-container-lowest/80 backdrop-blur-md z-50 flex items-center justify-center p-2 sm:p-4 hidden">
+    <div class="bg-surface-container-low border border-outline-variant/60 rounded-3xl w-full max-w-5xl p-4 sm:p-5 shadow-2xl flex flex-col gap-3 max-h-[96vh] overflow-hidden">
       
       <!-- Cabecera Compacta -->
       <div class="flex items-center justify-between border-b border-outline-variant/40 pb-2">
@@ -2694,7 +2694,7 @@
             </div>
 
             <!-- Contenedor del Canvas ajustado para evitar overflow -->
-            <div class="w-full h-56 sm:h-60 relative">
+            <div class="w-full h-60 sm:h-64 relative">
               <canvas id="investmentSimulationChart"></canvas>
             </div>
 

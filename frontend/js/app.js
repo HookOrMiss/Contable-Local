@@ -8317,14 +8317,15 @@ window.closeSupplyAuditModal = function() {
   }
 };
 
-// Cerrar modales de gastos recurrentes al hacer clic fuera del contenido
-['modal-supply-detail', 'modal-ai-forecast'].forEach(modalId => {
+// Cerrar modales al hacer clic fuera del contenido (backdrop)
+['modal-supply-detail', 'modal-ai-forecast', 'modal-investment-simulator'].forEach(modalId => {
   const el = document.getElementById(modalId);
   if (el) {
     el.addEventListener('click', (e) => {
       if (e.target === el) {
         if (modalId === 'modal-supply-detail') window.closeSupplyAuditModal();
         else if (modalId === 'modal-ai-forecast') window.closeAiForecastModal();
+        else if (modalId === 'modal-investment-simulator') window.closeInvestmentSimulatorModal();
       }
     });
   }

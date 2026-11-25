@@ -30,7 +30,7 @@ $$\text{Capital}(t) = C_0 + M \times 12 \times t$$
 ## 🎛️ Experiencia de Usuario y Diseño del Popup
 
 > [!TIP] Optimización Ergonómica
-> Diseñado para visualizar el gráfico y los controles **en una única vista de alta densidad sin scrollbar interior** (horizontal ni vertical):
+> Diseñado para visualizar el gráfico y los controles **en una vista amplia y equilibrada (`max-w-5xl`) de alta densidad sin scrollbar interior** (horizontal ni vertical):
 > - **Inputs Editables a Mano:** Puedes arrastrar los sliders o hacer clic sobre el número y escribir directamente con el teclado (ej. poner 1.500 € o 8.5% directamente). Ambos controles permanecen sincronizados bidireccionalmente.
 > - **Activar / Desactivar Bloques (Toggle):** Puedes apagar la Renta Fija o la Renta Variable para simular carteras 100% agresivas o 100% conservadoras con un solo clic. El bloque inactivo se atenúa y su serie desaparece de la gráfica.
 > - **3 KPIs Clave:**
