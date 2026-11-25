@@ -112,6 +112,11 @@
           <span>Gastos Recurrentes</span>
         </button>
 
+        <button class="nav-tab-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all text-sm w-full text-left cursor-pointer" data-tab="simulaciones">
+          <span class="material-symbols-outlined text-[20px]">calculate</span>
+          <span>Simulaciones</span>
+        </button>
+
         <button class="nav-tab-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all text-sm w-full text-left cursor-pointer" data-tab="noticias">
           <span class="material-symbols-outlined text-[20px]">newspaper</span>
           <span>Noticias & Macro</span>
@@ -1383,6 +1388,705 @@
             </div>
           </div>
         </div>
+      </section>
+
+<!-- ========================================== -->
+      <!-- TAB: SIMULACIONES FINANCIERAS & PROYECCIONES -->
+      <!-- ========================================== -->
+      <!-- ========================================== -->
+      <!-- TAB: SIMULACIONES FINANCIERAS & PROYECCIONES -->
+      <!-- ========================================== -->
+      <!-- ========================================== -->
+      <!-- TAB: SIMULACIONES FINANCIERAS & PROYECCIONES -->
+      <!-- ========================================== -->
+      <section id="tab-simulaciones" class="tab-content flex flex-col gap-2.5 hidden h-full overflow-hidden">
+        
+        <!-- Cabecera Compacta del Hub de Simulaciones -->
+        <div class="flex items-center justify-between bg-surface-container-low px-4 py-2 rounded-2xl border border-outline-variant/60 shadow-sm shrink-0">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[20px]">calculate</span>
+            </div>
+            <div>
+              <h2 class="text-sm font-bold text-on-surface flex items-center gap-2">
+                Hub de Simulaciones Financieras
+                <span class="text-[9px] font-mono px-2 py-0.5 rounded-full bg-secondary/15 text-secondary border border-secondary/30 font-medium">Aura Math & IA</span>
+              </h2>
+              <p class="text-[11px] text-on-surface-variant leading-none">Modelos cuantitativos de desembolso real de caja y peritaje con IA local</p>
+            </div>
+          </div>
+
+          <!-- Selector de Sub-Simuladores -->
+          <div class="flex items-center gap-1.5 bg-surface-container-high/80 p-1 rounded-xl border border-outline-variant/40">
+            <button id="sim-subtab-btn-housing" onclick="switchSimSubTab('housing')" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-primary text-on-primary shadow-sm flex items-center gap-2 transition-all cursor-pointer">
+              <span class="material-symbols-outlined text-[15px]">home</span>
+              <span>Comprar vs Alquilar</span>
+            </button>
+            <button id="sim-subtab-btn-car" onclick="switchSimSubTab('car')" class="px-3.5 py-1.5 rounded-xl text-xs font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all flex items-center gap-2 cursor-pointer">
+              <span class="material-symbols-outlined text-[15px]">directions_car</span>
+              <span>Coche vs Renting</span>
+            </button>
+            <button id="sim-subtab-btn-travel" onclick="switchSimSubTab('travel')" class="px-3.5 py-1.5 rounded-xl text-xs font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all flex items-center gap-2 cursor-pointer">
+              <span class="material-symbols-outlined text-[15px]">flight_takeoff</span>
+              <span>Viajes & Proyectos</span>
+            </button>
+            <button id="sim-subtab-btn-invest" onclick="switchSimSubTab('invest')" class="px-3.5 py-1.5 rounded-xl text-xs font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all flex items-center gap-2 cursor-pointer">
+              <span class="material-symbols-outlined text-[15px]">trending_up</span>
+              <span>Inversión DCA</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- ============================================================== -->
+        <!-- SUB-VISTA 1: VIVIENDA (DESEMBOLSO REAL COMPRA VS ALQUILER)     -->
+        <!-- ============================================================== -->
+        <div id="sim-subview-housing" class="flex-1 min-h-0 flex gap-3 overflow-hidden">
+          
+          <!-- COLUMNA IZQUIERDA: DATOS (ARRIBA) + GRÁFICA (ABAJO) -->
+          <div class="w-[360px] xl:w-[410px] 2xl:w-[450px] shrink-0 flex flex-col gap-2.5 h-full overflow-hidden">
+            
+            <!-- TARJETA ARRIBA: DATOS INMOBILIARIOS -->
+            <div class="flex-1 min-h-0 bg-surface-container-low p-3.5 rounded-2xl border border-outline-variant/60 shadow-sm flex flex-col justify-between overflow-y-auto">
+              <div>
+                <div class="flex items-center justify-between pb-2 border-b border-outline-variant/40 mb-2">
+                  <span class="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-[16px] text-primary">tune</span>
+                    Parámetros de Coste
+                  </span>
+                  <!-- Selector de Modo: Ambos | Solo Compra | Solo Alquiler -->
+                  <div class="flex items-center gap-1 bg-surface-container-high p-0.5 rounded-lg border border-outline-variant/40">
+                    <button id="btn-housing-mode-both" onclick="setHousingMode('both')" class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-primary/20 text-primary border border-primary/40 transition-all cursor-pointer">Ambos</button>
+                    <button id="btn-housing-mode-buy" onclick="setHousingMode('buy')" class="px-2 py-0.5 rounded-md text-[10px] font-medium text-on-surface-variant hover:text-on-surface transition-all cursor-pointer">Solo Compra</button>
+                    <button id="btn-housing-mode-rent" onclick="setHousingMode('rent')" class="px-2 py-0.5 rounded-md text-[10px] font-medium text-on-surface-variant hover:text-on-surface transition-all cursor-pointer">Solo Alquiler</button>
+                  </div>
+                </div>
+
+                <div class="space-y-2 text-xs">
+                  <!-- Precio Vivienda (Compra) -->
+                  <div class="housing-field-buy">
+                    <div class="flex justify-between mb-1">
+                      <span class="text-on-surface-variant">Precio Vivienda:</span>
+                      <span class="font-bold text-on-surface font-mono" id="sim-housing-price-val">€220.000</span>
+                    </div>
+                    <input type="range" id="sim-housing-price" min="80000" max="800000" step="5000" value="220000" oninput="updateHousingSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
+                  </div>
+
+                  <!-- Entrada (Compra) -->
+                  <div class="housing-field-buy">
+                    <div class="flex justify-between mb-1">
+                      <span class="text-on-surface-variant">Entrada Aportada:</span>
+                      <span class="font-bold text-secondary font-mono" id="sim-housing-downpayment-val">€50.000 (23%)</span>
+                    </div>
+                    <input type="range" id="sim-housing-downpayment" min="15000" max="300000" step="2500" value="50000" oninput="updateHousingSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-secondary">
+                  </div>
+
+                  <!-- Tipo Interés & Plazo (Compra) -->
+                  <div class="grid grid-cols-2 gap-2 housing-field-buy">
+                    <div>
+                      <div class="flex justify-between mb-1">
+                        <span class="text-on-surface-variant text-[11px]">Tipo Hipoteca:</span>
+                        <span class="font-bold text-on-surface font-mono text-[11px]" id="sim-housing-rate-val">2.9%</span>
+                      </div>
+                      <input type="range" id="sim-housing-rate" min="1.0" max="6.0" step="0.1" value="2.9" oninput="updateHousingSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
+                    </div>
+                    <div>
+                      <div class="flex justify-between mb-1">
+                        <span class="text-on-surface-variant text-[11px]">Plazo:</span>
+                        <span class="font-bold text-on-surface font-mono text-[11px]" id="sim-housing-years-val">30 años</span>
+                      </div>
+                      <input type="range" id="sim-housing-years" min="10" max="35" step="5" value="30" oninput="updateHousingSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
+                    </div>
+                  </div>
+
+                  <!-- Alquiler Equivalente -->
+                  <div class="housing-field-rent">
+                    <div class="flex justify-between mb-1">
+                      <span class="text-on-surface-variant">Alquiler Mensual:</span>
+                      <span class="font-bold text-amber-400 font-mono" id="sim-housing-rent-val">€850/mes</span>
+                    </div>
+                    <input type="range" id="sim-housing-rent" min="300" max="3000" step="25" value="850" oninput="updateHousingSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-amber-400">
+                  </div>
+
+                  <!-- Impuesto ITP por CCAA (Compra) -->
+                  <div class="flex items-center justify-between pt-0.5 housing-field-buy">
+                    <label class="text-[11px] text-on-surface-variant">Impuesto ITP:</label>
+                    <select id="sim-housing-region" onchange="updateHousingSimulation()" class="bg-surface-container text-xs px-2 py-1 rounded-lg border border-outline-variant/60 text-on-surface focus:outline-none focus:border-primary">
+                      <option value="6">Madrid (6%)</option>
+                      <option value="7">Andalucía (7%)</option>
+                      <option value="8" selected>Régimen Común (8%)</option>
+                      <option value="10">Cataluña / Valencia (10%)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <!-- KPIs Compactos -->
+              <div class="grid grid-cols-3 gap-1.5 pt-2 mt-1.5 border-t border-outline-variant/40 shrink-0">
+                <div class="p-2 rounded-xl bg-surface-container-high/60 border border-outline-variant/30 flex flex-col justify-between overflow-hidden">
+                  <span class="text-[9px] text-on-surface-variant uppercase font-mono">Entrada+Gastos</span>
+                  <span class="text-xs font-bold font-mono text-on-surface truncate" id="kpi-housing-initial">€73.100</span>
+                </div>
+                <div class="p-2 rounded-xl bg-primary/10 border border-primary/25 flex flex-col justify-between overflow-hidden">
+                  <span class="text-[9px] text-primary uppercase font-mono font-semibold">Coste Mensual</span>
+                  <span class="text-xs font-bold font-mono text-primary truncate" id="kpi-housing-monthly">€928/m</span>
+                </div>
+                <div class="p-2 rounded-xl bg-surface-container-high/60 border border-outline-variant/30 flex flex-col justify-between overflow-hidden">
+                  <span class="text-[9px] text-on-surface-variant uppercase font-mono">Veredicto</span>
+                  <span class="text-[10px] font-mono text-secondary font-semibold truncate" id="kpi-housing-verdict">Alquilar -€78/m</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- TARJETA ABAJO: GRÁFICA DESEMBOLSO DE CAJA -->
+            <div class="flex-1 min-h-0 bg-surface-container-low p-3.5 rounded-2xl border border-outline-variant/60 shadow-sm flex flex-col justify-between overflow-hidden">
+              <div class="flex items-center justify-between pb-1.5 border-b border-outline-variant/40 shrink-0">
+                <span class="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[16px] text-primary">show_chart</span>
+                  Desembolso Real Acumulado (€)
+                </span>
+                <span class="text-[10px] font-mono text-on-surface-variant">Coste de Caja</span>
+              </div>
+
+              <div class="flex-1 min-h-0 relative my-1">
+                <canvas id="simHousingChart"></canvas>
+              </div>
+
+              <div class="text-[10px] font-mono text-on-surface-variant text-center pt-1 border-t border-outline-variant/30 shrink-0">
+                * Entrada + Gastos ITP + Hipoteca + Mantenimiento vs Alquiler con 2% IPC anual
+              </div>
+            </div>
+
+          </div>
+
+          <!-- COLUMNA DERECHA: CHAT IA VIVIENDA -->
+          <div class="flex-1 min-w-0 bg-surface-container-low p-3.5 rounded-2xl border border-outline-variant/60 shadow-sm flex flex-col justify-between overflow-hidden h-full">
+            <div class="flex items-center justify-between pb-2.5 border-b border-outline-variant/40 shrink-0">
+              <div class="flex items-center gap-2">
+                <div class="w-7 h-7 rounded-lg bg-secondary/15 text-secondary flex items-center justify-center">
+                  <span class="material-symbols-outlined text-[18px]">psychology</span>
+                </div>
+                <div>
+                  <h3 class="text-xs font-bold text-on-surface leading-tight flex items-center gap-1.5">
+                    Aura-Finance 8B • Peritaje Inmobiliario
+                    <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-secondary/15 text-secondary font-medium">Local</span>
+                  </h3>
+                  <p class="text-[10px] text-on-surface-variant leading-none">Análisis de costes reales de caja, ITP y amortización</p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="triggerSimAiAudit('housing')" class="px-2.5 py-1.5 rounded-xl bg-secondary/15 hover:bg-secondary/25 text-secondary border border-secondary/40 text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm" title="Ejecutar peritaje cuantitativo">
+                  <span class="material-symbols-outlined text-[15px]">bolt</span>
+                  <span>Analizar</span>
+                </button>
+                <button onclick="createGoalFromSimulation('housing')" class="px-2.5 py-1.5 rounded-xl bg-primary/15 hover:bg-primary/25 text-primary border border-primary/40 text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm" title="Crear objetivo de ahorro para la entrada en tu Bóveda">
+                  <span class="material-symbols-outlined text-[15px]">flag</span>
+                  <span>Objetivo</span>
+                </button>
+                <button onclick="exportSimulationReportPDF('housing')" class="p-1.5 rounded-xl bg-surface-container-high hover:bg-surface-container text-on-surface-variant hover:text-on-surface border border-outline-variant/40 transition-all flex items-center justify-center cursor-pointer" title="Exportar informe pericial en PDF">
+                  <span class="material-symbols-outlined text-[18px]">picture_as_pdf</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="sim-ai-chat-messages-housing" class="flex-1 min-h-0 overflow-y-auto space-y-3 p-1.5 my-2">
+            </div>
+
+            <div class="pt-2 border-t border-outline-variant/40 shrink-0 space-y-2">
+              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar text-[11px]">
+                <span class="text-[10px] font-mono text-on-surface-variant shrink-0">Sugerencias:</span>
+                <button onclick="sendSimChatMessage('housing', '¿Qué ITP tengo con 32 años en Madrid o Andalucía?')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">ITP para mi edad</button>
+                <button onclick="sendSimChatMessage('housing', 'Calibra los parámetros de forma realista para mi caso (sueldo neto mensual de 2.400 €)')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Ajustar a mi sueldo</button>
+                <button onclick="sendSimChatMessage('housing', '¿En qué año se amortizan la entrada y el ITP frente a alquilar?')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Punto de amortización</button>
+              </div>
+
+              <form onsubmit="event.preventDefault(); sendSimChatMessage('housing')" class="flex items-center gap-1.5">
+                <input type="text" id="sim-ai-chat-input-housing" placeholder="Escribe tu consulta o pide a la IA calibrar los valores..." class="flex-1 min-w-0 bg-surface-container text-xs px-3 py-2 rounded-xl border border-outline-variant/60 text-on-surface focus:outline-none focus:border-secondary transition-all">
+                <button type="submit" class="p-2 bg-secondary text-on-secondary rounded-xl hover:opacity-90 transition-opacity shrink-0 cursor-pointer shadow-sm">
+                  <span class="material-symbols-outlined text-[16px]">send</span>
+                </button>
+              </form>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- ============================================================== -->
+        <!-- SUB-VISTA 2: COCHE (COMPRA NUEVO CON FINANCIACIÓN VS RENTING)  -->
+        <!-- ============================================================== -->
+        <div id="sim-subview-car" class="flex-1 min-h-0 flex gap-3 overflow-hidden hidden">
+          
+          <!-- COLUMNA IZQUIERDA: DATOS (ARRIBA) + GRÁFICA (ABAJO) -->
+          <div class="w-[360px] xl:w-[410px] 2xl:w-[450px] shrink-0 flex flex-col gap-2.5 h-full overflow-hidden">
+            
+            <!-- TARJETA ARRIBA: DATOS VEHÍCULO -->
+            <div class="flex-1 min-h-0 bg-surface-container-low p-2.5 2xl:p-3.5 rounded-2xl border border-outline-variant/60 shadow-sm flex flex-col justify-between overflow-y-auto">
+              <div>
+                <div class="flex items-center justify-between pb-1.5 border-b border-outline-variant/40 mb-1.5">
+                  <span class="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-[16px] text-secondary">tune</span>
+                    Financiación & Renting
+                  </span>
+                  <!-- Selector de Modo: Ambos | Solo Compra | Solo Renting -->
+                  <div class="flex items-center gap-1 bg-surface-container-high p-0.5 rounded-lg border border-outline-variant/40">
+                    <button id="btn-car-mode-both" onclick="setCarMode('both')" class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-secondary/20 text-secondary border border-secondary/40 transition-all cursor-pointer">Ambos</button>
+                    <button id="btn-car-mode-buy" onclick="setCarMode('buy')" class="px-2 py-0.5 rounded-md text-[10px] font-medium text-on-surface-variant hover:text-on-surface transition-all cursor-pointer">Solo Compra</button>
+                    <button id="btn-car-mode-rent" onclick="setCarMode('rent')" class="px-2 py-0.5 rounded-md text-[10px] font-medium text-on-surface-variant hover:text-on-surface transition-all cursor-pointer">Solo Renting</button>
+                  </div>
+                </div>
+
+                <div class="space-y-1 text-xs">
+                  <!-- Precio Coche Nuevo -->
+                  <div class="car-field-buy">
+                    <div class="flex justify-between mb-0.5">
+                      <span class="text-on-surface-variant text-[11px]">Precio Coche Nuevo:</span>
+                      <span class="font-bold text-on-surface font-mono text-[11px]" id="sim-car-price-val">€30.000</span>
+                    </div>
+                    <input type="range" id="sim-car-price" min="12000" max="80000" step="1000" value="30000" oninput="updateCarSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
+                  </div>
+
+                  <!-- Entrada Aportada -->
+                  <div class="car-field-buy">
+                    <div class="flex justify-between mb-0.5">
+                      <span class="text-on-surface-variant text-[11px]">Entrada Aportada:</span>
+                      <span class="font-bold text-primary font-mono text-[11px]" id="sim-car-downpayment-val">€6.000 (20%)</span>
+                    </div>
+                    <input type="range" id="sim-car-downpayment" min="0" max="30000" step="500" value="6000" oninput="updateCarSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-secondary">
+                  </div>
+
+                  <!-- Plazo e Interés (Compra) -->
+                  <div class="grid grid-cols-2 gap-2 car-field-buy">
+                    <div>
+                      <div class="flex justify-between mb-0.5">
+                        <span class="text-on-surface-variant text-[10px]">Plazo:</span>
+                        <span class="font-bold text-on-surface font-mono text-[10px]" id="sim-car-years-val">4 años</span>
+                      </div>
+                      <input type="range" id="sim-car-years" min="2" max="7" step="1" value="4" oninput="updateCarSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
+                    </div>
+                    <div>
+                      <div class="flex justify-between mb-0.5">
+                        <span class="text-on-surface-variant text-[10px]">Interés TIN:</span>
+                        <span class="font-bold text-on-surface font-mono text-[10px]" id="sim-car-rate-val">7.5%</span>
+                      </div>
+                      <input type="range" id="sim-car-rate" min="3.0" max="11.0" step="0.25" value="7.5" oninput="updateCarSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
+                    </div>
+                  </div>
+
+                  <!-- Última Cuota / Cuota Balloon (Compra Multiopción) -->
+                  <div class="car-field-buy">
+                    <div class="flex justify-between mb-0.5">
+                      <span class="text-on-surface-variant text-[11px]">Última Cuota (Balloon / VFG):</span>
+                      <span class="font-bold text-secondary font-mono text-[11px]" id="sim-car-balloon-val">€10.000 (Final)</span>
+                    </div>
+                    <input type="range" id="sim-car-balloon" min="0" max="25000" step="500" value="10000" oninput="updateCarSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-secondary">
+                  </div>
+
+                  <!-- Km anuales -->
+                  <div>
+                    <div class="flex justify-between mb-0.5">
+                      <span class="text-on-surface-variant text-[11px]">Kilómetros al año:</span>
+                      <span class="font-bold text-on-surface font-mono text-[11px]" id="sim-car-km-val">15.000 km/año</span>
+                    </div>
+                    <input type="range" id="sim-car-km" min="5000" max="45000" step="2500" value="15000" oninput="updateCarSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
+                  </div>
+
+                  <!-- Cuota Renting Todo Incluido -->
+                  <div class="car-field-rent">
+                    <div class="flex justify-between mb-0.5">
+                      <span class="text-on-surface-variant text-[11px]">Cuota Renting Todo Incluido:</span>
+                      <span class="font-bold text-amber-400 font-mono text-[11px]" id="sim-car-renting-fee-val">€430/mes</span>
+                    </div>
+                    <input type="range" id="sim-car-renting-fee" min="200" max="1200" step="15" value="430" oninput="updateCarSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-amber-400">
+                  </div>
+                </div>
+              </div>
+
+              <!-- KPIs Compactos de Coche -->
+              <div class="grid grid-cols-3 gap-1.5 pt-2 mt-1 border-t border-outline-variant/40 shrink-0">
+                <div class="p-2 rounded-xl bg-surface-container-high/60 border border-outline-variant/30 flex flex-col justify-between overflow-hidden">
+                  <span class="text-[9px] text-on-surface-variant uppercase font-mono">Durante Préstamo</span>
+                  <span class="text-xs font-bold font-mono text-on-surface truncate" id="kpi-car-monthly">€585/m</span>
+                </div>
+                <div class="p-2 rounded-xl bg-primary/10 border border-primary/25 flex flex-col justify-between overflow-hidden">
+                  <span class="text-[9px] text-primary uppercase font-mono font-semibold">Coche Pagado</span>
+                  <span class="text-xs font-bold font-mono text-primary truncate" id="kpi-car-after">€185/m</span>
+                </div>
+                <div class="p-2 rounded-xl bg-surface-container-high/60 border border-outline-variant/30 flex flex-col justify-between overflow-hidden">
+                  <span class="text-[9px] text-on-surface-variant uppercase font-mono">Balance vs Renting</span>
+                  <span class="text-[10px] font-mono text-secondary font-semibold truncate" id="kpi-car-compare">Renting -€45/m</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- TARJETA ABAJO: GRÁFICA MULTIANUAL (ANUAL VS MENSUAL) -->
+            <div class="flex-1 min-h-0 bg-surface-container-low p-3.5 rounded-2xl border border-outline-variant/60 shadow-sm flex flex-col justify-between overflow-hidden">
+              <div class="flex items-center justify-between pb-1.5 border-b border-outline-variant/40 shrink-0">
+                <span class="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[16px] text-secondary">show_chart</span>
+                  Evolución Acumulada
+                </span>
+                <!-- Selector de Escala: Anual (Años 1..8) vs Mensual -->
+                <div class="flex items-center gap-1 bg-surface-container-high p-0.5 rounded-lg border border-outline-variant/40">
+                  <button id="btn-car-scale-annual" onclick="setCarScaleMode('annual')" class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-secondary/20 text-secondary border border-secondary/40 transition-all cursor-pointer">Años 1-8</button>
+                  <button id="btn-car-scale-monthly" onclick="setCarScaleMode('monthly')" class="px-2 py-0.5 rounded-md text-[10px] font-medium text-on-surface-variant hover:text-on-surface transition-all cursor-pointer">Mensual</button>
+                </div>
+              </div>
+
+              <div class="flex-1 min-h-0 relative my-1">
+                <canvas id="simCarChart"></canvas>
+              </div>
+
+              <div class="text-[10px] font-mono text-on-surface-variant text-center pt-1 border-t border-outline-variant/30 shrink-0">
+                * Compra incluye entrada, cuotas, balloon y mantenimiento vs Renting continuo
+              </div>
+            </div>
+
+          </div>
+
+          <!-- COLUMNA DERECHA: CHAT IA AUTOMOCIÓN -->
+          <div class="flex-1 min-w-0 bg-surface-container-low p-3.5 rounded-2xl border border-outline-variant/60 shadow-sm flex flex-col justify-between overflow-hidden h-full">
+            <div class="flex items-center justify-between pb-2.5 border-b border-outline-variant/40 shrink-0">
+              <div class="flex items-center gap-2">
+                <div class="w-7 h-7 rounded-lg bg-secondary/15 text-secondary flex items-center justify-center">
+                  <span class="material-symbols-outlined text-[18px]">psychology</span>
+                </div>
+                <div>
+                  <h3 class="text-xs font-bold text-on-surface leading-tight flex items-center gap-1.5">
+                    Aura-Finance 8B • Peritaje de Automoción
+                    <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-secondary/15 text-secondary font-medium">Financiación</span>
+                  </h3>
+                  <p class="text-[10px] text-on-surface-variant leading-none">Compra financiada con balloon vs renting todo incluido</p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="triggerSimAiAudit('car')" class="px-2.5 py-1.5 rounded-xl bg-secondary/15 hover:bg-secondary/25 text-secondary border border-secondary/40 text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm">
+                  <span class="material-symbols-outlined text-[15px]">bolt</span>
+                  <span>Analizar</span>
+                </button>
+                <button onclick="createGoalFromSimulation('car')" class="px-2.5 py-1.5 rounded-xl bg-primary/15 hover:bg-primary/25 text-primary border border-primary/40 text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm">
+                  <span class="material-symbols-outlined text-[15px]">flag</span>
+                  <span>Objetivo</span>
+                </button>
+                <button onclick="exportSimulationReportPDF('car')" class="p-1.5 rounded-xl bg-surface-container-high hover:bg-surface-container text-on-surface-variant hover:text-on-surface border border-outline-variant/40 transition-all flex items-center justify-center cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]">picture_as_pdf</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="sim-ai-chat-messages-car" class="flex-1 min-h-0 overflow-y-auto space-y-3 p-1.5 my-2">
+            </div>
+
+            <div class="pt-2 border-t border-outline-variant/40 shrink-0 space-y-2">
+              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar text-[11px]">
+                <span class="text-[10px] font-mono text-on-surface-variant shrink-0">Sugerencias:</span>
+                <button onclick="sendSimChatMessage('car', '¿Compensa pagar cuota balloon o es mejor préstamo lineal sin cuota final?')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Cuota Balloon vs Lineal</button>
+                <button onclick="sendSimChatMessage('car', 'Ajusta los parámetros para un vehículo híbrido que recorre 20.000 km al año')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Calibrar a 20.000 km</button>
+                <button onclick="sendSimChatMessage('car', '¿En qué año empieza a ser más barata la compra que el renting?')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Cruce Compra vs Renting</button>
+              </div>
+
+              <form onsubmit="event.preventDefault(); sendSimChatMessage('car')" class="flex items-center gap-1.5">
+                <input type="text" id="sim-ai-chat-input-car" placeholder="Pregunta sobre financiación, entrada, cuota final o renting..." class="flex-1 min-w-0 bg-surface-container text-xs px-3 py-2 rounded-xl border border-outline-variant/60 text-on-surface focus:outline-none focus:border-secondary transition-all">
+                <button type="submit" class="p-2 bg-secondary text-on-secondary rounded-xl hover:opacity-90 transition-opacity shrink-0 cursor-pointer shadow-sm">
+                  <span class="material-symbols-outlined text-[16px]">send</span>
+                </button>
+              </form>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- ============================================================== -->
+        <!-- SUB-VISTA 3: VIAJES & GRANDES PROYECTOS                        -->
+        <!-- ============================================================== -->
+        <div id="sim-subview-travel" class="flex-1 min-h-0 flex gap-3 overflow-hidden hidden">
+          
+          <!-- COLUMNA IZQUIERDA: DATOS (ARRIBA) + GRÁFICA (ABAJO) -->
+          <div class="w-[360px] xl:w-[410px] 2xl:w-[450px] shrink-0 flex flex-col gap-2.5 h-full overflow-hidden">
+            
+            <!-- TARJETA ARRIBA: DATOS PROYECTO -->
+            <div class="flex-1 min-h-0 bg-surface-container-low p-3.5 rounded-2xl border border-outline-variant/60 shadow-sm flex flex-col justify-between overflow-y-auto">
+              <div>
+                <div class="flex items-center justify-between pb-2 border-b border-outline-variant/40 mb-2">
+                  <span class="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-[16px] text-amber-400">flight_takeoff</span>
+                    Meta Financiera
+                  </span>
+                  <span class="text-[10px] font-mono text-on-surface-variant">Hucha Inteligente</span>
+                </div>
+
+                <div class="space-y-2 text-xs">
+                  <!-- Nombre del Proyecto -->
+                  <div>
+                    <label class="text-[11px] text-on-surface-variant block mb-1">Nombre del Proyecto / Viaje:</label>
+                    <input type="text" id="sim-travel-name" value="Viaje a Japón (3 semanas)" oninput="updateTravelSimulation()" class="w-full bg-surface-container text-xs px-2.5 py-1.5 rounded-xl border border-outline-variant/60 text-on-surface focus:outline-none focus:border-amber-400">
+                  </div>
+
+                  <!-- Presupuesto Total -->
+                  <div>
+                    <div class="flex justify-between mb-1">
+                      <span class="text-on-surface-variant">Presupuesto Objetivo:</span>
+                      <span class="font-bold text-amber-400 font-mono" id="sim-travel-budget-val">€3.500</span>
+                    </div>
+                    <input type="range" id="sim-travel-budget" min="500" max="30000" step="250" value="3500" oninput="updateTravelSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-amber-400">
+                  </div>
+
+                  <!-- Meses Plazo -->
+                  <div>
+                    <div class="flex justify-between mb-1">
+                      <span class="text-on-surface-variant">Plazo Deseado:</span>
+                      <span class="font-bold text-on-surface font-mono" id="sim-travel-months-val">8 meses</span>
+                    </div>
+                    <input type="range" id="sim-travel-months" min="1" max="36" step="1" value="8" oninput="updateTravelSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
+                  </div>
+
+                  <!-- Fondos ya ahorrados -->
+                  <div>
+                    <div class="flex justify-between mb-1">
+                      <span class="text-on-surface-variant">Ya Reservado en Bóveda:</span>
+                      <span class="font-bold text-secondary font-mono" id="sim-travel-saved-val">€500</span>
+                    </div>
+                    <input type="range" id="sim-travel-saved" min="0" max="15000" step="100" value="500" oninput="updateTravelSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-secondary">
+                  </div>
+                </div>
+              </div>
+
+              <!-- KPIs Compactos de Viajes -->
+              <div class="grid grid-cols-3 gap-1.5 pt-2 mt-1 border-t border-outline-variant/40 shrink-0">
+                <div class="p-2 rounded-xl bg-amber-400/10 border border-amber-400/25 flex flex-col justify-between overflow-hidden">
+                  <span class="text-[9px] text-amber-400 uppercase font-mono font-semibold">Ahorro Requerido</span>
+                  <span class="text-xs font-bold font-mono text-amber-400 truncate" id="kpi-travel-monthly">€375/m</span>
+                </div>
+                <div class="p-2 rounded-xl bg-surface-container-high/60 border border-outline-variant/30 flex flex-col justify-between overflow-hidden">
+                  <span class="text-[9px] text-on-surface-variant uppercase font-mono">Progreso</span>
+                  <span class="text-xs font-bold font-mono text-on-surface truncate" id="kpi-travel-progress">14% financiado</span>
+                </div>
+                <div class="p-2 rounded-xl bg-surface-container-high/60 border border-outline-variant/30 flex flex-col justify-between overflow-hidden">
+                  <span class="text-[9px] text-on-surface-variant uppercase font-mono">Falta Acumular</span>
+                  <span class="text-xs font-bold font-mono text-secondary truncate" id="kpi-travel-pending">€3.000</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- TARJETA ABAJO: GRÁFICA ACUMULACIÓN -->
+            <div class="flex-1 min-h-0 bg-surface-container-low p-3.5 rounded-2xl border border-outline-variant/60 shadow-sm flex flex-col justify-between overflow-hidden">
+              <div class="flex items-center justify-between pb-1.5 border-b border-outline-variant/40 shrink-0">
+                <span class="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[16px] text-amber-400">trending_up</span>
+                  Curva de Acumulación Mensual
+                </span>
+                <span class="text-[10px] font-mono text-on-surface-variant">Objetivo de Ahorro</span>
+              </div>
+
+              <div class="flex-1 min-h-0 relative my-1">
+                <canvas id="simTravelChart"></canvas>
+              </div>
+
+              <div class="text-[10px] font-mono text-on-surface-variant text-center pt-1 border-t border-outline-variant/30 shrink-0">
+                * Calculado a tipo fijo mensual sin descapitalizar tu fondo de emergencia
+              </div>
+            </div>
+
+          </div>
+
+          <!-- COLUMNA DERECHA: CHAT IA METAS -->
+          <div class="flex-1 min-w-0 bg-surface-container-low p-3.5 rounded-2xl border border-outline-variant/60 shadow-sm flex flex-col justify-between overflow-hidden h-full">
+            <div class="flex items-center justify-between pb-2.5 border-b border-outline-variant/40 shrink-0">
+              <div class="flex items-center gap-2">
+                <div class="w-7 h-7 rounded-lg bg-secondary/15 text-secondary flex items-center justify-center">
+                  <span class="material-symbols-outlined text-[18px]">psychology</span>
+                </div>
+                <div>
+                  <h3 class="text-xs font-bold text-on-surface leading-tight flex items-center gap-1.5">
+                    Aura-Finance 8B • Viabilidad de Proyectos
+                    <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-secondary/15 text-secondary font-medium">Metas</span>
+                  </h3>
+                  <p class="text-[10px] text-on-surface-variant leading-none">Integración con presupuesto mensual y protección de liquidez</p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="triggerSimAiAudit('travel')" class="px-2.5 py-1.5 rounded-xl bg-secondary/15 hover:bg-secondary/25 text-secondary border border-secondary/40 text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm">
+                  <span class="material-symbols-outlined text-[15px]">bolt</span>
+                  <span>Analizar</span>
+                </button>
+                <button onclick="createGoalFromSimulation('travel')" class="px-2.5 py-1.5 rounded-xl bg-primary/15 hover:bg-primary/25 text-primary border border-primary/40 text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm">
+                  <span class="material-symbols-outlined text-[15px]">flag</span>
+                  <span>Objetivo</span>
+                </button>
+                <button onclick="exportSimulationReportPDF('travel')" class="p-1.5 rounded-xl bg-surface-container-high hover:bg-surface-container text-on-surface-variant hover:text-on-surface border border-outline-variant/40 transition-all flex items-center justify-center cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]">picture_as_pdf</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="sim-ai-chat-messages-travel" class="flex-1 min-h-0 overflow-y-auto space-y-3 p-1.5 my-2">
+            </div>
+
+            <div class="pt-2 border-t border-outline-variant/40 shrink-0 space-y-2">
+              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar text-[11px]">
+                <span class="text-[10px] font-mono text-on-surface-variant shrink-0">Sugerencias:</span>
+                <button onclick="sendSimChatMessage('travel', '¿Es prudente este ritmo de ahorro para mi liquidez disponible?')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Comprobar viabilidad</button>
+                <button onclick="sendSimChatMessage('travel', 'Calibra los meses para que la cuota mensual no supere los 250 €')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Limitar a 250€/mes</button>
+                <button onclick="sendSimChatMessage('travel', 'Recomienda métodos para reservar y no tocar el dinero antes de tiempo')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Estrategia de hucha</button>
+              </div>
+
+              <form onsubmit="event.preventDefault(); sendSimChatMessage('travel')" class="flex items-center gap-1.5">
+                <input type="text" id="sim-ai-chat-input-travel" placeholder="Consulta sobre plazos, capacidad de ahorro o calibración..." class="flex-1 min-w-0 bg-surface-container text-xs px-3 py-2 rounded-xl border border-outline-variant/60 text-on-surface focus:outline-none focus:border-secondary transition-all">
+                <button type="submit" class="p-2 bg-secondary text-on-secondary rounded-xl hover:opacity-90 transition-opacity shrink-0 cursor-pointer shadow-sm">
+                  <span class="material-symbols-outlined text-[16px]">send</span>
+                </button>
+              </form>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- ============================================================== -->
+        <!-- SUB-VISTA 4: INVERSIÓN DCA A LARGO PLAZO                       -->
+        <!-- ============================================================== -->
+        <div id="sim-subview-invest" class="flex-1 min-h-0 flex gap-3 overflow-hidden hidden">
+          
+          <!-- COLUMNA IZQUIERDA: DATOS (ARRIBA) + GRÁFICA (ABAJO) -->
+          <div class="w-[360px] xl:w-[410px] 2xl:w-[450px] shrink-0 flex flex-col gap-2.5 h-full overflow-hidden">
+            
+            <!-- TARJETA ARRIBA: DATOS CARTERA -->
+            <div class="flex-1 min-h-0 bg-surface-container-low p-3.5 rounded-2xl border border-outline-variant/60 shadow-sm flex flex-col justify-between overflow-y-auto">
+              <div>
+                <div class="flex items-center justify-between pb-2 border-b border-outline-variant/40 mb-2">
+                  <span class="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-[16px] text-primary">trending_up</span>
+                    Estrategia Indexada (DCA)
+                  </span>
+                  <span class="text-[10px] font-mono text-on-surface-variant">Interés Compuesto</span>
+                </div>
+
+                <div class="space-y-2 text-xs">
+                  <!-- Aportación Mensual -->
+                  <div>
+                    <div class="flex justify-between mb-1">
+                      <span class="text-on-surface-variant">Aportación Periódica Mensual:</span>
+                      <span class="font-bold text-primary font-mono" id="sim-invest-monthly-val">€300/mes</span>
+                    </div>
+                    <input type="range" id="sim-invest-monthly-a" min="25" max="3000" step="25" value="300" oninput="updateInvestHubSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
+                  </div>
+
+                  <!-- Capital Inicial -->
+                  <div>
+                    <div class="flex justify-between mb-1">
+                      <span class="text-on-surface-variant">Capital Inicial Disponible:</span>
+                      <span class="font-bold text-on-surface font-mono">€2.000</span>
+                    </div>
+                    <input type="range" id="sim-invest-initial-a" min="0" max="50000" step="500" value="2000" oninput="updateInvestHubSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-secondary">
+                  </div>
+
+                  <!-- Rentabilidad y Plazo -->
+                  <div class="grid grid-cols-2 gap-2">
+                    <div>
+                      <div class="flex justify-between mb-1">
+                        <span class="text-on-surface-variant text-[11px]">Rentabilidad:</span>
+                        <span class="font-bold text-on-surface font-mono text-[11px]" id="sim-invest-rate-val">7.5%</span>
+                      </div>
+                      <input type="range" id="sim-invest-rate-a" min="2.0" max="12.0" step="0.25" value="7.5" oninput="updateInvestHubSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
+                    </div>
+                    <div>
+                      <div class="flex justify-between mb-1">
+                        <span class="text-on-surface-variant text-[11px]">Horizonte:</span>
+                        <span class="font-bold text-on-surface font-mono text-[11px]" id="sim-invest-years-val">20 años</span>
+                      </div>
+                      <input type="range" id="sim-invest-years" min="5" max="40" step="1" value="20" oninput="updateInvestHubSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- KPIs Compactos de Inversión -->
+              <div class="grid grid-cols-3 gap-1.5 pt-2 mt-1 border-t border-outline-variant/40 shrink-0">
+                <div class="p-2 rounded-xl bg-surface-container-high/60 border border-outline-variant/30 flex flex-col justify-between overflow-hidden">
+                  <span class="text-[9px] text-on-surface-variant uppercase font-mono">Aportado</span>
+                  <span class="text-xs font-bold font-mono text-on-surface truncate" id="kpi-hub-invest-contrib">€74.000</span>
+                </div>
+                <div class="p-2 rounded-xl bg-primary/10 border border-primary/25 flex flex-col justify-between overflow-hidden">
+                  <span class="text-[9px] text-primary uppercase font-mono font-semibold">Valor Final</span>
+                  <span class="text-xs font-bold font-mono text-primary truncate" id="kpi-hub-invest-final">€172.281</span>
+                </div>
+                <div class="p-2 rounded-xl bg-surface-container-high/60 border border-outline-variant/30 flex flex-col justify-between overflow-hidden">
+                  <span class="text-[9px] text-on-surface-variant uppercase font-mono">Interés Generado</span>
+                  <span class="text-xs font-bold font-mono text-secondary truncate" id="kpi-hub-invest-interest">+€98.281</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- TARJETA ABAJO: GRÁFICA CURVA COMPUESTA -->
+            <div class="flex-1 min-h-0 bg-surface-container-low p-3.5 rounded-2xl border border-outline-variant/60 shadow-sm flex flex-col justify-between overflow-hidden">
+              <div class="flex items-center justify-between pb-1.5 border-b border-outline-variant/40 shrink-0">
+                <span class="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[16px] text-primary">show_chart</span>
+                  Curva Exponencial de Interés Compuesto
+                </span>
+                <span class="text-[10px] font-mono text-on-surface-variant">Bola de Nieve</span>
+              </div>
+
+              <div class="flex-1 min-h-0 relative my-1">
+                <canvas id="simInvestChart"></canvas>
+              </div>
+
+              <div class="text-[10px] font-mono text-on-surface-variant text-center pt-1 border-t border-outline-variant/30 shrink-0">
+                * Asume reinversión total de dividendos y aportación sistemática mensual
+              </div>
+            </div>
+
+          </div>
+
+          <!-- COLUMNA DERECHA: CHAT IA INVERSIÓN (SIN BOTÓN CREAR OBJETIVO) -->
+          <div class="flex-1 min-w-0 bg-surface-container-low p-3.5 rounded-2xl border border-outline-variant/60 shadow-sm flex flex-col justify-between overflow-hidden h-full">
+            <div class="flex items-center justify-between pb-2.5 border-b border-outline-variant/40 shrink-0">
+              <div class="flex items-center gap-2">
+                <div class="w-7 h-7 rounded-lg bg-secondary/15 text-secondary flex items-center justify-center">
+                  <span class="material-symbols-outlined text-[18px]">psychology</span>
+                </div>
+                <div>
+                  <h3 class="text-xs font-bold text-on-surface leading-tight flex items-center gap-1.5">
+                    Aura-Finance 8B • Estrategia Cuantitativa
+                    <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-secondary/15 text-secondary font-medium">Bogleheads</span>
+                  </h3>
+                  <p class="text-[10px] text-on-surface-variant leading-none">Análisis de rentabilidad real, inflación y drawdowns históricos</p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="triggerSimAiAudit('invest')" class="px-2.5 py-1.5 rounded-xl bg-secondary/15 hover:bg-secondary/25 text-secondary border border-secondary/40 text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm">
+                  <span class="material-symbols-outlined text-[15px]">bolt</span>
+                  <span>Analizar</span>
+                </button>
+                <button onclick="exportSimulationReportPDF('invest')" class="p-1.5 rounded-xl bg-surface-container-high hover:bg-surface-container text-on-surface-variant hover:text-on-surface border border-outline-variant/40 transition-all flex items-center justify-center cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]">picture_as_pdf</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="sim-ai-chat-messages-invest" class="flex-1 min-h-0 overflow-y-auto space-y-3 p-1.5 my-2">
+            </div>
+
+            <div class="pt-2 border-t border-outline-variant/40 shrink-0 space-y-2">
+              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar text-[11px]">
+                <span class="text-[10px] font-mono text-on-surface-variant shrink-0">Sugerencias:</span>
+                <button onclick="sendSimChatMessage('invest', '¿Cuál es el impacto real de una inflación media del 2.5% sobre este capital final?')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Impacto Inflación</button>
+                <button onclick="sendSimChatMessage('invest', 'Calibra los parámetros para una aportación mensual del 20% de mi sueldo')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Aportación 20%</button>
+                <button onclick="sendSimChatMessage('invest', '¿Qué drawdowns máximos debo tolerar psicológicamente en una cartera 100% RV?')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Drawdowns esperados</button>
+              </div>
+
+              <form onsubmit="event.preventDefault(); sendSimChatMessage('invest')" class="flex items-center gap-1.5">
+                <input type="text" id="sim-ai-chat-input-invest" placeholder="Pregunta sobre rebalanceo, clases de activos o calibración..." class="flex-1 min-w-0 bg-surface-container text-xs px-3 py-2 rounded-xl border border-outline-variant/60 text-on-surface focus:outline-none focus:border-secondary transition-all">
+                <button type="submit" class="p-2 bg-secondary text-on-secondary rounded-xl hover:opacity-90 transition-opacity shrink-0 cursor-pointer shadow-sm">
+                  <span class="material-symbols-outlined text-[16px]">send</span>
+                </button>
+              </form>
+            </div>
+          </div>
+
+        </div>
+
       </section>
 
       <!-- ========================================== -->

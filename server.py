@@ -49,6 +49,7 @@ from services.tool_service import tool_service
 from services.recurrent_service import recurrent_service
 from services.reminder_service import reminder_service
 from services.investment_simulation_service import investment_simulation_service, SIMULATION_PRESETS
+from services.simulation_hub_service import simulation_hub_service
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("AuraServer")
@@ -775,6 +776,22 @@ async def handle_simulate_investment_ai(request):
         return web.json_response(res)
     except Exception as e:
         logger.error(f"Error en auditoría IA de simulación: {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_simulation_hub_ai(request):
+    try:
+        body = await request.json()
+        sim_type = body.get("type", "housing")
+        params = body.get("params", {})
+        prompt = body.get("prompt")
+        loop = asyncio.get_event_loop()
+        res = await loop.run_in_executor(
+            None,
+            lambda: simulation_hub_service.audit_simulation_with_ai(sim_type, params, prompt)
+        )
+        return web.json_response(res)
+    except Exception as e:
+        logger.error(f"Error en simulation hub AI: {e}")
         return web.json_response({"success": False, "error": str(e)}, status=500)
 
 async def handle_update_account(request):
@@ -1744,6 +1761,7 @@ def create_app():
     app.router.add_get("/api/investments/simulation-presets", handle_get_simulation_presets)
     app.router.add_post("/api/investments/simulate", handle_calculate_simulation)
     app.router.add_post("/api/investments/simulate-ai", handle_simulate_investment_ai)
+    app.router.add_post("/api/simulations/ai-audit", handle_simulation_hub_ai)
     app.router.add_patch("/api/accounts/{id}", handle_update_account)
     app.router.add_put("/api/accounts/{id}", handle_update_account)
     app.router.add_delete("/api/accounts/{id}", handle_delete_account)

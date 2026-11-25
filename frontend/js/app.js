@@ -44,6 +44,22 @@ import {
   closeInvestmentSimulatorModal
 } from './modules/simulator.js';
 
+import { 
+  switchSimSubTab, 
+  setHousingMode,
+  setCarMode,
+  setCarScaleMode,
+  updateHousingSimulation, 
+  updateCarSimulation, 
+  updateTravelSimulation, 
+  updateInvestHubSimulation, 
+  sendSimChatMessage,
+  triggerSimAiAudit,
+  applySimProposal,
+  createGoalFromSimulation,
+  exportSimulationReportPDF
+} from './modules/simulators_hub.js';
+
 let currentScreen = 'dashboard';
 let currentPersona = 'auto'; // 'auto' | 'contable' | 'inversiones' | 'fiscal' | 'general'
 let currentProject = 'General';
@@ -195,7 +211,7 @@ function switchTab(tabName) {
     }
   });
 
-  const tabs = ['dashboard', 'inversiones', 'cuentas', 'recurrentes', 'noticias', 'chat', 'perfil', 'ajustes'];
+  const tabs = ['dashboard', 'inversiones', 'cuentas', 'recurrentes', 'simulaciones', 'noticias', 'chat', 'perfil', 'ajustes'];
   tabs.forEach(t => {
     const el = document.getElementById(`tab-${t}`);
     if (el) {
@@ -206,6 +222,14 @@ function switchTab(tabName) {
       }
     }
   });
+
+  if (tabName === 'simulaciones') {
+    setTimeout(() => {
+      if (typeof switchSimSubTab === 'function') {
+        switchSimSubTab(window.currentSimSubTab || 'housing');
+      }
+    }, 50);
+  }
 
   if (tabName === 'cuentas') {
     setTimeout(() => {
