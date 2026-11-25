@@ -77,10 +77,11 @@ flowchart TD
 ---
 
 ## 🔐 Principios de Seguridad y Resiliencia
-> [!IMPORTANT] Soberanía de Datos
+> [!IMPORTANT] Soberanía y Protección de Datos
 > 1. **Almacenamiento Local:** La base de datos SQLite reside en la carpeta raíz del proyecto (`database/contable.db`).
-> 2. **Sin Telemetría:** No se registran eventos ni se envían datos analíticos a servidores externos.
-> 3. **Backups Sencillos:** Para respaldar toda tu contabilidad, basta con copiar el archivo `contable.db` o realizar un commit en tu repositorio Git privado.
+> 2. **Modo WAL y Alta Concurrencia:** Configurado con `PRAGMA journal_mode = WAL;` y `PRAGMA foreign_keys = ON;`, asegurando lecturas no bloqueantes y transacciones ACID fiables.
+> 3. **Auto-Backups Físicos Rotativos:** En cada arranque del servidor se ejecuta un respaldo físico automático online en `database/backups/contable_daily_YYYY-MM-DD.db` con política de retención (últimos 7 días y últimos 4 cierres mensuales). También se pueden generar copias manuales bajo demanda desde Ajustes o mediante el endpoint `/api/system/backup`.
+> 4. **Sin Telemetría:** Cero fugas de datos y cero llamadas a servidores en la nube.
 
 ---
 

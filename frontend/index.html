@@ -1954,28 +1954,47 @@
             </div>
           </div>
 
-          <!-- Card 4: Copias de Seguridad (Backup JSON) -->
+          <!-- Card 4: Copias de Seguridad (Backup JSON y Auto-Backups .db) -->
           <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
-            <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl bg-tertiary/15 flex items-center justify-center text-tertiary">
-                <span class="material-symbols-outlined text-[22px]">backup</span>
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-tertiary/15 flex items-center justify-center text-tertiary">
+                  <span class="material-symbols-outlined text-[22px]">backup</span>
+                </div>
+                <div class="flex flex-col">
+                  <h3 class="text-sm font-semibold text-on-surface">Copias de Seguridad Físicas & JSON</h3>
+                  <span class="text-[11px] font-mono text-on-surface-variant">Auto-Backups rotativos diarios y exportación</span>
+                </div>
               </div>
-              <div class="flex flex-col">
-                <h3 class="text-sm font-semibold text-on-surface">Copia de Seguridad Offline</h3>
-                <span class="text-[11px] font-mono text-on-surface-variant">Exportar e importar archivo JSON</span>
-              </div>
+              <span id="backup-auto-status-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/25 font-semibold">Auto-Backup Activo</span>
             </div>
 
             <div class="flex flex-col gap-2 pt-2 border-t border-outline-variant/40">
               <p class="text-xs text-on-surface-variant leading-relaxed">
-                Todos tus datos residen únicamente en tu disco local (`database/contable.db`). Puedes exportar un snapshot cifrado o restaurarlo cuando quieras.
+                Tus datos residen en <code class="bg-surface-container px-1 py-0.5 rounded text-[11px] font-mono text-on-surface">database/contable.db</code> con modo WAL de alta concurrencia. Cada día al arrancar se genera automáticamente una copia física rotativa en <code class="bg-surface-container px-1 py-0.5 rounded text-[11px] font-mono text-on-surface">database/backups/</code>.
               </p>
-              <div class="flex gap-3 mt-2">
-                <button id="btn-export-backup" class="flex-1 py-2 rounded-xl bg-tertiary/15 hover:bg-tertiary/25 text-tertiary border border-tertiary/30 text-xs font-medium transition-all flex items-center justify-center gap-1.5">
+
+              <!-- Lista compacta de últimas copias automáticas -->
+              <div class="p-2.5 rounded-xl bg-surface-container/50 border border-outline-variant/30 flex flex-col gap-1.5" id="system-backups-container">
+                <div class="flex items-center justify-between text-[11px] font-mono text-on-surface-variant">
+                  <span class="font-bold flex items-center gap-1"><span class="material-symbols-outlined text-[13px] text-primary">verified</span><span>Últimas copias .db en disco:</span></span>
+                  <button type="button" onclick="loadSystemBackupsList()" class="hover:text-primary transition-colors cursor-pointer text-[10px] flex items-center gap-0.5"><span class="material-symbols-outlined text-[12px]">refresh</span><span>Refrescar</span></button>
+                </div>
+                <div id="system-backups-list" class="flex flex-col gap-1 text-[11px] font-mono">
+                  <span class="text-on-surface-variant/70 italic text-[10px]">Cargando copias de seguridad...</span>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-1">
+                <button type="button" onclick="triggerManualDbBackup()" class="py-2 px-2.5 rounded-xl bg-primary/15 hover:bg-primary/25 text-primary border border-primary/30 text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+                  <span class="material-symbols-outlined text-[16px]">save</span>
+                  <span>Crear Backup .db</span>
+                </button>
+                <button id="btn-export-backup" class="py-2 px-2.5 rounded-xl bg-tertiary/15 hover:bg-tertiary/25 text-tertiary border border-tertiary/30 text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
                   <span class="material-symbols-outlined text-[16px]">download</span>
                   <span>Exportar JSON</span>
                 </button>
-                <label class="flex-1 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface border border-outline-variant/60 text-xs font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+                <label class="py-2 px-2.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface border border-outline-variant/60 text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
                   <span class="material-symbols-outlined text-[16px]">upload</span>
                   <span>Importar JSON</span>
                   <input type="file" id="input-import-backup" accept=".json" class="hidden"/>

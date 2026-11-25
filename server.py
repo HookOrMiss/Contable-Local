@@ -34,7 +34,9 @@ from database.db import (
     get_chat_projects,
     create_chat_project,
     update_chat_project,
-    delete_chat_project
+    delete_chat_project,
+    create_backup,
+    list_backups
 )
 from services.ollama_service import OllamaService
 from services.knowledge_service import knowledge_service
@@ -899,6 +901,16 @@ async def handle_import_backup(request):
     import_database_json(data)
     return web.json_response({"success": True, "message": "Copia de seguridad restaurada."})
 
+async def handle_system_backups_list(request):
+    """Lista las copias de seguridad físicas disponibles en database/backups/."""
+    backups = list_backups()
+    return web.json_response({"success": True, "backups": backups, "count": len(backups)})
+
+async def handle_system_create_backup(request):
+    """Genera una copia de seguridad física bajo demanda."""
+    result = create_backup(manual=True)
+    return web.json_response(result)
+
 async def handle_timeline(request):
     view = request.query.get("view", "daily")
     acc_id = request.query.get("account_id")
@@ -1743,6 +1755,8 @@ def create_app():
     app.router.add_post("/api/settings/seed-demo", handle_seed_demo)
     app.router.add_get("/api/backup/export", handle_export_backup)
     app.router.add_post("/api/backup/import", handle_import_backup)
+    app.router.add_get("/api/system/backups", handle_system_backups_list)
+    app.router.add_post("/api/system/backup", handle_system_create_backup)
     app.router.add_get("/api/timeline", handle_timeline)
     app.router.add_get("/api/goals", handle_get_goals)
     app.router.add_post("/api/goals", handle_create_goal)

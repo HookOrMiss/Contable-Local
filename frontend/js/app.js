@@ -108,6 +108,10 @@ function switchTab(tabName) {
     loadRecurrentView();
   }
 
+  if (tabName === 'ajustes') {
+    if (window.loadSystemBackupsList) window.loadSystemBackupsList();
+  }
+
   if (tabName === 'perfil') {
     loadProfileData();
   }
@@ -3926,6 +3930,59 @@ function initSettingsTab() {
     });
   }
 }
+
+window.loadSystemBackupsList = async function() {
+  const container = document.getElementById('system-backups-list');
+  if (!container) return;
+
+  try {
+    const res = await fetch('/api/system/backups');
+    const data = await res.json();
+    if (!data.success || !data.backups || data.backups.length === 0) {
+      container.innerHTML = `<span class="text-on-surface-variant/70 italic text-[10px]">No hay copias .db aún en database/backups/</span>`;
+      return;
+    }
+
+    container.innerHTML = data.backups.slice(0, 4).map(b => {
+      const typeBadge = b.is_manual
+        ? `<span class="text-[9px] font-mono px-1 py-0.2 rounded bg-secondary/15 text-secondary border border-secondary/25">Manual</span>`
+        : `<span class="text-[9px] font-mono px-1 py-0.2 rounded bg-primary/10 text-primary border border-primary/20">Diario</span>`;
+      return `
+        <div class="flex items-center justify-between py-1 border-b border-outline-variant/20 last:border-0">
+          <div class="flex items-center gap-1.5 truncate">
+            ${typeBadge}
+            <span class="text-on-surface font-mono text-[11px] truncate" title="${b.filename}">${b.filename}</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0 text-[10px] text-on-surface-variant">
+            <span>${b.size_kb} KB</span>
+            <span class="text-on-surface-variant/60">${b.modified.split(' ')[0]}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+  } catch (err) {
+    container.innerHTML = `<span class="text-error text-[10px]">Error cargando copias: ${err.message}</span>`;
+  }
+};
+
+window.triggerManualDbBackup = async function() {
+  try {
+    const res = await fetch('/api/system/backup', { method: 'POST' });
+    const data = await res.json();
+    if (data.success) {
+      if (typeof showToast === 'function') {
+        showToast(`Copia física creada: ${data.filename} (${data.size_kb} KB)`, 'success');
+      } else {
+        alert(`Copia física creada con éxito:\n${data.filename} (${data.size_kb} KB)`);
+      }
+      await window.loadSystemBackupsList();
+    } else {
+      alert("Error creando backup: " + (data.error || 'Error desconocido'));
+    }
+  } catch (err) {
+    alert("Error en la solicitud de backup: " + err.message);
+  }
+};
 
 // --- 10. Quick AI Drawer (`local_quick_ai`) ---
 function initQuickAI() {

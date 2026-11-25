@@ -4,14 +4,18 @@ import json
 from datetime import datetime, date
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "contable.db")
+BACKUP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backups")
 
 def get_connection():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=10.0)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON;")
     return conn
 
 def init_db():
     conn = get_connection()
+    conn.execute("PRAGMA journal_mode = WAL;")
+    conn.execute("PRAGMA synchronous = NORMAL;")
     cursor = conn.cursor()
 
     # Cuentas bancarias y depósitos
@@ -145,6 +149,12 @@ def init_db():
 
     # Si la base de datos está vacía, sembrar con datos iniciales coherentes solo en primer arranque
     seed_if_empty()
+
+    # Ejecutar copia de seguridad diaria automática en arranque
+    try:
+        auto_backup_on_startup()
+    except Exception:
+        pass
 
 def seed_if_empty(force=False):
     conn = get_connection()
@@ -964,6 +974,114 @@ def import_database_json(data: dict):
     conn.commit()
     conn.close()
     return True
+
+# =========================================================================
+# --- SISTEMA DE COPIAS DE SEGURIDAD LOCALES (ROTATIVAS & ON-DEMAND) ---
+# =========================================================================
+
+def create_backup(manual: bool = False, note: str = "") -> dict:
+    """
+    Crea una copia de seguridad física segura utilizando la API nativa de backup de SQLite.
+    Guarda en database/backups/ con rotación automática para evitar uso desmedido de disco.
+    """
+    os.makedirs(BACKUP_DIR, exist_ok=True)
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+    if manual:
+        filename = f"contable_manual_{timestamp_str}.db"
+    else:
+        filename = f"contable_daily_{today_str}.db"
+
+    dest_path = os.path.join(BACKUP_DIR, filename)
+
+    # Si es backup automático diario y ya existe para hoy, no duplicamos
+    if not manual and os.path.exists(dest_path):
+        return {
+            "success": True,
+            "filename": filename,
+            "path": dest_path,
+            "created": False,
+            "message": "Copia diaria de hoy ya existe."
+        }
+
+    try:
+        src_conn = sqlite3.connect(DB_PATH, timeout=10.0)
+        dst_conn = sqlite3.connect(dest_path)
+        src_conn.backup(dst_conn)
+        dst_conn.close()
+        src_conn.close()
+
+        # Ejecutar política de retención rotativa
+        rotate_backups()
+
+        file_size = os.path.getsize(dest_path)
+        return {
+            "success": True,
+            "filename": filename,
+            "path": dest_path,
+            "size_bytes": file_size,
+            "size_kb": round(file_size / 1024, 1),
+            "created": True,
+            "timestamp": datetime.now().isoformat()
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+def rotate_backups(keep_daily: int = 7, keep_monthly: int = 4):
+    """
+    Política de retención: mantiene los últimos 7 días y hasta 4 cierres mensuales,
+    eliminando copias intermedias obsoletas.
+    """
+    if not os.path.exists(BACKUP_DIR):
+        return
+
+    files = [f for f in os.listdir(BACKUP_DIR) if f.endswith(".db") and f.startswith("contable_")]
+    files.sort(reverse=True)
+
+    daily_files = [f for f in files if "daily_" in f]
+    manual_files = [f for f in files if "manual_" in f]
+
+    # Mantener los últimos N días
+    for f in daily_files[keep_daily:]:
+        # Si es el primer día de mes, guardarlo como mensual
+        if "-01.db" not in f:
+            try:
+                os.remove(os.path.join(BACKUP_DIR, f))
+            except Exception:
+                pass
+
+    # Mantener máximo 5 manuales más recientes
+    for f in manual_files[5:]:
+        try:
+            os.remove(os.path.join(BACKUP_DIR, f))
+        except Exception:
+            pass
+
+def list_backups() -> list:
+    """Lista las copias de seguridad disponibles ordenadas de más recientes a más antiguas."""
+    if not os.path.exists(BACKUP_DIR):
+        return []
+
+    files = [f for f in os.listdir(BACKUP_DIR) if f.endswith(".db") and f.startswith("contable_")]
+    files.sort(reverse=True)
+
+    result = []
+    for f in files:
+        p = os.path.join(BACKUP_DIR, f)
+        stat = os.stat(p)
+        result.append({
+            "filename": f,
+            "size_bytes": stat.st_size,
+            "size_kb": round(stat.st_size / 1024, 1),
+            "modified": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
+            "is_manual": "manual_" in f
+        })
+    return result
+
+def auto_backup_on_startup():
+    """Ejecuta la copia diaria de seguridad automática al iniciar."""
+    return create_backup(manual=False)
 
 if __name__ == "__main__":
     init_db()

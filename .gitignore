@@ -13,3 +13,7 @@ Thumbs.db
 
 # Base de datos local SQLite (se inicializa automáticamente al arrancar la app)
 database/*.db
+database/**/*.db
+database/*.db-wal
+database/*.db-shm
+!database/backups/.gitkeep
