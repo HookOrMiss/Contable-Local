@@ -185,200 +185,202 @@
 
   <!-- CONTENIDO PRINCIPAL (Sin Header superior, máxima amplitud vertical) -->
   <div class="flex-1 flex flex-col h-screen overflow-hidden">
-    <!-- Scrollable Main Container -->
-    <main class="flex-1 overflow-y-auto px-8 py-6 flex flex-col gap-6" id="main-scroll">
+    <!-- Scrollable Main Container (Ocupa 100% de la ventana con distribución elástica) -->
+    <main class="flex-1 h-full overflow-hidden px-8 py-5 flex flex-col" id="main-scroll">
       
       <!-- ========================================== -->
       <!-- TAB 1: DASHBOARD DINÁMICO                  -->
       <!-- ========================================== -->
-      <section id="tab-dashboard" class="tab-content flex flex-col gap-6">
+      <section id="tab-dashboard" class="tab-content flex-1 h-full overflow-hidden flex flex-col justify-between gap-3 sm:gap-3.5">
         <!-- BANNER DE CIERRE DE MES Y NOTIFICACIÓN DÍA 1 (NOTIFICACIÓN INTELIGENTE) -->
-        <div id="banner-monthly-closing" class="hidden relative overflow-hidden rounded-2xl bg-gradient-to-r from-amber-500/15 via-surface-container-low to-primary/10 border border-amber-500/40 p-4 sm:p-5 shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div class="flex items-start sm:items-center gap-3.5">
-            <div class="w-12 h-12 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
-              <span class="material-symbols-outlined text-[26px]">event_upcoming</span>
+        <div id="banner-monthly-closing" class="hidden relative overflow-hidden rounded-2xl bg-gradient-to-r from-amber-500/15 via-surface-container-low to-primary/10 border border-amber-500/40 p-3.5 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-3 shrink-0">
+          <div class="flex items-start sm:items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+              <span class="material-symbols-outlined text-[22px]">event_upcoming</span>
             </div>
             <div class="flex flex-col">
               <div class="flex items-center gap-2 flex-wrap">
-                <span class="text-sm font-bold text-on-surface">¡Cierre de Mes en Curso!</span>
+                <span class="text-xs font-bold text-on-surface">¡Cierre de Mes en Curso!</span>
                 <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/40 uppercase font-semibold" id="banner-monthly-closing-tag">Día 1 • Actualización de Cuentas</span>
               </div>
-              <p class="text-xs text-on-surface-variant mt-1 leading-relaxed max-w-2xl">
-                Es día 1 del mes. Antes de consultar tu <strong class="text-on-surface font-semibold">Reporte Mensual Forense</strong>, actualiza los saldos o importa los últimos extractos bancarios de tus cuentas para que la tasa de ahorro y rentabilidad reflejen fielmente tu cierre contable real.
+              <p class="text-xs text-on-surface-variant mt-0.5 leading-relaxed max-w-2xl">
+                Es día 1 del mes. Antes de consultar tu <strong class="text-on-surface font-semibold">Reporte Mensual Forense</strong>, actualiza los saldos o importa los últimos extractos bancarios.
               </p>
             </div>
           </div>
-          <div class="flex items-center gap-2.5 shrink-0 flex-wrap sm:flex-nowrap">
-            <button onclick="openImportBankModal()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary text-on-primary font-semibold text-xs shadow-md hover:bg-primary/90 transition-all cursor-pointer">
-              <span class="material-symbols-outlined text-[16px]">upload_file</span>
+          <div class="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
+            <button onclick="openImportBankModal()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary text-on-primary font-semibold text-xs shadow-sm hover:bg-primary/90 transition-all cursor-pointer">
+              <span class="material-symbols-outlined text-[15px]">upload_file</span>
               <span>Importar Extracto</span>
             </button>
-            <button onclick="openMonthlyReportModal()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-amber-300 border border-amber-400/40 text-xs font-semibold transition-all cursor-pointer">
-              <span class="material-symbols-outlined text-[16px]">assessment</span>
+            <button onclick="openMonthlyReportModal()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-amber-300 border border-amber-400/40 text-xs font-semibold transition-all cursor-pointer">
+              <span class="material-symbols-outlined text-[15px]">assessment</span>
               <span>Ver Reporte</span>
             </button>
-            <button onclick="dismissMonthlyClosingBanner()" class="p-2 text-on-surface-variant hover:text-on-surface rounded-xl hover:bg-surface-container transition-colors cursor-pointer" title="Descartar este aviso por este mes">
-              <span class="material-symbols-outlined text-[18px]">close</span>
+            <button onclick="dismissMonthlyClosingBanner()" class="p-1.5 text-on-surface-variant hover:text-on-surface rounded-xl hover:bg-surface-container transition-colors cursor-pointer" title="Descartar este aviso por este mes">
+              <span class="material-symbols-outlined text-[16px]">close</span>
             </button>
           </div>
         </div>
 
         <!-- Hero Net Worth Banner -->
-        <div class="relative overflow-hidden rounded-2xl bg-surface-container-low border border-outline-variant/60 p-6 shadow-xl">
-          <div class="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-primary/10 blur-3xl"></div>
-          <div class="pointer-events-none absolute -left-20 -bottom-20 h-64 w-64 rounded-full bg-secondary/10 blur-3xl"></div>
+        <div class="relative overflow-hidden rounded-2xl bg-surface-container-low border border-outline-variant/60 p-4 sm:p-4.5 shadow-lg shrink-0">
+          <div class="pointer-events-none absolute -right-20 -top-20 h-56 w-56 rounded-full bg-primary/10 blur-3xl"></div>
+          <div class="pointer-events-none absolute -left-20 -bottom-20 h-56 w-56 rounded-full bg-secondary/10 blur-3xl"></div>
           
-          <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-            <div class="flex flex-col gap-1">
+          <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div class="flex flex-col gap-0.5">
               <span class="text-xs font-mono uppercase tracking-wider text-on-surface-variant">Patrimonio Neto Total</span>
-              <div class="flex items-baseline gap-4 flex-wrap mt-0.5">
-                <h1 class="text-4xl lg:text-5xl font-semibold tracking-tight text-on-surface font-sans" id="dash-net-worth">
+              <div class="flex items-baseline gap-3 flex-wrap">
+                <h1 class="text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight text-on-surface font-sans" id="dash-net-worth">
                   €0,00
                 </h1>
-                <div class="flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary/10 text-primary font-mono text-xs font-semibold" id="dash-net-worth-change">
-                  <span class="material-symbols-outlined text-[16px]">trending_up</span>
+                <div class="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-mono text-xs font-semibold" id="dash-net-worth-change">
+                  <span class="material-symbols-outlined text-[15px]">trending_up</span>
                   <span id="dash-net-worth-pct">+0.0%</span>
                 </div>
               </div>
             </div>
 
             <!-- Liquidez vs Inversiones -->
-            <div class="flex items-center gap-3 flex-wrap">
-              <div class="flex flex-col bg-surface-container px-4 py-3 rounded-xl min-w-[160px] border border-outline-variant/50">
+            <div class="flex items-center gap-2.5 shrink-0 flex-wrap sm:flex-nowrap">
+              <div class="flex flex-col bg-surface-container px-3.5 py-2 rounded-xl min-w-[130px] border border-outline-variant/50">
                 <span class="text-[10px] font-mono text-on-surface-variant uppercase tracking-wider">Liquidez en Cuentas</span>
-                <span class="text-xl font-semibold text-on-surface mt-0.5" id="dash-liquidity">€0,00</span>
-                <span class="text-[11px] font-mono text-tertiary mt-0.5" id="dash-accounts-count">0 cuentas</span>
+                <span class="text-lg font-semibold text-on-surface" id="dash-liquidity">€0,00</span>
+                <span class="text-[10px] font-mono text-tertiary" id="dash-accounts-count">0 cuentas</span>
               </div>
-              <div class="flex flex-col bg-surface-container px-4 py-3 rounded-xl min-w-[160px] border border-outline-variant/50">
+              <div class="flex flex-col bg-surface-container px-3.5 py-2 rounded-xl min-w-[130px] border border-outline-variant/50">
                 <span class="text-[10px] font-mono text-on-surface-variant uppercase tracking-wider">Capital Invertido</span>
-                <span class="text-xl font-semibold text-primary mt-0.5" id="dash-invested">€0,00</span>
-                <span class="text-[11px] font-mono text-on-surface-variant mt-0.5" id="dash-invested-pct">0% del patrimonio</span>
+                <span class="text-lg font-semibold text-primary" id="dash-invested">€0,00</span>
+                <span class="text-[10px] font-mono text-on-surface-variant" id="dash-invested-pct">0% del patrimonio</span>
               </div>
-              <button id="btn-open-tx-modal" class="flex items-center gap-1.5 px-4 py-3 rounded-xl bg-primary text-on-primary hover:bg-primary/90 transition-transform active:scale-95 text-xs font-semibold shadow-[0_0_15px_rgba(78,222,163,0.3)]">
-                <span class="material-symbols-outlined text-[18px]">add</span>
-                <span>Nuevo Movimiento</span>
-              </button>
-              <button onclick="switchTab('inversiones')" class="flex items-center gap-1.5 px-4 py-3 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface transition-all text-xs font-medium border border-outline-variant/60">
-                <span>Ver Cartera</span>
-                <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
-              </button>
+              <div class="flex items-center gap-2 shrink-0">
+                <button id="btn-open-tx-modal" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary text-on-primary hover:bg-primary/90 transition-transform active:scale-95 text-xs font-semibold shadow-md cursor-pointer shrink-0">
+                  <span class="material-symbols-outlined text-[16px]">add</span>
+                  <span>Nuevo Movimiento</span>
+                </button>
+                <button onclick="switchTab('inversiones')" class="flex items-center gap-1 px-3 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface transition-all text-xs font-medium border border-outline-variant/60 cursor-pointer shrink-0">
+                  <span>Ver Cartera</span>
+                  <span class="material-symbols-outlined text-[15px]">arrow_forward</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
 
         <!-- 4 KPI Metrics Grid -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div class="p-4 rounded-xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between shadow-sm">
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 shrink-0">
+          <div class="p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between shadow-sm">
             <div class="flex items-start justify-between">
               <div class="flex flex-col gap-0.5">
                 <span class="text-[11px] font-mono uppercase tracking-wider text-on-surface-variant">Ingresos del Mes</span>
-                <span class="text-2xl font-semibold text-on-surface mt-1" id="dash-kpi-income">€0,00</span>
+                <span class="text-2xl font-semibold text-on-surface mt-0.5" id="dash-kpi-income">€0,00</span>
               </div>
               <div class="p-2 rounded-xl bg-primary/10 text-primary">
                 <span class="material-symbols-outlined text-[20px]">south_west</span>
               </div>
             </div>
-            <span class="text-[11px] text-on-surface-variant mt-3">Sin transferencias internas</span>
+            <span class="text-[11px] text-on-surface-variant mt-2">Sin transferencias internas</span>
           </div>
 
-          <div class="p-4 rounded-xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between shadow-sm">
+          <div class="p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between shadow-sm">
             <div class="flex items-start justify-between">
               <div class="flex flex-col gap-0.5">
                 <span class="text-[11px] font-mono uppercase tracking-wider text-on-surface-variant">Gastos del Mes</span>
-                <span class="text-2xl font-semibold text-on-surface mt-1" id="dash-kpi-expense">€0,00</span>
+                <span class="text-2xl font-semibold text-on-surface mt-0.5" id="dash-kpi-expense">€0,00</span>
               </div>
               <div class="p-2 rounded-xl bg-error/10 text-error">
                 <span class="material-symbols-outlined text-[20px]">north_east</span>
               </div>
             </div>
-            <span class="text-[11px] text-on-surface-variant mt-3">Gastos reales de consumo</span>
+            <span class="text-[11px] text-on-surface-variant mt-2">Gastos reales de consumo</span>
           </div>
 
-          <div class="p-4 rounded-xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between shadow-sm">
+          <div class="p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between shadow-sm">
             <div class="flex items-start justify-between">
               <div class="flex flex-col gap-0.5">
                 <span class="text-[11px] font-mono uppercase tracking-wider text-on-surface-variant">Capacidad de Ahorro</span>
-                <span class="text-2xl font-semibold text-primary mt-1" id="dash-kpi-savings">€0,00</span>
+                <span class="text-2xl font-semibold text-primary mt-0.5" id="dash-kpi-savings">€0,00</span>
               </div>
               <div class="p-2 rounded-xl bg-primary/10 text-primary">
                 <span class="material-symbols-outlined text-[20px]">savings</span>
               </div>
             </div>
-            <div class="flex items-center justify-between text-[11px] text-on-surface-variant mt-3">
+            <div class="flex items-center justify-between text-[11px] text-on-surface-variant mt-2">
               <span>Tasa de Ahorro:</span>
               <span class="text-primary font-mono font-semibold" id="dash-kpi-savings-rate">0.0%</span>
             </div>
           </div>
 
-          <div class="p-4 rounded-xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between shadow-sm">
+          <div class="p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between shadow-sm">
             <div class="flex items-start justify-between">
               <div class="flex flex-col gap-0.5">
                 <span class="text-[11px] font-mono uppercase tracking-wider text-on-surface-variant">Plusvalía Inversiones</span>
-                <span class="text-2xl font-semibold text-secondary mt-1" id="dash-kpi-profit">€0,00</span>
+                <span class="text-2xl font-semibold text-secondary mt-0.5" id="dash-kpi-profit">€0,00</span>
               </div>
               <div class="p-2 rounded-xl bg-secondary/10 text-secondary">
                 <span class="material-symbols-outlined text-[20px]">show_chart</span>
               </div>
             </div>
-            <div class="flex items-center justify-between text-[11px] text-on-surface-variant mt-3">
+            <div class="flex items-center justify-between text-[11px] text-on-surface-variant mt-2">
               <span>Rentabilidad Latente:</span>
               <span class="text-secondary font-mono font-semibold" id="dash-kpi-profit-pct">+0.0%</span>
             </div>
           </div>
         </div>
 
-        <!-- FILA INTERMEDIA: GRÁFICA COMPACTA (LÍNEAS) + ÚLTIMOS MOVIMIENTOS A SU DERECHA -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <!-- Gráfica de Líneas de Tendencia (Patrimonio Azul, Ingresos Verde, Gastos Rojo) -->
-          <div class="lg:col-span-7 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-5 shadow-sm flex flex-col justify-between gap-3">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <!-- FILA INTERMEDIA: GRÁFICA TENDENCIA + ÚLTIMOS MOVIMIENTOS (FLEX-1 EXPANDIBLE) -->
+        <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3.5 overflow-hidden">
+          <!-- Gráfica de Líneas de Tendencia -->
+          <div class="lg:col-span-8 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col gap-2.5 overflow-hidden h-full">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
               <div class="flex flex-col">
-                <span class="text-xs font-mono uppercase tracking-wider text-on-surface-variant">Líneas de Tendencia</span>
-                <h3 class="text-base font-semibold text-on-surface">Trayectoria Financiera</h3>
+                <span class="text-[11px] font-mono uppercase tracking-wider text-on-surface-variant">Líneas de Tendencia</span>
+                <h3 class="text-sm font-semibold text-on-surface">Trayectoria Financiera</h3>
               </div>
-              <!-- Selector Temporal: Día (Mes actual) | Mensual (Año actual) | Anual -->
-              <div class="flex items-center gap-1 bg-surface-container p-1 rounded-xl border border-outline-variant/50 text-[11px]" id="chart-timeline-pills">
-                <button class="px-2.5 py-1 rounded-lg font-medium bg-primary/20 text-primary transition-colors" data-view="daily" onclick="switchTimelineView('daily')">Día (Mes actual)</button>
-                <button class="px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface transition-colors" data-view="monthly" onclick="switchTimelineView('monthly')">Mensual (Año)</button>
-                <button class="px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface transition-colors" data-view="annual" onclick="switchTimelineView('annual')">Anual</button>
+              <!-- Selector Temporal -->
+              <div class="flex items-center gap-1 bg-surface-container p-1 rounded-xl border border-outline-variant/50 text-xs" id="chart-timeline-pills">
+                <button class="px-2.5 py-1 rounded-lg font-medium bg-primary/20 text-primary transition-colors cursor-pointer" data-view="daily" onclick="switchTimelineView('daily')">Día (Mes actual)</button>
+                <button class="px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer" data-view="monthly" onclick="switchTimelineView('monthly')">Mensual (Año)</button>
+                <button class="px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer" data-view="annual" onclick="switchTimelineView('annual')">Anual</button>
               </div>
             </div>
 
-            <!-- Canvas compacto con Chart.js -->
-            <div class="w-full h-56 relative">
+            <!-- Canvas dinámico ocupando el espacio vertical disponible -->
+            <div class="w-full flex-1 min-h-[200px] relative">
               <canvas id="dashboardTimelineChart"></canvas>
             </div>
           </div>
 
           <!-- Últimos Movimientos (A la derecha de la gráfica) -->
-          <div class="lg:col-span-5 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-5 shadow-sm flex flex-col justify-between gap-3">
-            <div class="flex items-center justify-between">
+          <div class="lg:col-span-4 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-3 overflow-hidden h-full">
+            <div class="flex items-center justify-between shrink-0">
               <div class="flex flex-col">
-                <span class="text-xs font-mono uppercase tracking-wider text-on-surface-variant">Libro Diario</span>
-                <h3 class="text-base font-semibold text-on-surface">Últimos Movimientos</h3>
+                <span class="text-[11px] font-mono uppercase tracking-wider text-on-surface-variant">Libro Diario</span>
+                <h3 class="text-sm font-semibold text-on-surface">Últimos Movimientos</h3>
               </div>
-              <button onclick="switchTab('cuentas')" class="text-xs text-primary hover:underline flex items-center gap-1 font-mono">
+              <button onclick="switchTab('cuentas')" class="text-xs text-primary hover:underline flex items-center gap-1 font-mono cursor-pointer">
                 <span>Ver todos</span>
                 <span class="material-symbols-outlined text-[14px]">chevron_right</span>
               </button>
             </div>
 
-            <div class="flex flex-col divide-y divide-outline-variant/40 flex-1 overflow-hidden" id="dash-recent-txs">
+            <div class="flex flex-col divide-y divide-outline-variant/30 flex-1 min-h-0 overflow-y-auto pr-1" id="dash-recent-txs">
               <!-- Renderizado dinámicamente -->
             </div>
           </div>
         </div>
 
         <!-- FILA INFERIOR: CARRUSEL DE CUENTAS + METAS Y OBJETIVOS -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 shrink-0">
           <!-- Carrusel / Tarjetas de Resumen de Cuentas -->
-          <div class="lg:col-span-6 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
+          <div class="lg:col-span-6 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-3.5 shadow-sm flex flex-col gap-2.5">
             <div class="flex items-center justify-between">
               <div class="flex flex-col">
-                <span class="text-xs font-mono uppercase tracking-wider text-on-surface-variant">Tesorería Activa</span>
-                <h3 class="text-base font-semibold text-on-surface">Tus Cuentas y Depósitos</h3>
+                <span class="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant">Tesorería Activa</span>
+                <h3 class="text-sm font-semibold text-on-surface">Tus Cuentas y Depósitos</h3>
               </div>
-              <button onclick="switchTab('cuentas')" class="text-xs text-primary hover:underline flex items-center gap-1 font-mono">
+              <button onclick="switchTab('cuentas')" class="text-xs text-primary hover:underline flex items-center gap-0.5 font-mono cursor-pointer">
                 <span>Gestionar</span>
                 <span class="material-symbols-outlined text-[14px]">chevron_right</span>
               </button>
@@ -390,14 +392,14 @@
           </div>
 
           <!-- Objetivos y Metas Marcadas -->
-          <div class="lg:col-span-6 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
+          <div class="lg:col-span-6 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-3.5 shadow-sm flex flex-col gap-2.5">
             <div class="flex items-center justify-between">
               <div class="flex flex-col">
-                <span class="text-xs font-mono uppercase tracking-wider text-on-surface-variant">Metas Financieras</span>
-                <h3 class="text-base font-semibold text-on-surface">Objetivos de Ahorro</h3>
+                <span class="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant">Metas Financieras</span>
+                <h3 class="text-sm font-semibold text-on-surface">Objetivos de Ahorro</h3>
               </div>
-              <button id="btn-open-goal-modal" class="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary text-xs font-medium border border-primary/30 transition-all">
-                <span class="material-symbols-outlined text-[16px]">add</span>
+              <button id="btn-open-goal-modal" class="flex items-center gap-1 px-3 py-1 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary text-xs font-medium border border-primary/30 transition-all cursor-pointer">
+                <span class="material-symbols-outlined text-[15px]">add</span>
                 <span>Nuevo Objetivo</span>
               </button>
             </div>
@@ -409,24 +411,24 @@
         </div>
 
         <!-- BANNER DE DIAGNÓSTICO MENSUAL FORENSE & CONSEJOS ESTRATÉGICOS -->
-        <div class="bg-gradient-to-r from-surface-container-low via-surface-container to-surface-container-low border border-primary/30 rounded-2xl p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div class="flex items-center gap-3.5">
-            <div class="w-12 h-12 rounded-xl bg-primary/15 text-primary border border-primary/30 flex items-center justify-center shrink-0">
-              <span class="material-symbols-outlined text-[26px]">assessment</span>
+        <div class="bg-gradient-to-r from-surface-container-low via-surface-container to-surface-container-low border border-primary/30 rounded-2xl p-3.5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3 shrink-0">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-primary/15 text-primary border border-primary/30 flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[22px]">assessment</span>
             </div>
             <div class="flex flex-col">
               <div class="flex items-center gap-2">
-                <span class="text-sm font-bold text-on-surface">Reporte Mensual Forense & 3 Consejos Clave</span>
+                <span class="text-xs font-bold text-on-surface">Reporte Mensual Forense & 3 Consejos Clave</span>
                 <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-primary/20 text-primary border border-primary/30" id="dash-report-month-badge">Noviembre 2026</span>
               </div>
-              <p class="text-xs text-on-surface-variant mt-0.5" id="dash-report-summary-text">Auditoría consolidada de ingresos, gastos, rentabilidad de inversiones y tasa de ahorro con recomendaciones estratégicas.</p>
+              <p class="text-xs text-on-surface-variant mt-0.5 leading-tight" id="dash-report-summary-text">Auditoría consolidada de ingresos, gastos, rentabilidad de inversiones y tasa de ahorro con recomendaciones estratégicas.</p>
             </div>
           </div>
 
-          <div class="flex items-center gap-2.5 shrink-0">
-            <button onclick="openMonthlyReportModal()" class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-on-primary font-semibold text-xs shadow-md hover:bg-primary/90 transition-all cursor-pointer">
+          <div class="flex items-center gap-2 shrink-0">
+            <button onclick="openMonthlyReportModal()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary text-on-primary font-semibold text-xs shadow-sm hover:bg-primary/90 transition-all cursor-pointer">
               <span class="material-symbols-outlined text-[16px]">visibility</span>
-              <span>Ver Reporte & Consejos</span>
+              <span>Ver Reporte</span>
             </button>
             <button onclick="askChatAboutMonthlyReport()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-secondary border border-secondary/30 font-mono text-xs transition-colors cursor-pointer">
               <span class="material-symbols-outlined text-[16px]">psychology</span>
@@ -719,103 +721,104 @@
       <!-- ========================================== -->
       <!-- TAB 3: CUENTAS & GASTOS (2 NIVELES)        -->
       <!-- ========================================== -->
-      <section id="tab-cuentas" class="tab-content flex flex-col gap-6 hidden">
-        <!-- NIVEL 1: RESUMEN GLOBAL DE CUENTAS -->
-        <div id="accounts-level-hub" class="flex flex-col gap-6">
-          <div class="flex flex-col gap-4">
-            <div class="flex items-center justify-between flex-wrap gap-3">
+      <section id="tab-cuentas" class="tab-content flex-1 h-full overflow-hidden flex flex-col gap-3.5 hidden">
+        <!-- NIVEL 1: RESUMEN GLOBAL DE CUENTAS (VIEWPORT-FIT COMPLETO) -->
+        <div id="accounts-level-hub" class="flex-1 h-full overflow-hidden flex flex-col gap-3.5">
+          <div class="flex flex-col gap-2.5 shrink-0">
+            <div class="flex items-center justify-between flex-wrap gap-2">
               <div class="flex flex-col">
                 <span class="text-xs font-mono uppercase tracking-wider text-on-surface-variant">Tesorería Consolidada</span>
-                <h3 class="text-base font-semibold text-on-surface">Tus Cuentas y Depósitos</h3>
+                <h3 class="text-base sm:text-lg font-bold text-on-surface">Tus Cuentas y Depósitos</h3>
               </div>
-              <div class="flex items-center gap-2">
-                <button onclick="switchTab('recurrentes')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-xs font-medium text-on-surface transition-all" title="Ver previsión de gastos del próximo mes y evolución de suministros">
+              <div class="flex items-center gap-2 flex-wrap">
+                <button onclick="switchTab('recurrentes')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-xs font-medium text-on-surface transition-all cursor-pointer" title="Ver previsión de gastos del próximo mes y evolución de suministros">
                   <span class="material-symbols-outlined text-[16px]">autorenew</span>
                   <span>Previsión & Recurrentes</span>
                 </button>
-                <button onclick="openImportBankModal()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary/15 hover:bg-primary/25 border border-primary/40 text-xs font-medium text-primary transition-all" title="Importar extracto bancario CSV o Excel automáticamente">
+                <button onclick="openImportBankModal()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary/15 hover:bg-primary/25 border border-primary/40 text-xs font-medium text-primary transition-all cursor-pointer" title="Importar extracto bancario CSV o Excel automáticamente">
                   <span class="material-symbols-outlined text-[16px]">upload_file</span>
                   <span>Importar Extracto</span>
                 </button>
-                <button id="btn-open-transfer-modal" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary/15 hover:bg-secondary/25 border border-secondary/40 text-xs font-medium text-secondary transition-all">
+                <button id="btn-open-transfer-modal" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary/15 hover:bg-secondary/25 border border-secondary/40 text-xs font-medium text-secondary transition-all cursor-pointer">
                   <span class="material-symbols-outlined text-[16px]">sync_alt</span>
                   <span>Transferir Fondos</span>
                 </button>
-                <button id="btn-open-account-modal" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-xs font-medium text-on-surface transition-all">
+                <button id="btn-open-account-modal" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-xs font-medium text-on-surface transition-all cursor-pointer">
                   <span class="material-symbols-outlined text-[16px]">add</span>
                   <span>Nueva Cuenta</span>
                 </button>
               </div>
             </div>
 
-            <!-- Grid de Cuentas (Haz clic para ver la ficha detallada) -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4" id="accounts-cards-container">
+            <!-- Grid de Cuentas (Proporción completa) -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 shrink-0" id="accounts-cards-container">
               <!-- Renderizado dinámicamente -->
             </div>
           </div>
 
           <!-- 2 PANELES PEGADOS: GASTOS POR CATEGORÍA (ROSCO) + ÚLTIMOS MOVIMIENTOS -->
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <!-- Panel Izquierdo: Desglose de Gastos con Rosco y Pila de Colores (Más estrecho) -->
-            <div class="lg:col-span-4 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
-              <div class="flex flex-col">
+          <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3.5 overflow-hidden">
+            <!-- Panel Izquierdo: Desglose de Gastos con Rosco y Pila de Colores -->
+            <div class="lg:col-span-4 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col gap-3 overflow-hidden h-full">
+              <div class="flex flex-col shrink-0">
                 <span class="text-xs font-mono uppercase tracking-wider text-on-surface-variant">Distribución Presupuestaria</span>
-                <h3 class="text-base font-semibold text-on-surface">Gastos por Categoría</h3>
+                <h3 class="text-sm font-semibold text-on-surface">Gastos por Categoría</h3>
               </div>
 
               <!-- Gráfico Donut / Rosco -->
-              <div class="w-full h-44 relative flex items-center justify-center">
+              <div class="w-full h-44 relative flex items-center justify-center shrink-0">
                 <canvas id="categoryExpensesDonutChart"></canvas>
               </div>
 
-              <!-- Lista compacta con importes y porcentajes -->
-              <div class="flex flex-col gap-2 max-h-52 overflow-y-auto" id="category-expenses-container">
+              <!-- Lista con importes y porcentajes con scroll interno independiente -->
+              <div class="flex flex-col gap-2 flex-1 min-h-0 overflow-y-auto pr-1" id="category-expenses-container">
                 <!-- Renderizado dinámicamente -->
               </div>
             </div>
 
             <!-- Panel Derecho: Libro de Contabilidad de Movimientos -->
-            <div class="lg:col-span-8 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="lg:col-span-8 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col gap-3 overflow-hidden h-full">
+              <div class="flex items-center justify-between gap-2 shrink-0">
                 <div class="flex flex-col">
                   <span class="text-xs font-mono uppercase tracking-wider text-on-surface-variant">Libro de Contabilidad</span>
-                  <h3 class="text-base font-semibold text-on-surface">Movimientos Registrados</h3>
+                  <h3 class="text-sm font-semibold text-on-surface">Movimientos Registrados</h3>
                 </div>
-                <div class="flex items-center gap-3 flex-wrap">
+                <div class="flex items-center gap-2 flex-wrap">
                   <div class="flex items-center gap-1 bg-surface-container p-1 rounded-xl border border-outline-variant/50 text-xs" id="tx-filter-pills">
-                    <button class="px-2.5 py-1 rounded-lg font-medium bg-primary/20 text-primary transition-colors" data-filter="all">Todos</button>
-                    <button class="px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface transition-colors" data-filter="expense">Gastos</button>
-                    <button class="px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface transition-colors" data-filter="income">Ingresos</button>
-                    <button class="px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface transition-colors" data-filter="transfer">Traspasos</button>
+                    <button class="px-2.5 py-1 rounded-lg font-medium bg-primary/20 text-primary transition-colors cursor-pointer" data-filter="all">Todos</button>
+                    <button class="px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer" data-filter="expense">Gastos</button>
+                    <button class="px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer" data-filter="income">Ingresos</button>
+                    <button class="px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer" data-filter="transfer">Traspasos</button>
                   </div>
 
-                  <input type="text" id="tx-search-input" placeholder="Buscar concepto..." class="bg-surface-container border border-outline-variant/50 rounded-xl px-3 py-1.5 text-xs text-on-surface focus:outline-none focus:border-primary w-40"/>
+                  <input type="text" id="tx-search-input" placeholder="Buscar concepto..." class="bg-surface-container border border-outline-variant/50 rounded-xl px-3 py-1.5 text-xs text-on-surface focus:outline-none focus:border-primary w-36"/>
 
-                  <button id="btn-open-tx-modal-2" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary text-on-primary hover:bg-primary/90 transition-all text-xs font-medium">
+                  <button id="btn-open-tx-modal-2" class="flex items-center justify-center w-8 h-8 rounded-xl bg-primary text-on-primary hover:bg-primary/90 transition-all text-xs font-medium cursor-pointer shrink-0" title="Nuevo Movimiento">
                     <span class="material-symbols-outlined text-[16px]">add</span>
                   </button>
                 </div>
               </div>
 
-              <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm">
-                  <thead class="text-[11px] font-mono uppercase tracking-wider text-on-surface-variant border-b border-outline-variant/60 bg-surface-container-lowest/60">
+              <!-- Tabla con scroll interno y cabecera pegada ocupando el 100% de la altura restante -->
+              <div class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden border border-outline-variant/30 rounded-xl bg-surface-container-lowest/30">
+                <table class="w-full text-left text-xs table-fixed">
+                  <thead class="text-[11px] font-mono uppercase tracking-wider text-on-surface-variant border-b border-outline-variant/60 bg-surface-container-lowest/90 sticky top-0 z-10 backdrop-blur-sm">
                     <tr>
-                      <th class="py-2.5 px-3 min-w-[150px]">Concepto & Detalle</th>
-                      <th class="py-2.5 px-3 w-28 whitespace-nowrap">Cuenta Origen</th>
-                      <th class="py-2.5 px-3 w-32 whitespace-nowrap">Categoría</th>
-                      <th class="py-2.5 px-3 w-24 text-center whitespace-nowrap">Fecha</th>
-                      <th class="py-2.5 px-3 w-32 text-right whitespace-nowrap">Importe</th>
-                      <th class="py-2.5 px-2 w-12 text-center whitespace-nowrap">Acción</th>
+                      <th class="py-2.5 px-3 w-[40%]">Concepto & Cuenta</th>
+                      <th class="py-2.5 px-2 w-[22%] text-left whitespace-nowrap">Categoría</th>
+                      <th class="py-2.5 px-1.5 w-[14%] text-center whitespace-nowrap">Fecha</th>
+                      <th class="py-2.5 px-2 w-[18%] text-right whitespace-nowrap">Importe</th>
+                      <th class="py-2.5 px-1 w-[6%] text-center whitespace-nowrap" title="Acción"></th>
                     </tr>
                   </thead>
-                  <tbody class="divide-y divide-outline-variant/40" id="tx-table-body">
+                  <tbody class="divide-y divide-outline-variant/30" id="tx-table-body">
                     <!-- Renderizado dinámicamente -->
                   </tbody>
                 </table>
               </div>
-              <!-- Pie compacto: Muestra solo los últimos movimientos para no hacer scroll -->
-              <div id="tx-table-footer" class="flex items-center justify-between pt-2 border-t border-outline-variant/30 text-[11px] font-mono text-on-surface-variant">
+
+              <!-- Pie compacto -->
+              <div id="tx-table-footer" class="flex items-center justify-between pt-2 border-t border-outline-variant/30 text-xs font-mono text-on-surface-variant shrink-0">
                 <span id="tx-table-count-label">Últimos movimientos</span>
                 <button type="button" id="btn-toggle-all-txs" onclick="toggleAllTransactionsView()" class="hover:text-primary transition-colors cursor-pointer text-xs font-sans font-medium text-primary"></button>
               </div>

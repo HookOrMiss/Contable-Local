@@ -696,6 +696,112 @@ class BankImportService:
         return d if d else "GENERAL"
 
     @staticmethod
+    def synthesize_clean_title(desc: str) -> str:
+        """
+        Sintetiza de forma inteligente conceptos bancarios largos, caóticos o farragosos,
+        extrayendo el nombre comercial limpio o motivo principal en 2-4 palabras concisas.
+        Ejemplos:
+          'COMPRA CON TARJETA 4509 23/11 MERCADONA S.A. TICKET 98234' -> 'Mercadona'
+          'RECIBO ENDESA ENERGIA XXI SLU CONTRATO 0092837492' -> 'Endesa Energía'
+          'PAGO EN TPV 92837 SPOTIFY AB STOCKHOLM' -> 'Spotify'
+          'TRANSFERENCIA EMITIDA ALQUILER PISO NOVIEMBRE 2026' -> 'Alquiler Vivienda'
+          'ABONO NOMINA TECH SOLUTIONS IBERIA SL' -> 'Nómina Tech Solutions'
+        """
+        if not desc:
+            return "Movimiento"
+
+        d = desc.strip()
+        d_lower = d.lower()
+
+        # Detecciones rápidas de comercios y marcas frecuentes
+        if "mercadona" in d_lower:
+            return "Mercadona"
+        if "carrefour" in d_lower:
+            return "Carrefour"
+        if "lidl" in d_lower:
+            return "Lidl"
+        if "alcampo" in d_lower:
+            return "Alcampo"
+        if "consum" in d_lower:
+            return "Consum"
+        if any(k in d_lower for k in ["dia %", "supermercados dia", "dia supermercado"]) or d_lower.startswith("dia "):
+            return "Supermercados Dia"
+        if "netflix" in d_lower:
+            return "Netflix"
+        if "spotify" in d_lower:
+            return "Spotify"
+        if any(k in d_lower for k in ["prime video", "amazon prime"]):
+            return "Amazon Prime"
+        if "amazon" in d_lower:
+            return "Amazon"
+        if "endesa" in d_lower:
+            return "Endesa Energía"
+        if "iberdrola" in d_lower:
+            return "Iberdrola"
+        if "naturgy" in d_lower:
+            return "Naturgy"
+        if "digi" in d_lower:
+            return "Digi Mobil"
+        if "movistar" in d_lower or "telefonica" in d_lower:
+            return "Movistar"
+        if "vodafone" in d_lower:
+            return "Vodafone"
+        if "orange" in d_lower:
+            return "Orange"
+
+        # 1. Eliminar prefijos bancarios típicos
+        prefixes = [
+            r"^(?:COMPRA\s+(?:EN\s+|CON\s+TARJETA\s+)?|PAGO\s+(?:EN\s+|CON\s+TARJETA\s+|TPV\s+|COMERCIO\s+)?|RECIBO\s+(?:DE\s+|DOMICILIADO\s+)?|ADEUDO\s+(?:DOMICILIADO\s+)?|TRASPASO\s+(?:INTERNO\s+|EMITIDO\s+A\s+|RECIBIDO\s+DE\s+|EMITIDO\s+|RECIBIDO\s+)?|TRANSFERENCIA\s+(?:EMITIDA\s+|RECIBIDA\s+)?|BIZUM\s+(?:RECIBIDO\s+DE\s+|EMITIDO\s+A\s+|PAGO\s+)?|CARGO\s+POR\s+|ABONO\s+(?:DE\s+|POR\s+)?|TRF\.?\s+|OPR\.?\s+)",
+        ]
+        for p in prefixes:
+            d = re.sub(p, "", d, flags=re.IGNORECASE).strip()
+
+        # 2. Eliminar referencias de tarjeta, TPV, autorización, contrato y ticket
+        d = re.sub(r"\b(?:TARJETA|TARJ|TPV|AUT|AUTORIZACION|REF|TICKET|FRA|CONTRATO|DOC)\b[:\s#\d]*", "", d, flags=re.IGNORECASE).strip()
+
+        # 3. Eliminar fechas (ej. 23/11/2026, 23-11, 23.11.26)
+        d = re.sub(r"\b\d{1,2}[/\-\.]\d{1,2}(?:[/\-\.]\d{2,4})?\b", "", d).strip()
+
+        # 4. Eliminar números largos (> 3 dígitos) o códigos con asteriscos
+        d = re.sub(r"\b\d{4,}\b", "", d).strip()
+        d = re.sub(r"[*#]\w+", "", d).strip()
+
+        # 5. Formas societarias (S.A., S.L., etc.)
+        d = re.sub(r"\b(?:S\.?A\.?U?|S\.?L\.?U?|SOCIEDAD ANONIMA|SOCIEDAD LIMITADA)\b", "", d, flags=re.IGNORECASE).strip()
+
+        # 6. Ciudades frecuentes al final de strings bancarios
+        d = re.sub(r"\b(?:MADRID|BARCELONA|VALENCIA|SEVILLA|MALAGA|BILBAO|ZARAGOZA|ESP|ESPANA|ES)\b", "", d, flags=re.IGNORECASE).strip()
+
+        # 7. Puntuación y espacios
+        d = re.sub(r"[.,;:\-_/\\#]+$", "", d).strip()
+        d = re.sub(r"^[.,;:\-_/\\#]+", "", d).strip()
+        d = re.sub(r"\s+", " ", d).strip()
+
+        # 8. Casos semánticos: Nómina y Alquiler
+        d_lower_cleaned = d.lower()
+        if "nomina" in d_lower_cleaned or "nómina" in d_lower_cleaned:
+            cleaned_entity = re.sub(r"\b(?:de\s+)?(?:la\s+)?(?:nomina|nómina)\b", "", d, flags=re.IGNORECASE).strip()
+            d = f"Nómina {cleaned_entity}".strip() if cleaned_entity else "Nómina Salario"
+        elif "alquiler" in d_lower_cleaned:
+            cleaned_loc = re.sub(r"\b(?:de\s+)?(?:el\s+)?alquiler\b", "", d, flags=re.IGNORECASE).strip()
+            d = f"Alquiler {cleaned_loc}".strip() if cleaned_loc else "Alquiler Vivienda"
+
+        # 9. Limitar a un título sintético de 3-4 palabras máximo
+        words = d.split()
+        if len(words) > 4:
+            d = " ".join(words[:4])
+
+        # Eliminar preposiciones o artículos sueltos residuales al final
+        d = re.sub(r"\b(?:de|del|en|la|el|los|las|y)\s*$", "", d, flags=re.IGNORECASE).strip()
+
+        # 10. Formato Title Case si contiene palabras en MAYÚSCULAS
+        # Convertir a Title Case conservando acentos
+        if any(w.isupper() and len(w) > 1 for w in words):
+            d = d.title()
+
+        return d if d and len(d) > 1 else (desc[:30] if desc else "Movimiento")
+
+    @staticmethod
     def ai_enrich_transactions(items: List[Dict[str, Any]]) -> Dict[str, Any]:
         """
         Clasificación Inteligente Acelerada mediante Deduplicación Semántica Previa:
@@ -772,21 +878,24 @@ class BankImportService:
             })
 
         prompt_user = (
-            f"Analiza estos {len(prompt_merchants)} comercios y conceptos bancarios únicos de un extracto en España:\n"
+            f"Sintetiza y clasifica estos {len(prompt_merchants)} conceptos y comercios bancarios de un extracto en España:\n"
             f"{json.dumps(prompt_merchants, ensure_ascii=False)}\n\n"
             "Para cada elemento, genera:\n"
-            "1. 'clean_title': Título comercial conciso y limpio (ej: 'Dia Supermercados', 'Alquiler Vivienda', 'Nómina', 'Endesa', 'Digi Fibra', 'Mercadona', 'Autocares Samar').\n"
+            "1. 'clean_title': Nombre comercial o concepto SINTÉTICO, LIMPIO y CONCISO (2-4 palabras máximo). Elimina prefijos bancarios ('Compra tarjeta', 'Recibo de', 'Adeudo', 'Trf'), códigos TPV, números de contrato/factura y formas societarias ('S.L.', 'S.A.', 'S.L.U.').\n"
+            "   Ejemplos de síntesis:\n"
+            "   - 'COMPRA CON TARJETA 4509 23/11 MERCADONA S.A. TICKET 98234' -> 'Mercadona'\n"
+            "   - 'RECIBO ENDESA ENERGIA XXI SLU CONTRATO 0092837492' -> 'Endesa Energía'\n"
+            "   - 'TRANSF. EMITIDA ALQUILER PISO JULIO JAVIER PEREZ' -> 'Alquiler Vivienda'\n"
+            "   - 'ABONO NOMINA TECH SOLUTIONS IBERIA SL' -> 'Nómina Tech Solutions'\n"
+            "   - 'PAGO EN TPV 92837 SPOTIFY AB STOCKHOLM SE' -> 'Spotify'\n"
+            "   - 'RESTAURANTE EL BARRIL DE LAS LETRAS MADRID' -> 'Restaurante El Barril'\n"
             "2. 'category': Elige estrictamente una de: Vivienda, Alimentación, Suministros, Transporte, Restauración / Ocio, Suscripciones, Salud / Farmacia, Nómina, Ingresos Varios, Inversión, General.\n"
-            "   - VIVIENDA: Alquiler, hipoteca, comunidad de propietarios y transferencias emitidas periódicas (en España habitualmente corresponden al Alquiler de la vivienda).\n"
-            "   - SUMINISTROS: Luz, gas, agua, fibra óptica, teléfono, internet (ej: 'Gas y Luz', 'Endesa', 'Digi', 'Iberdrola').\n"
-            "   - NÓMINA: Paga, nómina, sueldo o salario mensual.\n"
-            "   - ALIMENTACIÓN: Supermercados (Dia, Mercadona, Carrefour, Lidl, Consum), fruterías, panaderías.\n"
-            "3. 'is_recurring': true si es un gasto o ingreso fijo/periódico mensual (alquiler, nómina, luz, agua, fibra, suscripciones). false si es una compra puntual.\n"
+            "3. 'is_recurring': true si es un gasto o ingreso periódico mensual (alquiler, nómina, luz, agua, fibra, suscripciones). false si es compra puntual.\n"
             "4. 'reason': Justificación de 2 a 4 palabras.\n\n"
             "Devuelve EXCLUSIVAMENTE este formato JSON:\n"
             "{\n"
             '  "merchants": [\n'
-            '    {"id": 0, "clean_title": "Dia Supermercados", "category": "Alimentación", "is_recurring": false, "reason": "Supermercado"}\n'
+            '    {"id": 0, "clean_title": "Mercadona", "category": "Alimentación", "is_recurring": false, "reason": "Supermercado"}\n'
             "  ],\n"
             '  "summary": "Resumen en 1 frase de los gastos fijos mensuales detectados."\n'
             "}"
@@ -870,8 +979,12 @@ class BankImportService:
                 rec = ai_data.get("is_recurring", False)
                 reason = ai_data.get("reason", "")
 
+                # Aplicar la síntesis inteligente de la IA
                 if c_title and len(c_title.strip()) > 1:
                     it["description"] = c_title.strip()
+                else:
+                    it["description"] = BankImportService.synthesize_clean_title(it.get("original_description") or it.get("description", ""))
+
                 if cat and cat in valid_categories:
                     it["category"] = cat
                 it["is_recurring"] = bool(rec)
@@ -879,16 +992,16 @@ class BankImportService:
                 it["ai_reason"] = reason
                 updated_count += 1
             else:
-                # Reglas heurísticas de refuerzo (siempre infalibles si la IA no clasificó este concepto)
+                # Reglas heurísticas de refuerzo: síntesis algorítmica de título limpio
+                it["description"] = BankImportService.synthesize_clean_title(it.get("original_description") or it.get("description", ""))
+
                 raw_l = (it.get("original_description") or it.get("description", "")).lower()
                 if any(k in raw_l for k in ["alquiler", "periodica", "periódica", "comunidad", "hipoteca", "renta"]):
                     it["category"] = "Vivienda"
                     it["is_recurring"] = True
-                    it["description"] = "Alquiler / Vivienda"
                 elif any(k in raw_l for k in ["nomina", "nómina", "salario", "sueldo", "paga"]):
                     it["category"] = "Nómina"
                     it["is_recurring"] = True
-                    it["description"] = "Nómina / Salario"
                 elif any(k in raw_l for k in ["gas y luz", "luz y gas", "endesa", "iberdrola", "naturgy", "agua", "digi", "movistar", "vodafone", "orange", "fibra"]):
                     it["category"] = "Suministros"
                     it["is_recurring"] = True

@@ -524,13 +524,38 @@ def create_goal(title: str, target_amount: float, current_amount: float = 0.0, t
     conn.close()
     return new_id
 
-def delete_goal(goal_id: int):
+def delete_goal(goal_id: int, cascade: bool = True):
     conn = get_connection()
     cursor = conn.cursor()
+    cursor.execute("SELECT id, title, target_amount FROM goals WHERE id = ?;", (goal_id,))
+    goal = cursor.fetchone()
+    deleted_accounts = 0
+    deleted_txs = 0
+    if goal:
+        goal_title = goal["title"]
+        target_amount = float(goal["target_amount"] or 0)
+
+        if cascade:
+            # 1. Localizar cuentas exclusivas de ahorro vinculadas a este objetivo y eliminarlas en cascada
+            cursor.execute("SELECT id, name FROM accounts WHERE type = 'savings' AND LOWER(TRIM(name)) = LOWER(TRIM(?));", (goal_title,))
+            savings_accs = cursor.fetchall()
+            for sa in savings_accs:
+                cursor.execute("DELETE FROM transactions WHERE account_id = ?;", (sa["id"],))
+                deleted_txs += cursor.rowcount
+                cursor.execute("DELETE FROM accounts WHERE id = ?;", (sa["id"],))
+                deleted_accounts += 1
+
+            # 2. Resetear goal_amount a 0.0 en cualquier cuenta vinculada por meta o nombre
+            cursor.execute("""
+                UPDATE accounts 
+                SET goal_amount = 0.0 
+                WHERE (goal_amount = ? AND goal_amount > 0) OR LOWER(TRIM(name)) = LOWER(TRIM(?));
+            """, (target_amount, goal_title))
+
     cursor.execute("DELETE FROM goals WHERE id = ?;", (goal_id,))
     conn.commit()
     conn.close()
-    return True
+    return {"success": True, "deleted_accounts": deleted_accounts, "deleted_transactions": deleted_txs}
 
 def contribute_goal(goal_id: int, amount: float):
     conn = get_connection()
@@ -604,21 +629,22 @@ def get_historical_timeline(view: str = "daily", account_id: int = None):
     month_names = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
 
     if view == "daily":
-        # Días del mes en curso desde el día 1 hasta hoy (mínimo 14 días para perspectiva visual óptima)
-        target_month_str = f"{current_year:04d}-{current_month:02d}"
-        max_d = max(current_day, 14)
-        labels = [f"{d:02d}" for d in range(1, max_d + 1)]
+        # Mes completo: del día 1 hasta el último día del mes (28, 30 o 31)
+        import calendar
+        total_days = calendar.monthrange(current_year, current_month)[1]
+        labels = [f"{d:02d}" for d in range(1, total_days + 1)]
 
         # Mapear transacciones por día del mes en curso
-        daily_inc = {d: 0.0 for d in range(1, max_d + 1)}
-        daily_exp = {d: 0.0 for d in range(1, max_d + 1)}
+        daily_inc = {d: 0.0 for d in range(1, total_days + 1)}
+        daily_exp = {d: 0.0 for d in range(1, total_days + 1)}
 
+        target_month_str = f"{current_year:04d}-{current_month:02d}"
         for t in all_txs:
             t_date = t['date']
             if t_date and t_date.startswith(target_month_str):
                 try:
                     d_num = int(t_date.split('-')[2])
-                    if 1 <= d_num <= max_d:
+                    if 1 <= d_num <= total_days:
                         if t['type'] == 'income':
                             daily_inc[d_num] += float(t['amount'])
                         elif t['type'] == 'expense':
@@ -626,14 +652,14 @@ def get_historical_timeline(view: str = "daily", account_id: int = None):
                 except (ValueError, IndexError):
                     pass
 
-        inc_curve = [round(daily_inc[d], 2) for d in range(1, max_d + 1)]
-        exp_curve = [round(daily_exp[d], 2) for d in range(1, max_d + 1)]
+        inc_curve = [round(daily_inc[d], 2) if d <= current_day else None for d in range(1, total_days + 1)]
+        exp_curve = [round(daily_exp[d], 2) if d <= current_day else None for d in range(1, total_days + 1)]
 
-        # Trayectoria real del patrimonio día a día
+        # Trayectoria real del patrimonio día a día: días futuros se marcan None para proyectar la meta
         nw_curve = []
-        for d in range(1, max_d + 1):
+        for d in range(1, total_days + 1):
             if d > current_day:
-                nw_curve.append(round(current_nw, 2))
+                nw_curve.append(None)
             else:
                 net_after = sum((daily_inc[sub_d] - daily_exp[sub_d]) for sub_d in range(d + 1, current_day + 1))
                 day_nw = round(current_nw - net_after, 2)
@@ -647,17 +673,17 @@ def get_historical_timeline(view: str = "daily", account_id: int = None):
         }
 
     elif view == "monthly":
-        # Meses del año actual hasta el mes actual
-        labels = month_names[:current_month]
-        monthly_inc = {m: 0.0 for m in range(1, current_month + 1)}
-        monthly_exp = {m: 0.0 for m in range(1, current_month + 1)}
+        # Año completo: todos los 12 meses (Ene a Dic)
+        labels = month_names
+        monthly_inc = {m: 0.0 for m in range(1, 13)}
+        monthly_exp = {m: 0.0 for m in range(1, 13)}
 
         for t in all_txs:
             t_date = t['date']
             if t_date and t_date.startswith(f"{current_year:04d}-"):
                 try:
                     m_num = int(t_date.split('-')[1])
-                    if 1 <= m_num <= current_month:
+                    if 1 <= m_num <= 12:
                         if t['type'] == 'income':
                             monthly_inc[m_num] += float(t['amount'])
                         elif t['type'] == 'expense':
@@ -665,15 +691,18 @@ def get_historical_timeline(view: str = "daily", account_id: int = None):
                 except (ValueError, IndexError):
                     pass
 
-        inc_curve = [round(monthly_inc[m], 2) for m in range(1, current_month + 1)]
-        exp_curve = [round(monthly_exp[m], 2) for m in range(1, current_month + 1)]
+        inc_curve = [round(monthly_inc[m], 2) if m <= current_month else None for m in range(1, 13)]
+        exp_curve = [round(monthly_exp[m], 2) if m <= current_month else None for m in range(1, 13)]
 
-        # Evolución mensual real del patrimonio neto
+        # Evolución mensual: meses futuros se marcan None para proyectar la meta
         nw_curve = []
-        for m in range(1, current_month + 1):
-            net_after = sum((monthly_inc[sub_m] - monthly_exp[sub_m]) for sub_m in range(m + 1, current_month + 1))
-            m_nw = round(current_nw - net_after, 2)
-            nw_curve.append(m_nw)
+        for m in range(1, 13):
+            if m > current_month:
+                nw_curve.append(None)
+            else:
+                net_after = sum((monthly_inc[sub_m] - monthly_exp[sub_m]) for sub_m in range(m + 1, current_month + 1))
+                m_nw = round(current_nw - net_after, 2)
+                nw_curve.append(m_nw)
 
         return {
             "labels": labels,
@@ -683,7 +712,7 @@ def get_historical_timeline(view: str = "daily", account_id: int = None):
         }
 
     else:
-        # Visión anual basada en transacciones reales
+        # Visión anual con horizonte completo del objetivo
         years_set = set()
         for t in all_txs:
             if t['date']:
@@ -692,15 +721,38 @@ def get_historical_timeline(view: str = "daily", account_id: int = None):
                 except ValueError:
                     pass
 
-        if not years_set:
-            years_set = {current_year - 2, current_year - 1, current_year}
-        else:
-            years_set.add(current_year)
-            if len(years_set) < 3:
-                years_set.add(current_year - 1)
-                years_set.add(current_year - 2)
+        min_year = min(years_set) if years_set else (current_year - 2)
+        if min_year > current_year - 2:
+            min_year = current_year - 2
 
-        sorted_years = sorted(list(years_set))
+        # Determinar el horizonte futuro de la meta
+        target_year = current_year + 3
+        try:
+            conn_goals = get_connection()
+            cur_g = conn_goals.cursor()
+            if account_id:
+                cur_g.execute("SELECT name FROM accounts WHERE id = ?;", (account_id,))
+                acc_row = cur_g.fetchone()
+                if acc_row:
+                    cur_g.execute("SELECT target_date FROM goals WHERE LOWER(TRIM(title)) = LOWER(TRIM(?));", (acc_row["name"],))
+                    g_row = cur_g.fetchone()
+                    if g_row and g_row["target_date"]:
+                        ty = int(g_row["target_date"].split("-")[0])
+                        target_year = max(target_year, ty)
+            else:
+                cur_g.execute("SELECT target_date FROM goals WHERE target_date IS NOT NULL;")
+                for r in cur_g.fetchall():
+                    if r["target_date"]:
+                        try:
+                            ty = int(r["target_date"].split("-")[0])
+                            target_year = max(target_year, ty)
+                        except Exception:
+                            pass
+            conn_goals.close()
+        except Exception:
+            pass
+
+        sorted_years = list(range(min_year, target_year + 1))
         labels = [str(y) for y in sorted_years]
 
         yearly_inc = {y: 0.0 for y in sorted_years}
@@ -718,14 +770,17 @@ def get_historical_timeline(view: str = "daily", account_id: int = None):
                 except ValueError:
                     pass
 
-        inc_curve = [round(yearly_inc[y], 2) for y in sorted_years]
-        exp_curve = [round(yearly_exp[y], 2) for y in sorted_years]
+        inc_curve = [round(yearly_inc[y], 2) if y <= current_year else None for y in sorted_years]
+        exp_curve = [round(yearly_exp[y], 2) if y <= current_year else None for y in sorted_years]
 
         nw_curve = []
         for y in sorted_years:
-            net_after = sum((yearly_inc[sub_y] - yearly_exp[sub_y]) for sub_y in sorted_years if sub_y > y)
-            y_nw = round(current_nw - net_after, 2)
-            nw_curve.append(y_nw)
+            if y > current_year:
+                nw_curve.append(None)
+            else:
+                net_after = sum((yearly_inc[sub_y] - yearly_exp[sub_y]) for sub_y in sorted_years if current_year >= sub_y > y)
+                y_nw = round(current_nw - net_after, 2)
+                nw_curve.append(y_nw)
 
         return {
             "labels": labels,

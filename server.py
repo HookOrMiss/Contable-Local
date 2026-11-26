@@ -1150,8 +1150,8 @@ async def handle_create_goal(request):
 
 async def handle_delete_goal(request):
     goal_id = int(request.match_info.get("id"))
-    delete_goal(goal_id)
-    return web.json_response({"success": True})
+    res = delete_goal(goal_id, cascade=True)
+    return web.json_response(res if isinstance(res, dict) else {"success": True})
 
 async def handle_contribute_goal(request):
     goal_id = int(request.match_info.get("id"))

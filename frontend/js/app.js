@@ -461,7 +461,7 @@ function renderDashboardAccounts(accounts) {
 
   accounts.forEach(acc => {
     const card = document.createElement('div');
-    card.className = "p-3.5 rounded-xl bg-surface-container border border-outline-variant/40 flex items-center justify-between hover:border-primary/40 transition-all cursor-pointer group";
+    card.className = "p-2.5 rounded-xl bg-surface-container border border-outline-variant/40 flex items-center justify-between hover:border-primary/40 transition-all cursor-pointer group";
     card.onclick = () => {
       switchTab('cuentas');
       openAccountDetail(acc.id);
@@ -470,18 +470,17 @@ function renderDashboardAccounts(accounts) {
     const accIcon = acc.icon || 'account_balance';
     const catLabel = categoryLabels[acc.type] || (acc.type ? acc.type.toUpperCase() : 'CUENTA');
     card.innerHTML = `
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform" style="background-color: ${accColor}22; color: ${accColor};">
-          <span class="material-symbols-outlined text-[18px]">${escapeHtml(accIcon)}</span>
+      <div class="flex items-center gap-2.5 min-w-0 flex-1">
+        <div class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform" style="background-color: ${accColor}22; color: ${accColor};">
+          <span class="material-symbols-outlined text-[16px]">${escapeHtml(accIcon)}</span>
         </div>
-        <div class="flex flex-col min-w-0">
-          <span class="text-xs font-semibold text-on-surface truncate">${escapeHtml(acc.name)}</span>
-          <span class="text-[10px] font-mono text-on-surface-variant truncate">${catLabel}</span>
+        <div class="flex flex-col min-w-0 flex-1">
+          <span class="text-xs font-semibold text-on-surface truncate" title="${escapeHtml(acc.name)}">${escapeHtml(acc.name)}</span>
+          <span class="text-[9px] font-mono text-on-surface-variant truncate">${catLabel}</span>
         </div>
       </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <span class="text-sm font-bold font-sans text-on-surface">€${fmt(acc.balance)}</span>
-        <span class="material-symbols-outlined text-[16px] text-on-surface-variant group-hover:text-primary transition-colors">chevron_right</span>
+      <div class="flex items-center gap-1.5 shrink-0 ml-2">
+        <span class="text-xs font-bold font-sans text-on-surface">€${fmt(acc.balance)}</span>
       </div>
     `;
     container.appendChild(card);
@@ -538,11 +537,12 @@ function renderTimelineChart(data) {
           borderWidth: 2.5,
           tension: 0.35,
           fill: true,
+          spanGaps: false,
           pointBackgroundColor: '#38bdf8',
           pointBorderColor: '#0f131c',
           pointBorderWidth: 1.5,
-          pointRadius: 3,
-          pointHoverRadius: 6,
+          pointRadius: (ctx) => (ctx.raw === null || ctx.raw === undefined ? 0 : 3),
+          pointHoverRadius: (ctx) => (ctx.raw === null || ctx.raw === undefined ? 0 : 6),
           yAxisID: 'yNetWorth'
         },
         {
@@ -552,9 +552,10 @@ function renderTimelineChart(data) {
           backgroundColor: 'transparent',
           borderWidth: 2,
           tension: 0.3,
+          spanGaps: false,
           pointBackgroundColor: '#4edea3',
           pointBorderColor: '#0f131c',
-          pointRadius: 2.5,
+          pointRadius: (ctx) => (ctx.raw === null || ctx.raw === undefined ? 0 : 2.5),
           yAxisID: 'yCashFlow'
         },
         {
@@ -564,9 +565,10 @@ function renderTimelineChart(data) {
           backgroundColor: 'transparent',
           borderWidth: 2,
           tension: 0.3,
+          spanGaps: false,
           pointBackgroundColor: '#f87171',
           pointBorderColor: '#0f131c',
-          pointRadius: 2.5,
+          pointRadius: (ctx) => (ctx.raw === null || ctx.raw === undefined ? 0 : 2.5),
           yAxisID: 'yCashFlow'
         }
       ]
@@ -1140,10 +1142,12 @@ window.contributeGoalPrompt = async function(goalId) {
 };
 
 window.deleteGoalAction = async function(goalId) {
-  if (!confirm("¿Deseas eliminar este objetivo de ahorro?")) return;
+  if (!confirm("¿Deseas eliminar este objetivo de ahorro y desvincular sus cuentas asociadas?")) return;
   try {
-    await fetch(`/api/goals/${goalId}`, { method: 'DELETE' });
+    const res = await fetch(`/api/goals/${goalId}`, { method: 'DELETE' });
+    const data = await res.json();
     await loadAllData();
+    if (typeof loadAccounts === 'function') await loadAccounts();
   } catch (err) {
     alert("Error eliminando objetivo: " + err.message);
   }
@@ -2583,9 +2587,11 @@ function renderAccountTimelineChart(data) {
       borderWidth: 2.5,
       tension: 0.35,
       fill: true,
+      spanGaps: false,
       pointBackgroundColor: '#4edea3',
       pointBorderColor: '#0f131c',
-      pointRadius: 3
+      pointRadius: (ctx) => (ctx.raw === null || ctx.raw === undefined ? 0 : 3),
+      pointHoverRadius: (ctx) => (ctx.raw === null || ctx.raw === undefined ? 0 : 5)
     },
     {
       label: 'Ingresos',
@@ -2593,7 +2599,8 @@ function renderAccountTimelineChart(data) {
       borderColor: '#38bdf8',
       borderWidth: 1.5,
       borderDash: [4, 4],
-      pointRadius: 2
+      spanGaps: false,
+      pointRadius: (ctx) => (ctx.raw === null || ctx.raw === undefined ? 0 : 2)
     },
     {
       label: 'Gastos',
@@ -2601,30 +2608,32 @@ function renderAccountTimelineChart(data) {
       borderColor: '#f87171',
       borderWidth: 1.5,
       borderDash: [4, 4],
-      pointRadius: 2
+      spanGaps: false,
+      pointRadius: (ctx) => (ctx.raw === null || ctx.raw === undefined ? 0 : 2)
     }
   ];
 
-  // Línea de Referencia: Mínimo Deseado o Ritmo Teórico Necesario de la Meta según el momento exacto
+  // Línea de Referencia y Proyección Futura del Objetivo
   if (activeAccount) {
-    const isGoal = activeAccount.type === 'savings';
     const matchingGoal = (allGoals || []).find(g => 
       (g.title && activeAccount.name && g.title.toLowerCase() === activeAccount.name.toLowerCase()) ||
-      (isGoal && g.title && activeAccount.name && (activeAccount.name.toLowerCase().includes(g.title.toLowerCase()) || g.title.toLowerCase().includes(activeAccount.name.toLowerCase())))
+      (g.title && activeAccount.name && (activeAccount.name.toLowerCase().includes(g.title.toLowerCase()) || g.title.toLowerCase().includes(activeAccount.name.toLowerCase())))
     );
+    const isGoal = activeAccount.type === 'savings' || !!matchingGoal;
     const targetAmt = (matchingGoal ? parseFloat(matchingGoal.target_amount) : 0) || parseFloat(activeAccount.goal_amount) || 0;
 
     if (isGoal && targetAmt > 0) {
-      // Cálculo del ritmo teórico progresivo necesario en cada fecha de la gráfica
       const now = new Date();
       const currentYear = now.getFullYear();
       const currentMonth = now.getMonth() + 1;
+      const currentDay = now.getDate();
       const startDt = (matchingGoal && matchingGoal.created_at) ? new Date(matchingGoal.created_at) : new Date(currentYear, 0, 1);
       const targetDt = (matchingGoal && matchingGoal.target_date) ? new Date(matchingGoal.target_date) : new Date(currentYear, 11, 31);
       const t0 = startDt.getTime();
       const t1 = targetDt.getTime() > t0 ? targetDt.getTime() : (t0 + 365 * 86400000);
       const monthNames = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
+      // 1. Línea teórica requerida por la meta (Ritmo Teórico) a lo largo de todo el periodo
       const pacingData = (data.labels || []).map(label => {
         let labelDate = new Date();
         if (accountTimelineCurrentView === 'daily') {
@@ -2655,6 +2664,48 @@ function renderAccountTimelineChart(data) {
         pointBackgroundColor: '#2dd4bf',
         fill: false,
         tension: 0.1
+      });
+
+      // 2. Línea discontinua de avance proyectado desde el saldo actual hacia el futuro
+      const currentBal = parseFloat(activeAccount.balance) || 0;
+      const daysLeftInMonth = Math.max(1, 30 - currentDay);
+      const monthsLeftInYear = Math.max(1, 12 - currentMonth);
+      const remainingToTarget = Math.max(0, targetAmt - currentBal);
+      const monthlyStep = remainingToTarget / (Math.max(1, (targetDt.getFullYear() - currentYear) * 12 + (targetDt.getMonth() - currentMonth + 1)));
+      const dailyStep = monthlyStep / 30;
+
+      const projectedTrajectory = (data.labels || []).map((label, idx) => {
+        if (accountTimelineCurrentView === 'daily') {
+          const dayNum = parseInt(label) || (idx + 1);
+          if (dayNum < currentDay) return null;
+          if (dayNum === currentDay) return currentBal;
+          return Math.round((currentBal + dailyStep * (dayNum - currentDay)) * 100) / 100;
+        } else if (accountTimelineCurrentView === 'monthly') {
+          const mIdx = monthNames.indexOf(label) >= 0 ? monthNames.indexOf(label) + 1 : (idx + 1);
+          if (mIdx < currentMonth) return null;
+          if (mIdx === currentMonth) return currentBal;
+          return Math.round((currentBal + monthlyStep * (mIdx - currentMonth)) * 100) / 100;
+        } else if (accountTimelineCurrentView === 'annual') {
+          const yr = parseInt(label) || (currentYear + idx);
+          if (yr < currentYear) return null;
+          if (yr === currentYear) return currentBal;
+          return Math.round((currentBal + (monthlyStep * 12) * (yr - currentYear)) * 100) / 100;
+        }
+        return null;
+      });
+
+      datasets.push({
+        label: 'Proyección de Avance',
+        data: projectedTrajectory,
+        borderColor: '#4edea3',
+        backgroundColor: 'transparent',
+        borderWidth: 2,
+        borderDash: [3, 3],
+        spanGaps: true,
+        pointRadius: (ctx) => (ctx.raw === null || ctx.raw === undefined ? 0 : 2.5),
+        pointBackgroundColor: '#4edea3',
+        fill: false,
+        tension: 0.15
       });
     } else if (parseFloat(activeAccount.goal_amount) > 0) {
       const minVal = parseFloat(activeAccount.goal_amount);

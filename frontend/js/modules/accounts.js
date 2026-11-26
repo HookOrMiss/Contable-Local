@@ -39,7 +39,7 @@ function renderAccounts(accounts) {
 
   accounts.forEach(acc => {
     const card = document.createElement('div');
-    card.className = "relative overflow-hidden rounded-2xl bg-surface-container-low border border-outline-variant/60 p-5 flex flex-col justify-between h-48 group hover:border-primary/40 transition-all shadow-sm cursor-pointer";
+    card.className = "relative overflow-hidden rounded-2xl bg-surface-container-low border border-outline-variant/60 p-4 flex flex-col justify-between h-36 group hover:border-primary/40 transition-all shadow-sm cursor-pointer";
     card.onclick = (e) => {
       if (!e.target.closest('button')) {
         openAccountDetail(acc.id);
@@ -56,7 +56,7 @@ function renderAccounts(accounts) {
       if (acc.type === 'savings') {
         const pct = Math.min(100, Math.round(((parseFloat(acc.balance) || 0) / minVal) * 100));
         minIndicatorHtml = `
-          <div class="flex items-center gap-1.5 mt-1 text-[10px] font-mono text-tertiary">
+          <div class="flex items-center gap-1.5 text-[10px] font-mono text-tertiary">
             <span class="material-symbols-outlined text-[12px]">flag</span>
             <span>Meta: €${fmt(minVal)} (${pct}%)</span>
           </div>
@@ -65,7 +65,7 @@ function renderAccounts(accounts) {
         const diff = (parseFloat(acc.balance) || 0) - minVal;
         if (diff >= 0) {
           minIndicatorHtml = `
-            <div class="flex items-center gap-1 mt-1 text-[10px] font-mono text-primary font-medium" title="Saldo por encima del umbral mínimo">
+            <div class="flex items-center gap-1 text-[10px] font-mono text-primary font-medium" title="Saldo por encima del umbral mínimo">
               <span class="material-symbols-outlined text-[12px] text-primary">trending_up</span>
               <span>Mín: €${fmt(minVal)} (+€${fmt(diff)})</span>
             </div>
@@ -73,7 +73,7 @@ function renderAccounts(accounts) {
         } else {
           const deficit = Math.abs(diff);
           minIndicatorHtml = `
-            <div class="flex items-center gap-1 mt-1 text-[10px] font-mono text-amber-400 font-medium" title="Saldo por debajo del umbral mínimo">
+            <div class="flex items-center gap-1 text-[10px] font-mono text-amber-400 font-medium" title="Saldo por debajo del umbral mínimo">
               <span class="material-symbols-outlined text-[12px] text-amber-400">warning</span>
               <span>Mín: €${fmt(minVal)} (-€${fmt(deficit)})</span>
             </div>
@@ -85,33 +85,33 @@ function renderAccounts(accounts) {
     card.innerHTML = `
       <div class="flex justify-between items-start">
         <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-xl flex items-center justify-center group-hover:scale-105 transition-transform" style="background-color: ${accColor}1a; color: ${accColor};">
+          <div class="w-9 h-9 rounded-xl flex items-center justify-center group-hover:scale-105 transition-transform shrink-0" style="background-color: ${accColor}1a; color: ${accColor};">
             <span class="material-symbols-outlined text-[20px]">${acc.icon || 'account_balance'}</span>
           </div>
-          <div class="flex flex-col">
-            <h4 class="text-sm font-semibold text-on-surface group-hover:text-primary transition-colors">${escapeHtml(acc.name)}</h4>
+          <div class="flex flex-col min-w-0">
+            <h4 class="text-sm font-semibold text-on-surface group-hover:text-primary transition-colors truncate max-w-[150px]">${escapeHtml(acc.name)}</h4>
             <span class="text-[10px] font-mono text-on-surface-variant uppercase">${escapeHtml(acc.type || 'checking')}</span>
           </div>
         </div>
-        <div class="flex items-center gap-1.5">
+        <div class="flex items-center gap-1 shrink-0">
           ${badge}
           <button onclick="event.stopPropagation(); openEditAccountModal(${acc.id})" class="opacity-0 group-hover:opacity-100 p-1 text-on-surface-variant hover:text-primary transition-all rounded cursor-pointer" title="Editar cuenta">
-            <span class="material-symbols-outlined text-[16px]">edit</span>
+            <span class="material-symbols-outlined text-[15px]">edit</span>
           </button>
           <button onclick="event.stopPropagation(); deleteAccount(${acc.id})" class="opacity-0 group-hover:opacity-100 p-1 text-on-surface-variant hover:text-error transition-all rounded cursor-pointer" title="Eliminar cuenta">
-            <span class="material-symbols-outlined text-[16px]">delete</span>
+            <span class="material-symbols-outlined text-[15px]">delete</span>
           </button>
         </div>
       </div>
 
       <div class="my-auto flex flex-col">
-        <span class="text-2xl font-bold font-sans text-on-surface">€${fmt(acc.balance)}</span>
+        <span class="text-2xl font-bold font-sans text-on-surface leading-tight">€${fmt(acc.balance)}</span>
         ${minIndicatorHtml}
       </div>
 
-      <div class="flex items-center justify-between text-[11px] font-mono text-on-surface-variant pt-2 border-t border-outline-variant/40">
+      <div class="flex items-center justify-between text-[11px] font-mono text-on-surface-variant pt-2 border-t border-outline-variant/30">
         <span>Acceder al extracto</span>
-        <span class="material-symbols-outlined text-[16px] text-primary group-hover:translate-x-1 transition-transform">arrow_forward</span>
+        <span class="material-symbols-outlined text-[15px] text-primary group-hover:translate-x-1 transition-transform">arrow_forward</span>
       </div>
     `;
     container.appendChild(card);
@@ -221,7 +221,7 @@ function renderTransactions(txs) {
   const btnToggle = document.getElementById('btn-toggle-all-txs');
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-xs text-on-surface-variant">No hay movimientos coincidentes.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-xs text-on-surface-variant">No hay movimientos coincidentes.</td></tr>`;
     if (countLabel) countLabel.innerText = '0 movimientos';
     if (btnToggle) {
       btnToggle.innerHTML = '';
@@ -230,12 +230,12 @@ function renderTransactions(txs) {
     return;
   }
 
-  const MAX_RECENT = 11; // Reducido para encajar perfectamente sin scroll
+  const MAX_RECENT = 20;
   const displayTxs = filtered.slice(0, MAX_RECENT);
 
   if (countLabel) {
     if (filtered.length > MAX_RECENT) {
-      countLabel.innerText = `Mostrando los últimos ${displayTxs.length} de ${filtered.length} movimientos`;
+      countLabel.innerText = `Mostrando ${displayTxs.length} de ${filtered.length} movimientos`;
     } else {
       countLabel.innerText = `${filtered.length} movimiento(s)`;
     }
@@ -243,7 +243,7 @@ function renderTransactions(txs) {
 
   if (btnToggle) {
     if (filtered.length > MAX_RECENT) {
-      btnToggle.innerHTML = `<span>Ver todos (${filtered.length})</span><span class="material-symbols-outlined text-[14px]">open_in_new</span>`;
+      btnToggle.innerHTML = `<span>Ver todos (${filtered.length})</span><span class="material-symbols-outlined text-[13px]">open_in_new</span>`;
       btnToggle.onclick = () => window.openAllTransactionsModal('all');
       btnToggle.classList.remove('hidden');
     } else {
@@ -263,27 +263,29 @@ function renderTransactions(txs) {
     const tr = document.createElement('tr');
     tr.className = "hover:bg-surface-container-high/40 transition-colors";
     tr.innerHTML = `
-      <td class="py-2 px-3 min-w-0">
+      <td class="py-2 px-3 min-w-0 w-[40%]">
         <div class="flex items-center gap-2 min-w-0">
-          <div class="w-6 h-6 rounded-lg ${iconBg} flex items-center justify-center shrink-0">
-            <span class="material-symbols-outlined text-[13px]">${icon}</span>
+          <div class="w-7 h-7 rounded-lg ${iconBg} flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[14px]">${icon}</span>
           </div>
-          <span class="text-xs font-medium text-on-surface truncate max-w-[200px] lg:max-w-[240px]" title="${escapeHtml(tx.description || tx.category)}">${escapeHtml(tx.description || tx.category)}</span>
+          <div class="flex flex-col min-w-0">
+            <span class="text-xs font-semibold text-on-surface truncate" title="${escapeHtml(tx.original_description || tx.description || tx.category)}">${escapeHtml(tx.description || tx.category)}</span>
+            <span class="text-[10px] font-mono text-on-surface-variant truncate leading-tight">${escapeHtml(tx.account_name || 'Bóveda')}</span>
+          </div>
         </div>
       </td>
-      <td class="py-2 px-3 text-xs text-on-surface-variant font-mono whitespace-nowrap w-28 truncate" title="${escapeHtml(tx.account_name || 'Bóveda')}">${escapeHtml(tx.account_name || 'Bóveda')}</td>
-      <td class="py-2 px-3 whitespace-nowrap w-32">
-        <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface-container border border-outline-variant/60 text-on-surface inline-block truncate max-w-[120px]">
+      <td class="py-2 px-2 whitespace-nowrap w-[22%]">
+        <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface-container border border-outline-variant/60 text-on-surface inline-block truncate max-w-full">
           ${escapeHtml(tx.category)}
         </span>
       </td>
-      <td class="py-2 px-3 text-xs text-on-surface-variant font-mono whitespace-nowrap w-24 text-center" title="${tx.date}">${formatCompactDate(tx.date) || tx.date}</td>
-      <td class="py-2 px-3 text-right font-mono text-xs font-semibold ${color} whitespace-nowrap w-32">
+      <td class="py-2 px-1.5 text-xs text-on-surface-variant font-mono whitespace-nowrap w-[14%] text-center" title="${tx.date}">${formatCompactDate(tx.date) || tx.date}</td>
+      <td class="py-2 px-2 text-right font-mono text-xs font-bold ${color} whitespace-nowrap w-[18%]">
         ${sign}€${fmt(tx.amount)}
       </td>
-      <td class="py-2 px-2 text-center w-12 whitespace-nowrap">
+      <td class="py-2 px-1 text-center w-[6%] whitespace-nowrap">
         <button onclick="window.deleteTransaction(${tx.id})" class="p-1 text-on-surface-variant hover:text-error transition-colors rounded cursor-pointer" title="Eliminar movimiento">
-          <span class="material-symbols-outlined text-[16px]">delete</span>
+          <span class="material-symbols-outlined text-[15px]">delete</span>
         </button>
       </td>
     `;
