@@ -2,6 +2,9 @@ import asyncio
 import os
 import json
 import logging
+import uuid
+import webbrowser
+import threading
 from aiohttp import web
 from datetime import datetime, date, timedelta
 
@@ -793,6 +796,31 @@ async def handle_simulation_hub_ai(request):
     except Exception as e:
         logger.error(f"Error en simulation hub AI: {e}")
         return web.json_response({"success": False, "error": str(e)}, status=500)
+
+_sim_reports_cache = {}
+
+async def handle_export_simulation_pdf(request):
+    try:
+        data = await request.json()
+        report_html = data.get("html", "")
+        report_id = str(uuid.uuid4())[:8]
+        _sim_reports_cache[report_id] = report_html
+
+        # Lanzar la apertura en el navegador predeterminado del sistema operativo
+        report_url = f"http://127.0.0.1:5892/report/{report_id}"
+        threading.Thread(target=lambda: webbrowser.open(report_url), daemon=True).start()
+
+        return web.json_response({"success": True, "report_id": report_id, "url": report_url})
+    except Exception as e:
+        logger.error(f"Error al preparar informe PDF: {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_serve_report(request):
+    report_id = request.match_info.get("id")
+    html = _sim_reports_cache.get(report_id)
+    if not html:
+        return web.Response(text="<h2>Informe pericial no encontrado o expirado.</h2>", content_type="text/html", status=404)
+    return web.Response(text=html, content_type="text/html")
 
 async def handle_update_account(request):
     acc_id = request.match_info.get("id")
@@ -1762,6 +1790,8 @@ def create_app():
     app.router.add_post("/api/investments/simulate", handle_calculate_simulation)
     app.router.add_post("/api/investments/simulate-ai", handle_simulate_investment_ai)
     app.router.add_post("/api/simulations/ai-audit", handle_simulation_hub_ai)
+    app.router.add_post("/api/simulations/export-pdf-report", handle_export_simulation_pdf)
+    app.router.add_get("/report/{id}", handle_serve_report)
     app.router.add_patch("/api/accounts/{id}", handle_update_account)
     app.router.add_put("/api/accounts/{id}", handle_update_account)
     app.router.add_delete("/api/accounts/{id}", handle_delete_account)

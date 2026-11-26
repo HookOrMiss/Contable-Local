@@ -1122,7 +1122,9 @@ export async function createGoalFromSimulation(simType = currentSimSubTab) {
 // 6. EXPORTACIÓN A INFORME PDF EJECUTIVO
 // =========================================================================
 
-export function exportSimulationReportPDF(simType = currentSimSubTab) {
+export async function exportSimulationReportPDF(simType = currentSimSubTab) {
+  showToast('📄 Generando informe pericial...', 'info');
+
   const canvasMap = {
     housing: 'simHousingChart',
     car: 'simCarChart',
@@ -1191,27 +1193,39 @@ export function exportSimulationReportPDF(simType = currentSimSubTab) {
       <meta charset="utf-8">
       <title>${titlesMap[simType]} • Aura Vault</title>
       <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1e293b; margin: 40px; line-height: 1.5; }
-        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f172a; padding-bottom: 15px; margin-bottom: 25px; }
-        .logo { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
-        .badge { background: #e2e8f0; font-family: monospace; font-size: 11px; padding: 4px 8px; border-radius: 6px; }
+        @page { size: A4 portrait; margin: 15mm; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1e293b; margin: 30px auto; max-width: 820px; line-height: 1.5; background: #ffffff; }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f172a; padding-bottom: 15px; margin-bottom: 20px; }
+        .logo { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; color: #0f172a; }
+        .badge { background: #e2e8f0; font-family: monospace; font-size: 11px; padding: 4px 8px; border-radius: 6px; color: #334155; }
         h1 { font-size: 18px; margin: 0 0 5px 0; color: #0f172a; }
         .meta { font-size: 11px; color: #64748b; font-family: monospace; }
-        .grid { display: flex; gap: 20px; margin-bottom: 25px; }
+        .grid { display: flex; gap: 20px; margin-bottom: 20px; }
         .card { flex: 1; border: 1px solid #cbd5e1; border-radius: 10px; padding: 15px; background: #f8fafc; }
         table { width: 100%; font-size: 12px; border-collapse: collapse; }
         td { padding: 6px 4px; border-bottom: 1px solid #e2e8f0; }
-        .chart-box { text-align: center; margin: 20px 0; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px; }
+        .chart-box { text-align: center; margin: 20px 0; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px; background: #ffffff; }
         .chart-box img { max-width: 100%; max-height: 280px; }
         .ai-section { border-top: 2px solid #38bdf8; background: #f0f9ff; padding: 18px; border-radius: 10px; font-size: 12px; margin-top: 20px; }
         .ai-section h2 { font-size: 14px; margin-top: 0; color: #0369a1; display: flex; align-items: center; gap: 6px; }
+        .toolbar { background: #0f172a; color: white; padding: 12px 20px; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+        .btn-print { background: #38bdf8; color: #0f172a; font-weight: bold; padding: 8px 18px; border-radius: 8px; border: none; cursor: pointer; font-size: 13px; }
+        .btn-print:hover { background: #7dd3fc; }
         @media print {
-          body { margin: 15mm; }
-          button { display: none; }
+          body { margin: 0; max-width: 100%; }
+          .toolbar { display: none !important; }
         }
       </style>
     </head>
     <body>
+      <div class="toolbar">
+        <div>
+          <span style="font-weight: bold; font-size: 13px;">Documento Listo para Imprimir o Guardar en PDF</span>
+          <div style="font-size: 11px; color: #94a3b8;">Usa el botón de la derecha o pulsa Ctrl + P en tu teclado</div>
+        </div>
+        <button onclick="window.print()" class="btn-print">🖨️ Guardar como PDF / Imprimir</button>
+      </div>
+
       <div class="header">
         <div>
           <div class="logo">AURA VAULT • FINANZAS SOBERANAS</div>
@@ -1224,7 +1238,7 @@ export function exportSimulationReportPDF(simType = currentSimSubTab) {
       </div>
 
       <h1>${titlesMap[simType]}</h1>
-      <div class="meta" style="margin-bottom: 20px;">Parámetros calibrados según marco económico y fiscal de España.</div>
+      <div class="meta" style="margin-bottom: 20px;">Parámetros calibrados según marco económico y financiero de España.</div>
 
       <div class="grid">
         <div class="card">
@@ -1247,28 +1261,39 @@ export function exportSimulationReportPDF(simType = currentSimSubTab) {
         ${aiTextHtml}
       </div>
 
-      <div style="text-align: center; margin-top: 30px;">
-        <button onclick="window.print()" style="padding: 10px 20px; background: #0f172a; color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer;">
-          Guardar como PDF / Imprimir Informe
-        </button>
-      </div>
-
       <script>
         window.onload = function() {
-          setTimeout(function() { window.print(); }, 400);
+          // Ofrecer diálogo de impresión tras breve carga de estilos e imágenes
+          setTimeout(function() { 
+            window.print(); 
+          }, 600);
         };
       </script>
     </body>
     </html>
   `;
 
-  const printWindow = window.open('', '_blank');
-  if (printWindow) {
-    printWindow.document.open();
-    printWindow.document.write(printHtml);
-    printWindow.document.close();
-  } else {
-    showToast('El bloqueador de ventanas emergentes impidió abrir el informe. Habilítalo en tu navegador.', 'warning');
+  try {
+    const res = await fetch('/api/simulations/export-pdf-report', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ html: printHtml })
+    });
+    const data = await res.json();
+    if (data.success && data.url) {
+      showToast('📄 Abriendo informe en tu navegador para guardar como PDF...', 'success');
+
+      simChatMessages[simType].push({
+        role: 'assistant',
+        text: `📄 **Informe Ejecutivo Generado:** He abierto el informe en tu navegador para que puedas guardarlo como PDF o imprimirlo con un solo clic.\n\n🔗 Si tu navegador no se abrió automáticamente, puedes abrirlo directamente desde [este enlace](${data.url}).`
+      });
+      renderSimChat(simType);
+    } else {
+      throw new Error(data.error || 'No se pudo generar el informe');
+    }
+  } catch (err) {
+    console.error('Error al exportar informe PDF:', err);
+    showToast(`Error al exportar informe: ${err.message}`, 'error');
   }
 }
 
