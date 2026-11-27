@@ -126,6 +126,22 @@ def init_db():
     );
     """)
 
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS cashflow_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        amount REAL NOT NULL,
+        type TEXT NOT NULL, -- 'income' or 'expense'
+        expected_date TEXT NOT NULL, -- 'YYYY-MM-DD'
+        recurring TEXT DEFAULT 'none', -- 'none', 'monthly', 'annual'
+        category TEXT DEFAULT 'General',
+        account_id INTEGER,
+        notes TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE SET NULL
+    );
+    """)
+
     # Columnas adicionales seguras
     try:
         cursor.execute("ALTER TABLE chat_sessions ADD COLUMN icon TEXT DEFAULT 'smart_toy';")
@@ -585,15 +601,38 @@ def update_goal(goal_id: int, title: str, target_amount: float, current_amount: 
     conn.close()
     return True
 
-def get_historical_timeline(view: str = "daily", account_id: int = None):
+def get_historical_timeline(view: str = "daily", account_id: int = None, is_goal: bool = None):
     """
     Genera datos para la gráfica de evolución temporal basados 100% en transacciones REALES y saldos reales.
-    - daily: días del mes en curso (del día 1 hasta el día actual), agrupando ingresos y gastos reales por día y calculando la trayectoria real de patrimonio neto.
-    - monthly: meses del año actual (Ene hasta el mes actual), con la suma real de ingresos y gastos de cada mes.
-    - annual: desglose por años con transacciones reales.
+    - Si es una meta / objetivo (is_goal = True):
+        * daily: mes completo (1 al último día del mes) para visualizar el avance mensual hacia la meta.
+        * monthly: 12 meses completos (Ene a Dic) para visualizar la proyección anual del objetivo.
+        * annual: horizonte completo hasta el año de vencimiento de la meta con proyección futura.
+    - Si es cuenta normal o el Dashboard general (is_goal = False):
+        * daily: días transcurridos hasta la fecha actual (sin días futuros vacíos).
+        * monthly: meses transcurridos hasta el mes actual (sin meses futuros vacíos).
+        * annual: años históricos reales hasta el año actual (sin años futuros vacíos).
     """
     conn = get_connection()
     cursor = conn.cursor()
+
+    # Determinar si la cuenta corresponde a un objetivo de ahorro si no viene explicitado
+    if is_goal is None:
+        if account_id:
+            cursor.execute("SELECT name, type, goal_amount FROM accounts WHERE id = ?;", (account_id,))
+            acc_check = cursor.fetchone()
+            if acc_check:
+                cursor.execute("SELECT id FROM goals WHERE LOWER(TRIM(title)) = LOWER(TRIM(?));", (acc_check["name"],))
+                if cursor.fetchone():
+                    is_goal = True
+                elif acc_check["type"] == "savings" and float(acc_check["goal_amount"] or 0) > 0:
+                    is_goal = True
+                else:
+                    is_goal = False
+            else:
+                is_goal = False
+        else:
+            is_goal = False
 
     # 1. Determinar el valor patrimonial actual de referencia
     if account_id:
@@ -624,27 +663,33 @@ def get_historical_timeline(view: str = "daily", account_id: int = None):
             ORDER BY date ASC
         """)
     all_txs = [dict(r) for r in cursor.fetchall()]
-    conn.close()
 
     month_names = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
 
     if view == "daily":
-        # Mes completo: del día 1 hasta el último día del mes (28, 30 o 31)
-        import calendar
-        total_days = calendar.monthrange(current_year, current_month)[1]
-        labels = [f"{d:02d}" for d in range(1, total_days + 1)]
-
-        # Mapear transacciones por día del mes en curso
-        daily_inc = {d: 0.0 for d in range(1, total_days + 1)}
-        daily_exp = {d: 0.0 for d in range(1, total_days + 1)}
-
         target_month_str = f"{current_year:04d}-{current_month:02d}"
+
+        if is_goal:
+            # Para objetivos: mes completo (1 al 28/30/31)
+            import calendar
+            total_days = calendar.monthrange(current_year, current_month)[1]
+            labels = [f"{d:02d}" for d in range(1, total_days + 1)]
+            days_range = range(1, total_days + 1)
+        else:
+            # Para dashboard y cuentas normales: estrictamente hasta hoy (mínimo 14 días para estética de curva)
+            max_d = max(current_day, 14)
+            labels = [f"{d:02d}" for d in range(1, max_d + 1)]
+            days_range = range(1, max_d + 1)
+
+        daily_inc = {d: 0.0 for d in days_range}
+        daily_exp = {d: 0.0 for d in days_range}
+
         for t in all_txs:
             t_date = t['date']
             if t_date and t_date.startswith(target_month_str):
                 try:
                     d_num = int(t_date.split('-')[2])
-                    if 1 <= d_num <= total_days:
+                    if d_num in daily_inc:
                         if t['type'] == 'income':
                             daily_inc[d_num] += float(t['amount'])
                         elif t['type'] == 'expense':
@@ -652,19 +697,30 @@ def get_historical_timeline(view: str = "daily", account_id: int = None):
                 except (ValueError, IndexError):
                     pass
 
-        inc_curve = [round(daily_inc[d], 2) if d <= current_day else None for d in range(1, total_days + 1)]
-        exp_curve = [round(daily_exp[d], 2) if d <= current_day else None for d in range(1, total_days + 1)]
+        if is_goal:
+            inc_curve = [round(daily_inc[d], 2) if d <= current_day else None for d in days_range]
+            exp_curve = [round(daily_exp[d], 2) if d <= current_day else None for d in days_range]
+            nw_curve = []
+            for d in days_range:
+                if d > current_day:
+                    nw_curve.append(None)
+                else:
+                    net_after = sum((daily_inc[sub_d] - daily_exp[sub_d]) for sub_d in range(d + 1, current_day + 1))
+                    day_nw = round(current_nw - net_after, 2)
+                    nw_curve.append(day_nw)
+        else:
+            inc_curve = [round(daily_inc[d], 2) for d in days_range]
+            exp_curve = [round(daily_exp[d], 2) for d in days_range]
+            nw_curve = []
+            for d in days_range:
+                if d > current_day:
+                    nw_curve.append(round(current_nw, 2))
+                else:
+                    net_after = sum((daily_inc[sub_d] - daily_exp[sub_d]) for sub_d in range(d + 1, current_day + 1))
+                    day_nw = round(current_nw - net_after, 2)
+                    nw_curve.append(day_nw)
 
-        # Trayectoria real del patrimonio día a día: días futuros se marcan None para proyectar la meta
-        nw_curve = []
-        for d in range(1, total_days + 1):
-            if d > current_day:
-                nw_curve.append(None)
-            else:
-                net_after = sum((daily_inc[sub_d] - daily_exp[sub_d]) for sub_d in range(d + 1, current_day + 1))
-                day_nw = round(current_nw - net_after, 2)
-                nw_curve.append(day_nw)
-
+        conn.close()
         return {
             "labels": labels,
             "net_worth": nw_curve,
@@ -673,17 +729,24 @@ def get_historical_timeline(view: str = "daily", account_id: int = None):
         }
 
     elif view == "monthly":
-        # Año completo: todos los 12 meses (Ene a Dic)
-        labels = month_names
-        monthly_inc = {m: 0.0 for m in range(1, 13)}
-        monthly_exp = {m: 0.0 for m in range(1, 13)}
+        if is_goal:
+            # Para objetivos: año completo (12 meses)
+            labels = month_names
+            months_range = range(1, 13)
+        else:
+            # Para dashboard y cuentas normales: meses transcurridos hasta el actual
+            labels = month_names[:current_month]
+            months_range = range(1, current_month + 1)
+
+        monthly_inc = {m: 0.0 for m in months_range}
+        monthly_exp = {m: 0.0 for m in months_range}
 
         for t in all_txs:
             t_date = t['date']
             if t_date and t_date.startswith(f"{current_year:04d}-"):
                 try:
                     m_num = int(t_date.split('-')[1])
-                    if 1 <= m_num <= 12:
+                    if m_num in monthly_inc:
                         if t['type'] == 'income':
                             monthly_inc[m_num] += float(t['amount'])
                         elif t['type'] == 'expense':
@@ -691,19 +754,27 @@ def get_historical_timeline(view: str = "daily", account_id: int = None):
                 except (ValueError, IndexError):
                     pass
 
-        inc_curve = [round(monthly_inc[m], 2) if m <= current_month else None for m in range(1, 13)]
-        exp_curve = [round(monthly_exp[m], 2) if m <= current_month else None for m in range(1, 13)]
-
-        # Evolución mensual: meses futuros se marcan None para proyectar la meta
-        nw_curve = []
-        for m in range(1, 13):
-            if m > current_month:
-                nw_curve.append(None)
-            else:
+        if is_goal:
+            inc_curve = [round(monthly_inc[m], 2) if m <= current_month else None for m in months_range]
+            exp_curve = [round(monthly_exp[m], 2) if m <= current_month else None for m in months_range]
+            nw_curve = []
+            for m in months_range:
+                if m > current_month:
+                    nw_curve.append(None)
+                else:
+                    net_after = sum((monthly_inc[sub_m] - monthly_exp[sub_m]) for sub_m in range(m + 1, current_month + 1))
+                    m_nw = round(current_nw - net_after, 2)
+                    nw_curve.append(m_nw)
+        else:
+            inc_curve = [round(monthly_inc[m], 2) for m in months_range]
+            exp_curve = [round(monthly_exp[m], 2) for m in months_range]
+            nw_curve = []
+            for m in months_range:
                 net_after = sum((monthly_inc[sub_m] - monthly_exp[sub_m]) for sub_m in range(m + 1, current_month + 1))
                 m_nw = round(current_nw - net_after, 2)
                 nw_curve.append(m_nw)
 
+        conn.close()
         return {
             "labels": labels,
             "net_worth": nw_curve,
@@ -712,12 +783,14 @@ def get_historical_timeline(view: str = "daily", account_id: int = None):
         }
 
     else:
-        # Visión anual con horizonte completo del objetivo
+        # Visión Anual
         years_set = set()
         for t in all_txs:
             if t['date']:
                 try:
-                    years_set.add(int(t['date'].split('-')[0]))
+                    y = int(t['date'].split('-')[0])
+                    if y <= current_year:
+                        years_set.add(y)
                 except ValueError:
                     pass
 
@@ -725,34 +798,42 @@ def get_historical_timeline(view: str = "daily", account_id: int = None):
         if min_year > current_year - 2:
             min_year = current_year - 2
 
-        # Determinar el horizonte futuro de la meta
-        target_year = current_year + 3
-        try:
-            conn_goals = get_connection()
-            cur_g = conn_goals.cursor()
-            if account_id:
-                cur_g.execute("SELECT name FROM accounts WHERE id = ?;", (account_id,))
-                acc_row = cur_g.fetchone()
-                if acc_row:
-                    cur_g.execute("SELECT target_date FROM goals WHERE LOWER(TRIM(title)) = LOWER(TRIM(?));", (acc_row["name"],))
-                    g_row = cur_g.fetchone()
-                    if g_row and g_row["target_date"]:
-                        ty = int(g_row["target_date"].split("-")[0])
-                        target_year = max(target_year, ty)
-            else:
-                cur_g.execute("SELECT target_date FROM goals WHERE target_date IS NOT NULL;")
-                for r in cur_g.fetchall():
-                    if r["target_date"]:
-                        try:
-                            ty = int(r["target_date"].split("-")[0])
+        if is_goal:
+            # Para objetivos: horizonte futuro según fecha meta
+            target_year = current_year + 3
+            try:
+                if account_id:
+                    cursor.execute("SELECT name FROM accounts WHERE id = ?;", (account_id,))
+                    acc_row = cursor.fetchone()
+                    if acc_row:
+                        cursor.execute("SELECT target_date FROM goals WHERE LOWER(TRIM(title)) = LOWER(TRIM(?));", (acc_row["name"],))
+                        g_row = cursor.fetchone()
+                        if g_row and g_row["target_date"]:
+                            ty = int(g_row["target_date"].split("-")[0])
                             target_year = max(target_year, ty)
-                        except Exception:
-                            pass
-            conn_goals.close()
-        except Exception:
-            pass
+                else:
+                    cursor.execute("SELECT target_date FROM goals WHERE target_date IS NOT NULL;")
+                    for r in cursor.fetchall():
+                        if r["target_date"]:
+                            try:
+                                ty = int(r["target_date"].split("-")[0])
+                                target_year = max(target_year, ty)
+                            except Exception:
+                                pass
+            except Exception:
+                pass
+            sorted_years = list(range(min_year, target_year + 1))
+        else:
+            # Para dashboard y cuentas normales: SOLO años históricos hasta el año actual
+            if not years_set:
+                years_set = {current_year - 2, current_year - 1, current_year}
+            else:
+                years_set.add(current_year)
+                if len(years_set) < 3:
+                    years_set.add(current_year - 1)
+                    years_set.add(current_year - 2)
+            sorted_years = sorted([y for y in years_set if y <= current_year])
 
-        sorted_years = list(range(min_year, target_year + 1))
         labels = [str(y) for y in sorted_years]
 
         yearly_inc = {y: 0.0 for y in sorted_years}
@@ -770,18 +851,27 @@ def get_historical_timeline(view: str = "daily", account_id: int = None):
                 except ValueError:
                     pass
 
-        inc_curve = [round(yearly_inc[y], 2) if y <= current_year else None for y in sorted_years]
-        exp_curve = [round(yearly_exp[y], 2) if y <= current_year else None for y in sorted_years]
-
-        nw_curve = []
-        for y in sorted_years:
-            if y > current_year:
-                nw_curve.append(None)
-            else:
-                net_after = sum((yearly_inc[sub_y] - yearly_exp[sub_y]) for sub_y in sorted_years if current_year >= sub_y > y)
+        if is_goal:
+            inc_curve = [round(yearly_inc[y], 2) if y <= current_year else None for y in sorted_years]
+            exp_curve = [round(yearly_exp[y], 2) if y <= current_year else None for y in sorted_years]
+            nw_curve = []
+            for y in sorted_years:
+                if y > current_year:
+                    nw_curve.append(None)
+                else:
+                    net_after = sum((yearly_inc[sub_y] - yearly_exp[sub_y]) for sub_y in sorted_years if current_year >= sub_y > y)
+                    y_nw = round(current_nw - net_after, 2)
+                    nw_curve.append(y_nw)
+        else:
+            inc_curve = [round(yearly_inc[y], 2) for y in sorted_years]
+            exp_curve = [round(yearly_exp[y], 2) for y in sorted_years]
+            nw_curve = []
+            for y in sorted_years:
+                net_after = sum((yearly_inc[sub_y] - yearly_exp[sub_y]) for sub_y in sorted_years if sub_y > y)
                 y_nw = round(current_nw - net_after, 2)
                 nw_curve.append(y_nw)
 
+        conn.close()
         return {
             "labels": labels,
             "net_worth": nw_curve,
@@ -1137,6 +1227,303 @@ def list_backups() -> list:
 def auto_backup_on_startup():
     """Ejecuta la copia diaria de seguridad automática al iniciar."""
     return create_backup(manual=False)
+
+def restore_backup(filename: str) -> dict:
+    """
+    Restaura una copia de seguridad física específica desde database/backups/.
+    Crea primero un backup de seguridad 'pre_restore' de contable.db.
+    """
+    # Seguridad: evitar path traversal
+    safe_name = os.path.basename(filename)
+    if not safe_name.endswith(".db") or not safe_name.startswith("contable_"):
+        return {"success": False, "error": "Nombre de archivo de copia de seguridad no válido."}
+
+    source_path = os.path.join(BACKUP_DIR, safe_name)
+    if not os.path.exists(source_path):
+        return {"success": False, "error": f"La copia de seguridad {safe_name} no existe."}
+
+    try:
+        # 1. Crear backup de seguridad pre-restauración
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        pre_restore_path = os.path.join(BACKUP_DIR, f"contable_pre_restore_{ts}.db")
+        if os.path.exists(DB_PATH):
+            curr_conn = sqlite3.connect(DB_PATH, timeout=10.0)
+            pre_conn = sqlite3.connect(pre_restore_path)
+            curr_conn.backup(pre_conn)
+            pre_conn.close()
+            curr_conn.close()
+
+        # 2. Restaurar desde source_path a DB_PATH de forma segura
+        src_conn = sqlite3.connect(source_path, timeout=10.0)
+        dst_conn = sqlite3.connect(DB_PATH, timeout=10.0)
+        src_conn.backup(dst_conn)
+        dst_conn.close()
+        src_conn.close()
+
+        return {
+            "success": True,
+            "restored_file": safe_name,
+            "safety_backup": f"contable_pre_restore_{ts}.db",
+            "message": f"Base de datos restaurada con éxito desde {safe_name}."
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+def delete_backup(filename: str) -> dict:
+    """Elimina una copia de seguridad específica."""
+    safe_name = os.path.basename(filename)
+    if not safe_name.endswith(".db") or not safe_name.startswith("contable_"):
+        return {"success": False, "error": "Nombre de archivo no válido."}
+    target_path = os.path.join(BACKUP_DIR, safe_name)
+    if not os.path.exists(target_path):
+        return {"success": False, "error": "Archivo no encontrado."}
+    try:
+        os.remove(target_path)
+        return {"success": True, "message": f"Copia {safe_name} eliminada."}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+# =========================================================================
+# CALENDARIO DE TESORERÍA & CASHFLOW PROYECTADO
+# =========================================================================
+
+def get_cashflow_events(start_date: str = "", end_date: str = "") -> list:
+    """Obtiene eventos programados de tesorería."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    query = "SELECT id, title, amount, type, expected_date, recurring, category, account_id, notes FROM cashflow_events"
+    params = []
+    if start_date and end_date:
+        query += " WHERE expected_date >= ? AND expected_date <= ?"
+        params = [start_date, end_date]
+    query += " ORDER BY expected_date ASC, id ASC;"
+    cursor.execute(query, params)
+    rows = cursor.fetchall()
+    conn.close()
+    return [{
+        "id": r[0],
+        "title": r[1],
+        "amount": float(r[2]),
+        "type": r[3],
+        "expected_date": r[4],
+        "recurring": r[5],
+        "category": r[6],
+        "account_id": r[7],
+        "notes": r[8] or ""
+    } for r in rows]
+
+def add_cashflow_event(data: dict) -> dict:
+    """Agrega un evento programado al calendario de tesorería."""
+    title = data.get("title", "").strip()
+    amount = float(data.get("amount", 0.0))
+    event_type = data.get("type", "expense")
+    expected_date = data.get("expected_date", datetime.now().strftime("%Y-%m-%d"))
+    recurring = data.get("recurring", "none")
+    category = data.get("category", "General")
+    account_id = data.get("account_id")
+    notes = data.get("notes", "")
+
+    if not title or amount <= 0:
+        return {"success": False, "error": "Título y monto mayor a 0 requeridos."}
+
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+    INSERT INTO cashflow_events (title, amount, type, expected_date, recurring, category, account_id, notes)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+    """, (title, amount, event_type, expected_date, recurring, category, account_id, notes))
+    event_id = cursor.lastrowid
+    conn.commit()
+    conn.close()
+    return {"success": True, "id": event_id, "message": "Evento de tesorería añadido."}
+
+def delete_cashflow_event(event_id: int) -> dict:
+    """Elimina un evento programado."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM cashflow_events WHERE id = ?;", (event_id,))
+    deleted = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return {"success": deleted}
+
+def get_monthly_cashflow_projection(year: int, month: int) -> dict:
+    """
+    Calcula la curva de liquidez diaria del mes, detecta el día con menor saldo,
+    alerta de riesgo de descubierto y consolida cobros/pagos reales y previstos.
+    """
+    import calendar
+    days_in_month = calendar.monthrange(year, month)[1]
+    today = datetime.now()
+    is_current_month = (today.year == year and today.month == month)
+    today_day = today.day if is_current_month else (days_in_month if (today.year > year or (today.year == year and today.month > month)) else 0)
+
+    # 1. Liquidez total actual en cuentas bancarias
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT SUM(balance) FROM accounts WHERE is_active = 1;")
+    curr_liquidity_row = cursor.fetchone()
+    current_liquidity = float(curr_liquidity_row[0] or 0.0)
+
+    # 2. Transacciones reales del mes
+    start_str = f"{year:04d}-{month:02d}-01"
+    end_str = f"{year:04d}-{month:02d}-{days_in_month:02d}"
+    cursor.execute("""
+    SELECT date, type, amount, description, category
+    FROM transactions
+    WHERE date >= ? AND date <= ?
+    ORDER BY date ASC, id ASC;
+    """, (start_str, end_str))
+    tx_rows = cursor.fetchall()
+
+    # 3. Gastos recurrentes basados en transacciones históricas frecuentes
+    try:
+        cursor.execute("""
+        SELECT description, category, AVG(amount), SUBSTR(date, 9, 2) as dom, COUNT(*) as cnt
+        FROM transactions
+        WHERE type = 'expense' AND category != 'Transferencia'
+        GROUP BY description
+        HAVING cnt >= 2;
+        """)
+        recurrent_rows = cursor.fetchall()
+    except Exception:
+        recurrent_rows = []
+    conn.close()
+
+    # 4. Eventos futuros programados
+    custom_events = get_cashflow_events(start_str, end_str)
+
+    # Agrupar eventos por día
+    daily_events = {d: [] for d in range(1, days_in_month + 1)}
+    actual_income_by_day = {d: 0.0 for d in range(1, days_in_month + 1)}
+    actual_expense_by_day = {d: 0.0 for d in range(1, days_in_month + 1)}
+
+    for r in tx_rows:
+        try:
+            d = int(r[0].split("-")[2])
+            if 1 <= d <= days_in_month:
+                is_income = (r[1] == "income")
+                amt = float(r[2])
+                if is_income:
+                    actual_income_by_day[d] += amt
+                elif r[4] != "Transferencia":
+                    actual_expense_by_day[d] += amt
+                daily_events[d].append({
+                    "title": r[3] or r[4],
+                    "amount": amt,
+                    "type": "income" if is_income else "expense",
+                    "category": r[4],
+                    "is_real": True
+                })
+        except Exception:
+            pass
+
+    # Añadir recurrentes a los días correspondientes
+    for rec in recurrent_rows:
+        try:
+            dom = min(max(int(rec[3] or 1), 1), days_in_month)
+            already_tracked = False
+            if is_current_month and dom <= today_day:
+                already_tracked = True # Ya computado en transacciones reales
+
+            daily_events[dom].append({
+                "title": rec[0],
+                "amount": float(rec[2]),
+                "type": "expense",
+                "category": rec[1] or "Recurrente",
+                "is_real": already_tracked,
+                "is_projected": not already_tracked
+            })
+        except Exception:
+            pass
+
+    # Añadir eventos personalizados
+    for cev in custom_events:
+        try:
+            d = int(cev["expected_date"].split("-")[2])
+            if 1 <= d <= days_in_month:
+                is_past = is_current_month and d <= today_day
+                daily_events[d].append({
+                    "id": cev["id"],
+                    "title": cev["title"],
+                    "amount": cev["amount"],
+                    "type": cev["type"],
+                    "category": cev["category"],
+                    "is_real": False,
+                    "is_projected": not is_past,
+                    "is_custom": True
+                })
+        except Exception:
+            pass
+
+    # 5. Simular la curva de saldo día a día
+    # Retroceder desde el saldo actual para días pasados, o proyectar hacia adelante para futuros
+    # Para simplificar con precisión:
+    # Saldo día d = Saldo inicial de mes + sum(ingresos hasta d) - sum(gastos hasta d)
+    # Calculamos el saldo al inicio del mes:
+    past_month_income = sum(actual_income_by_day[d] for d in range(1, today_day + 1))
+    past_month_expense = sum(actual_expense_by_day[d] for d in range(1, today_day + 1))
+    month_start_balance = current_liquidity - past_month_income + past_month_expense if is_current_month else current_liquidity
+
+    running_balance = month_start_balance
+    daily_projection = []
+    min_balance = running_balance
+    min_balance_day = 1
+    total_expected_income = 0.0
+    total_expected_expense = 0.0
+
+    for d in range(1, days_in_month + 1):
+        # Eventos para este día
+        evts = daily_events[d]
+        if is_current_month and d <= today_day:
+            day_inc = actual_income_by_day[d]
+            day_exp = actual_expense_by_day[d]
+        else:
+            # Días futuros: sumar eventos proyectados
+            day_inc = sum(e["amount"] for e in evts if e.get("is_projected") and e["type"] == "income")
+            day_exp = sum(e["amount"] for e in evts if e.get("is_projected") and e["type"] == "expense")
+
+        running_balance += (day_inc - day_exp)
+        total_expected_income += day_inc
+        total_expected_expense += day_exp
+
+        if running_balance < min_balance:
+            min_balance = running_balance
+            min_balance_day = d
+
+        daily_projection.append({
+            "day": d,
+            "date": f"{year:04d}-{month:02d}-{d:02d}",
+            "balance": round(running_balance, 2),
+            "income": round(day_inc, 2),
+            "expense": round(day_exp, 2),
+            "events_count": len(evts),
+            "events": evts,
+            "is_past": is_current_month and d <= today_day,
+            "is_today": is_current_month and d == today_day
+        })
+
+    overdraft_risk = (min_balance < 0)
+    low_balance_warning = (min_balance < 300.0 and not overdraft_risk)
+
+    return {
+        "year": year,
+        "month": month,
+        "days_in_month": days_in_month,
+        "today_day": today_day if is_current_month else None,
+        "current_liquidity": round(current_liquidity, 2),
+        "month_start_balance": round(month_start_balance, 2),
+        "month_end_balance": round(running_balance, 2),
+        "net_cashflow": round(total_expected_income - total_expected_expense, 2),
+        "total_income": round(total_expected_income, 2),
+        "total_expense": round(total_expected_expense, 2),
+        "min_balance": round(min_balance, 2),
+        "min_balance_day": min_balance_day,
+        "min_balance_date": f"{year:04d}-{month:02d}-{min_balance_day:02d}",
+        "overdraft_risk": overdraft_risk,
+        "low_balance_warning": low_balance_warning,
+        "daily_projection": daily_projection
+    }
 
 if __name__ == "__main__":
     init_db()

@@ -36,6 +36,12 @@ export const simChatMessages = {
       role: 'assistant',
       text: '👋 **Analista Cuantitativo de Inversión Indexada (DCA)** activo.\n\nProyecta tu cartera a largo plazo visualizando el efecto exponencial del interés compuesto frente al capital aportado de tu bolsillo.'
     }
+  ],
+  irpf: [
+    {
+      role: 'assistant',
+      text: '👋 **Asesor Fiscal IRPF & Deducción por Alquiler IA (Aura-Finance 8B)** activo.\n\nCalculo tu cuota de IRPF estatal y autonómica, las retenciones esperadas en nómina y si tienes derecho a la **deducción autonómica por alquiler de vivienda habitual**.\n\nPregúntame cualquier duda sobre tramos, límites de edad, optimización con planes de pensiones o deducciones familiares.'
+    }
   ]
 };
 
@@ -47,7 +53,7 @@ export function switchSimSubTab(tab) {
   currentSimSubTab = tab;
 
   // Actualizar botones de selector
-  ['housing', 'car', 'travel', 'invest'].forEach(t => {
+  ['housing', 'car', 'travel', 'invest', 'irpf'].forEach(t => {
     const btn = document.getElementById(`sim-subtab-btn-${t}`);
     const view = document.getElementById(`sim-subview-${t}`);
     if (btn) {
@@ -68,6 +74,7 @@ export function switchSimSubTab(tab) {
   else if (tab === 'car') updateCarSimulation();
   else if (tab === 'travel') updateTravelSimulation();
   else if (tab === 'invest') updateInvestHubSimulation();
+  else if (tab === 'irpf') updateIrpfSimulation();
 }
 
 // =========================================================================
@@ -706,6 +713,161 @@ export function updateInvestHubSimulation() {
   });
 }
 
+// --- PLANIFICADOR IRPF Y DEDUCCIÓN ALQUILER ---
+let irpfLastResult = null;
+
+export async function updateIrpfSimulation() {
+  const grossInput = document.getElementById('sim-irpf-gross');
+  const communitySelect = document.getElementById('sim-irpf-community');
+  const ageInput = document.getElementById('sim-irpf-age');
+  const rentInput = document.getElementById('sim-irpf-rent');
+  const pensionInput = document.getElementById('sim-irpf-pension');
+  const childrenSelect = document.getElementById('sim-irpf-children');
+  const disabilityCheckbox = document.getElementById('sim-irpf-disability');
+
+  if (!grossInput) return;
+
+  const gross_salary = parseFloat(grossInput.value) || 35000;
+  const community = communitySelect ? communitySelect.value : 'madrid';
+  const age = parseInt(ageInput?.value) || 30;
+  const annual_rent = parseFloat(rentInput?.value) || 9600;
+  const pension_contrib = parseFloat(pensionInput?.value) || 0;
+  const children = parseInt(childrenSelect?.value) || 0;
+  const disability = !!disabilityCheckbox?.checked;
+
+  // Actualizar labels dinámicos
+  const lblGross = document.getElementById('sim-irpf-gross-val');
+  const lblAge = document.getElementById('sim-irpf-age-val');
+  const lblRent = document.getElementById('sim-irpf-rent-val');
+  const lblPension = document.getElementById('sim-irpf-pension-val');
+
+  if (lblGross) lblGross.textContent = `€${fmt(gross_salary)}`;
+  if (lblAge) lblAge.textContent = `${age} años`;
+  if (lblRent) lblRent.textContent = `€${fmt(annual_rent)}/año (€${fmt(annual_rent / 12)}/mes)`;
+  if (lblPension) lblPension.textContent = `€${fmt(pension_contrib)}/año`;
+
+  try {
+    const res = await fetch('/api/simulations/irpf/calculate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        gross_salary,
+        community,
+        age,
+        annual_rent,
+        pension_contrib,
+        children,
+        disability
+      })
+    });
+    const data = await res.json();
+    irpfLastResult = data;
+
+    // Actualizar KPIs de resultados
+    const kpiResult = document.getElementById('sim-irpf-kpi-result');
+    const kpiResultSub = document.getElementById('sim-irpf-kpi-result-sub');
+    const kpiTotalTax = document.getElementById('sim-irpf-kpi-total-tax');
+    const kpiTaxSub = document.getElementById('sim-irpf-kpi-tax-sub');
+    const kpiRentDed = document.getElementById('sim-irpf-kpi-rent-ded');
+    const kpiRentSub = document.getElementById('sim-irpf-kpi-rent-sub');
+    const kpiNetSalary = document.getElementById('sim-irpf-kpi-net-salary');
+
+    if (kpiResult) {
+      const isRefund = data.tax_return.type === 'refund';
+      kpiResult.textContent = `€${fmt(data.tax_return.amount)}`;
+      kpiResult.className = isRefund ? "text-xl font-bold text-primary font-mono mt-0.5" : "text-xl font-bold text-error font-mono mt-0.5";
+    }
+    if (kpiResultSub) {
+      kpiResultSub.textContent = data.tax_return.label;
+    }
+    if (kpiTotalTax) {
+      kpiTotalTax.textContent = `€${fmt(data.total_tax_payable)}`;
+    }
+    if (kpiTaxSub) {
+      kpiTaxSub.textContent = `Tipo efectivo: ${data.effective_tax_rate}% | Marginal: ${data.marginal_rate}%`;
+    }
+    if (kpiRentDed) {
+      kpiRentDed.textContent = `€${fmt(data.rent_deduction.amount)}`;
+      kpiRentDed.className = data.rent_deduction.applies ? "text-xl font-bold text-secondary font-mono mt-0.5" : "text-xl font-bold text-on-surface-variant font-mono mt-0.5";
+    }
+    if (kpiRentSub) {
+      kpiRentSub.textContent = data.rent_deduction.reasons.length ? data.rent_deduction.reasons.join(', ') : 'No aplica deducción';
+    }
+    if (kpiNetSalary) {
+      kpiNetSalary.textContent = `€${fmt(data.net_monthly_salary_12)}/m (12 pagas) • €${fmt(data.net_monthly_salary_14)}/m (14 pagas)`;
+    }
+
+    renderIrpfDonutChart(data);
+  } catch (err) {
+    console.error('Error calculando simulación IRPF:', err);
+  }
+}
+
+function renderIrpfDonutChart(data) {
+  const canvas = document.getElementById('sim-irpf-chart');
+  if (!canvas || !window.Chart) return;
+
+  if (canvas._chartInstance) {
+    canvas._chartInstance.destroy();
+  }
+
+  const ctx = canvas.getContext('2d');
+  canvas._chartInstance = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: ['Sueldo Neto en Bolsillo', 'Cuota IRPF Líquida', 'Cotizaciones Seg. Social', 'Ahorro Fiscal Deducción'],
+      datasets: [{
+        data: [
+          data.net_annual_salary,
+          data.total_tax_payable,
+          data.ss_contributions,
+          data.rent_deduction.amount
+        ],
+        backgroundColor: [
+          '#4edea3', // Verde primario
+          '#f87171', // Rojo IRPF
+          '#38bdf8', // Azul cielo Seguridad Social
+          '#d0bcff'  // Violeta Deducción Ahorro
+        ],
+        borderColor: '#0f131c',
+        borderWidth: 2,
+        hoverOffset: 4
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '68%',
+      plugins: {
+        legend: {
+          display: true,
+          position: 'right',
+          labels: {
+            boxWidth: 8,
+            boxHeight: 8,
+            usePointStyle: true,
+            font: { family: 'JetBrains Mono', size: 10 },
+            color: '#8e9099'
+          }
+        },
+        tooltip: {
+          backgroundColor: '#0f131c',
+          borderColor: 'rgba(255,255,255,0.1)',
+          borderWidth: 1,
+          callbacks: {
+            label: function(ctx) {
+              const val = ctx.raw || 0;
+              const total = data.gross_salary || 1;
+              const pct = (val / total * 100).toFixed(1);
+              return ` ${ctx.label}: €${fmt(val)} (${pct}%)`;
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
 // --- RENDERIZADOR GENERAL DE CHART.JS ---
 function renderSimChart(canvasId, chartData, chartType = 'line') {
   const canvas = document.getElementById(canvasId);
@@ -977,6 +1139,23 @@ export async function sendSimChatMessage(simType, promptText = null) {
       rate_a: document.getElementById('sim-invest-rate-a')?.value,
       years: document.getElementById('sim-invest-years')?.value
     };
+  } else if (simType === 'irpf') {
+    const commEl = document.getElementById('sim-irpf-community');
+    params = {
+      gross_salary: document.getElementById('sim-irpf-gross')?.value || 35000,
+      community: commEl ? commEl.value : 'madrid',
+      community_name: commEl ? commEl.options[commEl.selectedIndex]?.text : 'Madrid',
+      age: document.getElementById('sim-irpf-age')?.value || 30,
+      annual_rent: document.getElementById('sim-irpf-rent')?.value || 9600,
+      pension_contrib: document.getElementById('sim-irpf-pension')?.value || 0,
+      children: document.getElementById('sim-irpf-children')?.value || 0,
+      disability: document.getElementById('sim-irpf-disability')?.checked || false,
+      total_tax_payable: irpfLastResult?.total_tax_payable || 0,
+      effective_tax_rate: irpfLastResult?.effective_tax_rate || 0,
+      rent_deduction_amount: irpfLastResult?.rent_deduction?.amount || 0,
+      tax_return_label: irpfLastResult?.tax_return?.label || '',
+      tax_return_amount: irpfLastResult?.tax_return?.amount || 0
+    };
   }
 
   try {
@@ -1129,14 +1308,16 @@ export async function exportSimulationReportPDF(simType = currentSimSubTab) {
     housing: 'simHousingChart',
     car: 'simCarChart',
     travel: 'simTravelChart',
-    invest: 'simInvestChart'
+    invest: 'simInvestChart',
+    irpf: 'sim-irpf-chart'
   };
 
   const titlesMap = {
     housing: 'Informe Pericial: Desembolso en Compra de Vivienda vs Alquiler',
     car: 'Dictamen Financiero: Compra de Coche Nuevo vs Renting',
     travel: 'Planificación de Metas & Grandes Proyectos Patrimoniales',
-    invest: 'Proyección Cuantitativa de Cartera Indexada (DCA)'
+    invest: 'Proyección Cuantitativa de Cartera Indexada (DCA)',
+    irpf: 'Dictamen de Planificación Fiscal, IRPF y Deducción por Alquiler'
   };
 
   const canvas = document.getElementById(canvasMap[simType]);
@@ -1179,6 +1360,19 @@ export async function exportSimulationReportPDF(simType = currentSimSubTab) {
       <tr><td>Aportación Mensual:</td><td><b>${fmt(parseFloat(document.getElementById('sim-invest-monthly-a')?.value))}/mes</b></td></tr>
       <tr><td>Rentabilidad Esperada:</td><td><b>${document.getElementById('sim-invest-rate-a')?.value}% anual</b></td></tr>
       <tr><td>Horizonte Temporal:</td><td><b>${document.getElementById('sim-invest-years')?.value} años</b></td></tr>
+    `;
+  } else if (simType === 'irpf') {
+    const commEl = document.getElementById('sim-irpf-community');
+    const commName = commEl ? commEl.options[commEl.selectedIndex]?.text : 'Madrid';
+    paramRows = `
+      <tr><td>Salario Bruto Anual:</td><td><b>€${fmt(parseFloat(document.getElementById('sim-irpf-gross')?.value || 35000))}</b></td></tr>
+      <tr><td>Comunidad Autónoma:</td><td><b>${commName}</b></td></tr>
+      <tr><td>Edad del Contribuyente:</td><td><b>${document.getElementById('sim-irpf-age')?.value || 30} años</b></td></tr>
+      <tr><td>Gasto Anual Alquiler:</td><td><b>€${fmt(parseFloat(document.getElementById('sim-irpf-rent')?.value || 0))}</b></td></tr>
+      <tr><td>Aportación Plan Pensiones:</td><td><b>€${fmt(parseFloat(document.getElementById('sim-irpf-pension')?.value || 0))}</b></td></tr>
+      <tr><td>Cuota IRPF Líquida:</td><td><b>€${fmt(irpfLastResult?.total_tax_payable || 0)}</b></td></tr>
+      <tr><td>Deducción Alquiler Aplicada:</td><td><b>€${fmt(irpfLastResult?.rent_deduction?.amount || 0)}</b></td></tr>
+      <tr><td>Resultado Estimado Renta:</td><td><b>${irpfLastResult?.tax_return?.label || ''} €${fmt(irpfLastResult?.tax_return?.amount || 0)}</b></td></tr>
     `;
   }
 
@@ -1314,3 +1508,4 @@ window.triggerSimAiAudit = triggerSimAiAudit;
 window.applySimProposal = applySimProposal;
 window.createGoalFromSimulation = createGoalFromSimulation;
 window.exportSimulationReportPDF = exportSimulationReportPDF;
+window.updateIrpfSimulation = updateIrpfSimulation;

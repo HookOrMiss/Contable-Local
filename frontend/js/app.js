@@ -57,8 +57,9 @@ import {
   triggerSimAiAudit,
   applySimProposal,
   createGoalFromSimulation,
-  exportSimulationReportPDF
-} from './modules/simulators_hub.js';
+  exportSimulationReportPDF,
+  updateIrpfSimulation
+} from './modules/simulators_hub.js?v=2';
 
 let currentScreen = 'dashboard';
 let currentPersona = 'auto'; // 'auto' | 'contable' | 'inversiones' | 'fiscal' | 'general'
@@ -211,7 +212,7 @@ function switchTab(tabName) {
     }
   });
 
-  const tabs = ['dashboard', 'inversiones', 'cuentas', 'recurrentes', 'simulaciones', 'noticias', 'chat', 'perfil', 'ajustes'];
+  const tabs = ['dashboard', 'inversiones', 'cuentas', 'recurrentes', 'calendario', 'simulaciones', 'noticias', 'chat', 'perfil', 'ajustes'];
   tabs.forEach(t => {
     const el = document.getElementById(`tab-${t}`);
     if (el) {
@@ -222,6 +223,25 @@ function switchTab(tabName) {
       }
     }
   });
+
+  const tabTitles = {
+    dashboard: 'Dashboard Patrimonial',
+    inversiones: 'Cartera de Inversión',
+    cuentas: 'Cuentas & Gastos',
+    recurrentes: 'Gastos Recurrentes & Suministros',
+    calendario: 'Calendario de Tesorería & Cashflow',
+    simulaciones: 'Hub de Simulaciones Financieras',
+    noticias: 'Noticias & Análisis Macro',
+    chat: 'Chat con IA Soberana (Aura 8B)',
+    perfil: 'Perfil Patrimonial',
+    ajustes: 'Ajustes de la Bóveda'
+  };
+  const titleEl = document.getElementById('header-active-tab-title');
+  if (titleEl && tabTitles[tabName]) titleEl.innerText = tabTitles[tabName];
+
+  if (tabName === 'calendario') {
+    if (window.initCashflowModule) window.initCashflowModule();
+  }
 
   if (tabName === 'simulaciones') {
     setTimeout(() => {
@@ -339,7 +359,20 @@ function updateHardwareStatus(status) {
   const badge = document.getElementById('ollama-privacy-badge');
   const rightModel = document.getElementById('chat-right-model');
 
+  // Top Navbar Ollama Status
+  const topDot = document.getElementById('top-ollama-dot');
+  const topModel = document.getElementById('top-ollama-model-name');
+  const topBadge = document.getElementById('top-ollama-badge');
+  const topSelect = document.getElementById('top-ollama-select');
+
   const activeModel = status.active_model || 'aura-finance:8b';
+
+  if (topDot) topDot.className = status.online ? "h-2 w-2 rounded-full bg-primary animate-pulse" : "h-2 w-2 rounded-full bg-error";
+  if (topModel) topModel.innerText = status.online ? activeModel : "Desconectado";
+  if (topBadge) {
+    topBadge.className = status.online ? "px-2 py-0.5 rounded-full text-[10px] font-mono bg-primary/20 text-primary border border-primary/30 font-bold" : "px-2 py-0.5 rounded-full text-[10px] font-mono bg-error/20 text-error border border-error/30 font-bold";
+    topBadge.innerText = status.online ? "ONLINE" : "OFFLINE";
+  }
 
   if (status.online) {
     if (dot) dot.className = "h-2 w-2 rounded-full bg-primary animate-pulse";
@@ -347,17 +380,20 @@ function updateHardwareStatus(status) {
     if (badge) badge.innerText = "Privado";
     if (rightModel) rightModel.innerText = activeModel;
 
-    const modelSelect = document.getElementById('setting-model-select');
-    if (modelSelect && status.models && status.models.length) {
-      modelSelect.innerHTML = '';
+    const populateSelect = (sel) => {
+      if (!sel || !status.models || !status.models.length) return;
+      sel.innerHTML = '';
       status.models.forEach(m => {
         const opt = document.createElement('option');
         opt.value = m;
         opt.innerText = m === activeModel ? `${m} (Activo)` : m;
         if (m === activeModel) opt.selected = true;
-        modelSelect.appendChild(opt);
+        sel.appendChild(opt);
       });
-    }
+    };
+
+    populateSelect(document.getElementById('setting-model-select'));
+    populateSelect(topSelect);
   } else {
     if (dot) dot.className = "h-2 w-2 rounded-full bg-error";
     if (modelName) modelName.innerText = "Ollama: Desconectado";
@@ -367,6 +403,54 @@ function updateHardwareStatus(status) {
     }
   }
 }
+
+window.toggleOllamaDropdown = function(e) {
+  if (e) e.stopPropagation();
+  const dd = document.getElementById('top-ollama-dropdown');
+  if (dd) dd.classList.toggle('hidden');
+};
+
+document.addEventListener('click', (e) => {
+  const dd = document.getElementById('top-ollama-dropdown');
+  if (dd && !dd.contains(e.target) && !e.target.closest('#top-ollama-pill')) {
+    dd.classList.add('hidden');
+  }
+});
+
+window.switchOllamaModelFromTop = async function(model) {
+  try {
+    const res = await fetch('/api/set-model', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model })
+    });
+    const data = await res.json();
+    if (data.success) {
+      if (window.showToast) window.showToast(`Modelo cambiado a ${model}`, 'success');
+      pollOllamaStatus();
+    }
+  } catch (err) {
+    if (window.showToast) window.showToast(`Error al cambiar modelo: ${err.message}`, 'error');
+  }
+};
+
+window.recheckOllamaStatus = async function() {
+  await pollOllamaStatus();
+  if (window.showToast) window.showToast('Comprobación de Ollama finalizada', 'info');
+};
+
+async function pollOllamaStatus() {
+  try {
+    const res = await fetch('/api/status');
+    const data = await res.json();
+    updateHardwareStatus(data);
+  } catch (err) {
+    updateHardwareStatus({ online: false });
+  }
+}
+
+// Iniciar sondeo periódico cada 30s
+setInterval(pollOllamaStatus, 30000);
 
 function applyVaultSettings(settings) {
   const userName = settings.user_name || 'Alejandro';
@@ -2556,7 +2640,13 @@ window.switchAccountTimelineView = function(view) {
 
 async function loadAccountTimelineChart(view, accountId) {
   try {
-    const res = await fetch(`/api/timeline?view=${view}&account_id=${accountId}`);
+    const acc = activeAccount || (allAccounts || []).find(a => a.id === accountId);
+    const matchingGoal = (allGoals || []).find(g => 
+      (g.title && acc && acc.name && g.title.toLowerCase() === acc.name.toLowerCase()) ||
+      (g.title && acc && acc.name && (acc.name.toLowerCase().includes(g.title.toLowerCase()) || g.title.toLowerCase().includes(acc.name.toLowerCase())))
+    );
+    const isGoal = (acc && acc.type === 'savings' && parseFloat(acc.goal_amount) > 0) || !!matchingGoal;
+    const res = await fetch(`/api/timeline?view=${view}&account_id=${accountId}&is_goal=${isGoal ? 'true' : 'false'}`);
     const data = await res.json();
     renderAccountTimelineChart(data);
   } catch (e) {

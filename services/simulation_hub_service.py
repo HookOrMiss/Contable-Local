@@ -29,6 +29,8 @@ class SimulationHubService:
             res = self._audit_travel(params, user_prompt)
         elif sim_type == "invest":
             res = self._audit_invest(params, user_prompt)
+        elif sim_type == "irpf":
+            res = self._audit_irpf(params, user_prompt)
         else:
             return {
                 "success": False,
@@ -315,6 +317,57 @@ Si sugieres optimizar la distribución o aportación periódica, añade al final
     "rate_a": 7.5,
     "rate_b": 3.0,
     "years": 20
+  }}
+}}
+```
+"""
+        ans = ollama_svc.generate(prompt, temperature=0.2)
+        return {
+            "success": True,
+            "analysis": ans
+        }
+
+    def _audit_irpf(self, p: Dict[str, Any], user_prompt: Optional[str]) -> Dict[str, Any]:
+        gross = float(p.get("gross_salary", 35000))
+        community = str(p.get("community_name", "Comunidad de Madrid"))
+        age = int(p.get("age", 30))
+        rent = float(p.get("annual_rent", 9600))
+        pension = float(p.get("pension_contrib", 0))
+        children = int(p.get("children", 0))
+        total_tax = float(p.get("total_tax_payable", 6500))
+        effective_rate = float(p.get("effective_tax_rate", 18.5))
+        rent_deduction = float(p.get("rent_deduction_amount", 1000))
+        refund_or_due = str(p.get("tax_return_label", "A Devolver por Hacienda"))
+        refund_amount = float(p.get("tax_return_amount", 1000))
+
+        prompt = f"""
+Actúa como un Asesor Fiscal Senior especializado en IRPF, tributación autonómica y optimización fiscal en España.
+El usuario está planificando su declaración de la Renta e IRPF:
+
+DATOS FISCALES:
+- Salario Bruto Anual: €{gross:,.2f}
+- Comunidad Autónoma: {community}
+- Edad: {age} años | Hijos: {children}
+- Gasto en Alquiler de Vivienda Habitual: €{rent:,.2f}/año (€{rent/12:,.2f}/mes)
+- Aportación a Planes de Pensiones: €{pension:,.2f}/año
+- Cuota IRPF Estimada: €{total_tax:,.2f} (Tipo Efectivo: {effective_rate:.1f}%)
+- Deducción por Alquiler Aplicada: €{rent_deduction:,.2f}
+- Resultado Estimado de la Declaración: {refund_or_due} €{refund_amount:,.2f}
+
+CONSULTA DEL USUARIO:
+"{user_prompt or 'Realiza un dictamen fiscal experto sobre esta declaración: explica si cumple los requisitos para deducir el alquiler en su CCAA, el impacto de su tipo marginal y cómo podría optimizar su factura fiscal legalmente.'}"
+
+INSTRUCCIONES:
+1. Responde de forma clara y directa con estructura profesional.
+2. Si recomiendas cambios en cifras (ej. aportar más a plan de pensiones, revisar alquiler), incluye al final:
+```sim_proposal
+{{
+  "title": "Optimización Fiscal IRPF",
+  "explanation": "Ajuste propuesto...",
+  "changes": {{
+    "gross_salary": {gross},
+    "pension_contrib": 1500,
+    "annual_rent": {rent}
   }}
 }}
 ```

@@ -112,6 +112,11 @@
           <span>Gastos Recurrentes</span>
         </button>
 
+        <button class="nav-tab-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all text-sm w-full text-left cursor-pointer" data-tab="calendario">
+          <span class="material-symbols-outlined text-[20px]">calendar_month</span>
+          <span>Calendario Cashflow</span>
+        </button>
+
         <button class="nav-tab-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all text-sm w-full text-left cursor-pointer" data-tab="simulaciones">
           <span class="material-symbols-outlined text-[20px]">calculate</span>
           <span>Simulaciones</span>
@@ -183,10 +188,54 @@
     </div>
   </aside>
 
-  <!-- CONTENIDO PRINCIPAL (Sin Header superior, máxima amplitud vertical) -->
+  <!-- CONTENIDO PRINCIPAL -->
   <div class="flex-1 flex flex-col h-screen overflow-hidden">
+    <!-- TOP NAVBAR: Active Tab Title + Ollama Status Pill & Model Dropdown + Backup Button -->
+    <header class="h-11 px-8 border-b border-outline-variant/40 flex items-center justify-between shrink-0 bg-surface-container-lowest/80 backdrop-blur-sm z-30">
+      <div class="flex items-center gap-2">
+        <span class="text-xs font-semibold text-on-surface tracking-wide" id="header-active-tab-title">Dashboard Patrimonial</span>
+      </div>
+      <div class="flex items-center gap-3">
+        <!-- Indicador de Estado de Ollama en Vivo -->
+        <div id="top-ollama-pill" class="relative">
+          <button onclick="toggleOllamaDropdown(event)" class="flex items-center gap-2 px-2.5 py-1 rounded-full bg-surface-container-low hover:bg-surface-container border border-outline-variant/50 text-xs transition-colors cursor-pointer shadow-sm group">
+            <span id="top-ollama-dot" class="h-2 w-2 rounded-full bg-primary animate-pulse"></span>
+            <span class="text-[11px] font-mono font-medium text-on-surface" id="top-ollama-model-name">aura-finance:8b</span>
+            <span class="material-symbols-outlined text-[13px] text-on-surface-variant group-hover:text-primary transition-colors">expand_more</span>
+          </button>
+          
+          <!-- Dropdown Popover para cambiar modelo y ver estado -->
+          <div id="top-ollama-dropdown" class="hidden absolute right-0 mt-1.5 w-64 bg-surface-container border border-outline-variant/60 rounded-2xl shadow-xl p-3 z-50 flex flex-col gap-2.5 text-xs">
+            <div class="flex items-center justify-between pb-2 border-b border-outline-variant/40">
+              <span class="font-bold text-on-surface text-xs">Motor Ollama Local</span>
+              <span id="top-ollama-badge" class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-primary/20 text-primary border border-primary/30 font-bold">ONLINE</span>
+            </div>
+            <div class="flex flex-col gap-1">
+              <label class="text-[10px] font-mono uppercase text-on-surface-variant">Modelo Activo</label>
+              <select id="top-ollama-select" onchange="switchOllamaModelFromTop(this.value)" class="bg-surface-container-high border border-outline-variant/50 rounded-xl px-2.5 py-1.5 text-xs text-on-surface font-mono outline-none focus:border-primary">
+                <!-- Llenado dinámicamente -->
+              </select>
+            </div>
+            <div class="flex items-center justify-between pt-1">
+              <span class="text-[10px] text-on-surface-variant font-mono">127.0.0.1:11434</span>
+              <button onclick="recheckOllamaStatus()" class="flex items-center gap-1 text-[11px] text-primary hover:underline cursor-pointer">
+                <span class="material-symbols-outlined text-[13px]">refresh</span>
+                <span>Comprobar</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Indicador de Último Backup Local -->
+        <button onclick="openBackupsModal()" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container-low hover:bg-surface-container border border-outline-variant/50 text-xs transition-colors cursor-pointer shadow-sm group" title="Gestor de Copias de Seguridad Locales">
+          <span class="material-symbols-outlined text-[14px] text-primary group-hover:scale-110 transition-transform">shield</span>
+          <span class="text-[11px] font-mono text-on-surface-variant" id="top-backup-badge">Backup: Al día</span>
+        </button>
+      </div>
+    </header>
+
     <!-- Scrollable Main Container (Ocupa 100% de la ventana con distribución elástica) -->
-    <main class="flex-1 h-full overflow-hidden px-8 py-5 flex flex-col" id="main-scroll">
+    <main class="flex-1 h-full overflow-hidden px-8 py-4 flex flex-col" id="main-scroll">
       
       <!-- ========================================== -->
       <!-- TAB 1: DASHBOARD DINÁMICO                  -->
@@ -347,7 +396,7 @@
             </div>
 
             <!-- Canvas dinámico ocupando el espacio vertical disponible -->
-            <div class="w-full flex-1 min-h-[200px] relative">
+            <div class="w-full flex-1 min-h-0 relative">
               <canvas id="dashboardTimelineChart"></canvas>
             </div>
           </div>
@@ -1393,12 +1442,132 @@
         </div>
       </section>
 
-<!-- ========================================== -->
-      <!-- TAB: SIMULACIONES FINANCIERAS & PROYECCIONES -->
       <!-- ========================================== -->
+      <!-- TAB: CALENDARIO DE TESORERÍA (CASHFLOW)    -->
       <!-- ========================================== -->
-      <!-- TAB: SIMULACIONES FINANCIERAS & PROYECCIONES -->
-      <!-- ========================================== -->
+      <section id="tab-calendario" class="tab-content flex-1 h-full overflow-hidden flex flex-col gap-3 hidden">
+        <!-- Cabecera Compacta del Calendario -->
+        <div class="flex items-center justify-between bg-surface-container-low px-4 py-2.5 rounded-2xl border border-outline-variant/60 shadow-sm shrink-0">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[20px]">calendar_month</span>
+            </div>
+            <div>
+              <h2 class="text-sm font-bold text-on-surface flex items-center gap-2">
+                Calendario de Tesorería & Flujo de Caja
+                <span id="cf-kpi-alert-badge" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-primary/20 text-primary border border-primary/40 flex items-center gap-1">
+                  <span class="material-symbols-outlined text-[13px]">verified_user</span>
+                  <span>TESORERÍA SANA</span>
+                </span>
+              </h2>
+              <p class="text-[11px] text-on-surface-variant leading-none">Previsión diaria de liquidez, alerta temprana de descubiertos y cobros/pagos programados</p>
+            </div>
+          </div>
+
+          <!-- Selector de Mes y Acciones -->
+          <div class="flex items-center gap-2">
+            <div class="flex items-center gap-1 bg-surface-container-high px-2 py-1 rounded-xl border border-outline-variant/40">
+              <button onclick="prevCashflowMonth()" class="p-1 text-on-surface-variant hover:text-on-surface rounded cursor-pointer" title="Mes Anterior">
+                <span class="material-symbols-outlined text-[16px]">chevron_left</span>
+              </button>
+              <span id="cashflow-month-title" class="text-xs font-mono font-bold text-on-surface px-2 min-w-[120px] text-center">Noviembre 2026</span>
+              <button onclick="nextCashflowMonth()" class="p-1 text-on-surface-variant hover:text-on-surface rounded cursor-pointer" title="Mes Siguiente">
+                <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+              </button>
+            </div>
+            <button onclick="currentCashflowMonthToday()" class="px-2.5 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-xs text-on-surface font-medium cursor-pointer">
+              Hoy
+            </button>
+            <button onclick="openAddCashflowEventModal()" class="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-primary text-on-primary font-semibold text-xs shadow-sm hover:bg-primary/90 transition-all cursor-pointer">
+              <span class="material-symbols-outlined text-[15px]">add</span>
+              <span>Añadir Evento</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 4 KPI Cards de Tesorería -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 shrink-0">
+          <div class="p-3 rounded-xl bg-surface-container-low border border-outline-variant/40 flex flex-col justify-between">
+            <span class="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant">Liquidez Actual</span>
+            <span class="text-xl font-bold text-on-surface mt-0.5" id="cf-kpi-liquidity">€0,00</span>
+            <span class="text-[10px] text-on-surface-variant">En cuentas operativas</span>
+          </div>
+          <div class="p-3 rounded-xl bg-surface-container-low border border-outline-variant/40 flex flex-col justify-between">
+            <span class="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant">Saldo Mínimo Previsto</span>
+            <span class="text-xl font-bold text-primary mt-0.5" id="cf-kpi-min-balance">€0,00</span>
+            <span class="text-[10px] font-mono text-on-surface-variant" id="cf-kpi-min-date">Día --</span>
+          </div>
+          <div class="p-3 rounded-xl bg-surface-container-low border border-outline-variant/40 flex flex-col justify-between">
+            <span class="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant">Flujo Neto del Mes</span>
+            <span class="text-xl font-bold text-primary mt-0.5" id="cf-kpi-net">+€0,00</span>
+            <span class="text-[10px] text-on-surface-variant">Ingresos vs Gastos</span>
+          </div>
+          <div class="p-3 rounded-xl bg-surface-container-low border border-outline-variant/40 flex flex-col justify-between">
+            <span class="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant">Control de Riesgo</span>
+            <span class="text-sm font-bold text-primary mt-0.5 flex items-center gap-1">
+              <span class="material-symbols-outlined text-[16px]">verified</span>
+              <span>Supervisión Activa</span>
+            </span>
+            <span class="text-[10px] text-on-surface-variant">Proyección matemática día a día</span>
+          </div>
+        </div>
+
+        <!-- Layout Principal de 2 Columnas -->
+        <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden">
+          <!-- Calendario Grid 7x6 -->
+          <div class="lg:col-span-8 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-3.5 shadow-sm flex flex-col gap-2 overflow-hidden h-full">
+            <!-- Cabecera Días de Semana -->
+            <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] font-mono uppercase tracking-wider text-on-surface-variant pb-1 border-b border-outline-variant/30 shrink-0">
+              <span>Lun</span>
+              <span>Mar</span>
+              <span>Mié</span>
+              <span>Jue</span>
+              <span>Vie</span>
+              <span class="text-secondary">Sáb</span>
+              <span class="text-secondary">Dom</span>
+            </div>
+
+            <!-- Grid de Celdas de Días -->
+            <div class="flex-1 min-h-0 grid grid-cols-7 gap-1.5 overflow-y-auto" id="cashflow-days-grid">
+              <!-- Renderizado dinámicamente -->
+            </div>
+          </div>
+
+          <!-- Panel Lateral: Curva de Saldo + Desglose de Día Seleccionado -->
+          <div class="lg:col-span-4 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-3.5 shadow-sm flex flex-col gap-3 overflow-hidden h-full">
+            <!-- Curva de Liquidez del Mes -->
+            <div class="flex flex-col gap-1.5 shrink-0">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant">Curva de Saldo</span>
+                <span class="text-[10px] font-mono text-primary">Proyección Diaria</span>
+              </div>
+              <div class="w-full h-28 relative bg-surface-container-lowest/40 rounded-xl p-1 border border-outline-variant/30">
+                <canvas id="cashflowTimelineChart"></canvas>
+              </div>
+            </div>
+
+            <!-- Desglose de Eventos del Día -->
+            <div class="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden pt-2 border-t border-outline-variant/30">
+              <div class="flex items-center justify-between shrink-0">
+                <div class="flex flex-col">
+                  <span class="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant" id="cf-detail-date">Día Seleccionado</span>
+                  <span class="text-xs font-semibold text-on-surface">Cobros y Pagos del Día</span>
+                </div>
+                <div class="text-right">
+                  <span class="text-[10px] text-on-surface-variant">Saldo final:</span>
+                  <div class="text-sm font-bold font-mono text-primary" id="cf-detail-balance">€0,00</div>
+                </div>
+              </div>
+
+              <!-- Lista con scroll interno de eventos del día -->
+              <div class="flex-1 min-h-0 overflow-y-auto flex flex-col gap-1.5 pr-1" id="cf-detail-events-list">
+                <!-- Renderizado dinámicamente -->
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- ========================================== -->
       <!-- TAB: SIMULACIONES FINANCIERAS & PROYECCIONES -->
       <!-- ========================================== -->
@@ -1436,6 +1605,10 @@
             <button id="sim-subtab-btn-invest" onclick="switchSimSubTab('invest')" class="px-3.5 py-1.5 rounded-xl text-xs font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all flex items-center gap-2 cursor-pointer">
               <span class="material-symbols-outlined text-[15px]">trending_up</span>
               <span>Inversión DCA</span>
+            </button>
+            <button id="sim-subtab-btn-irpf" onclick="switchSimSubTab('irpf')" class="px-3.5 py-1.5 rounded-xl text-xs font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all flex items-center gap-2 cursor-pointer">
+              <span class="material-symbols-outlined text-[15px]">balance</span>
+              <span>Planificador IRPF</span>
             </button>
           </div>
         </div>
@@ -2081,6 +2254,178 @@
 
               <form onsubmit="event.preventDefault(); sendSimChatMessage('invest')" class="flex items-center gap-1.5">
                 <input type="text" id="sim-ai-chat-input-invest" placeholder="Pregunta sobre rebalanceo, clases de activos o calibración..." class="flex-1 min-w-0 bg-surface-container text-xs px-3 py-2 rounded-xl border border-outline-variant/60 text-on-surface focus:outline-none focus:border-secondary transition-all">
+                <button type="submit" class="p-2 bg-secondary text-on-secondary rounded-xl hover:opacity-90 transition-opacity shrink-0 cursor-pointer shadow-sm">
+                  <span class="material-symbols-outlined text-[16px]">send</span>
+                </button>
+              </form>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- ============================================================== -->
+        <!-- SUB-VISTA 5: PLANIFICADOR IRPF Y DEDUCCIÓN ALQUILER           -->
+        <!-- ============================================================== -->
+        <div id="sim-subview-irpf" class="flex-1 min-h-0 flex gap-3 overflow-hidden hidden">
+          
+          <!-- COLUMNA IZQUIERDA: DATOS FISCALES (ARRIBA) + GRÁFICA & RESULTADOS (ABAJO) -->
+          <div class="w-[360px] xl:w-[410px] 2xl:w-[450px] shrink-0 flex flex-col gap-2.5 h-full overflow-hidden">
+            
+            <!-- TARJETA ARRIBA: DATOS FISCALES -->
+            <div class="flex-1 min-h-0 bg-surface-container-low p-3.5 rounded-2xl border border-outline-variant/60 shadow-sm flex flex-col justify-between overflow-y-auto">
+              <div>
+                <div class="flex items-center justify-between pb-2 border-b border-outline-variant/40 mb-2">
+                  <span class="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-[16px] text-primary">receipt_long</span>
+                    Parámetros Fiscales
+                  </span>
+                  <span class="text-[10px] font-mono text-on-surface-variant">Marco LIRPF España</span>
+                </div>
+
+                <div class="space-y-2.5">
+                  <!-- Salario Bruto Anual -->
+                  <div>
+                    <div class="flex justify-between text-xs mb-1">
+                      <span class="text-on-surface-variant">Sueldo Bruto Anual:</span>
+                      <span id="sim-irpf-gross-val" class="font-mono font-bold text-primary">€35.000</span>
+                    </div>
+                    <input type="range" id="sim-irpf-gross" min="15000" max="120000" step="1000" value="35000" oninput="updateIrpfSimulation()" class="w-full accent-primary h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer">
+                  </div>
+
+                  <!-- Comunidad Autónoma -->
+                  <div>
+                    <label class="text-[11px] text-on-surface-variant block mb-1">Comunidad Autónoma:</label>
+                    <select id="sim-irpf-community" onchange="updateIrpfSimulation()" class="w-full bg-surface-container border border-outline-variant/50 rounded-xl px-2.5 py-1.5 text-xs text-on-surface font-mono outline-none focus:border-primary">
+                      <option value="madrid" selected>Comunidad de Madrid (30% ded. alquiler hasta 35a)</option>
+                      <option value="cataluna">Cataluña (10% ded. alquiler hasta 32a)</option>
+                      <option value="andalucia">Andalucía (15% ded. alquiler hasta 35a)</option>
+                      <option value="valencia">Comunitat Valenciana (20% ded. alquiler)</option>
+                      <option value="comun">Régimen Común / Otras CCAA</option>
+                    </select>
+                  </div>
+
+                  <!-- Edad del Contribuyente -->
+                  <div>
+                    <div class="flex justify-between text-xs mb-1">
+                      <span class="text-on-surface-variant">Edad:</span>
+                      <span id="sim-irpf-age-val" class="font-mono font-bold text-on-surface">30 años</span>
+                    </div>
+                    <input type="range" id="sim-irpf-age" min="18" max="70" step="1" value="30" oninput="updateIrpfSimulation()" class="w-full accent-secondary h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer">
+                  </div>
+
+                  <!-- Alquiler Pagado Anual -->
+                  <div>
+                    <div class="flex justify-between text-xs mb-1">
+                      <span class="text-on-surface-variant">Alquiler Pagado:</span>
+                      <span id="sim-irpf-rent-val" class="font-mono font-bold text-secondary">€9.600/año (€800/mes)</span>
+                    </div>
+                    <input type="range" id="sim-irpf-rent" min="0" max="30000" step="600" value="9600" oninput="updateIrpfSimulation()" class="w-full accent-secondary h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer">
+                  </div>
+
+                  <!-- Aportación a Plan de Pensiones -->
+                  <div>
+                    <div class="flex justify-between text-xs mb-1">
+                      <span class="text-on-surface-variant">Aportación Plan Pensiones:</span>
+                      <span id="sim-irpf-pension-val" class="font-mono font-bold text-tertiary">€0/año</span>
+                    </div>
+                    <input type="range" id="sim-irpf-pension" min="0" max="1500" step="100" value="0" oninput="updateIrpfSimulation()" class="w-full accent-tertiary h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer">
+                  </div>
+
+                  <!-- Hijos y Discapacidad -->
+                  <div class="grid grid-cols-2 gap-2 pt-1">
+                    <div>
+                      <label class="text-[10px] text-on-surface-variant block mb-1">Hijos a cargo:</label>
+                      <select id="sim-irpf-children" onchange="updateIrpfSimulation()" class="w-full bg-surface-container border border-outline-variant/50 rounded-xl px-2 py-1 text-xs text-on-surface font-mono outline-none">
+                        <option value="0">0 hijos</option>
+                        <option value="1">1 hijo</option>
+                        <option value="2">2 hijos</option>
+                        <option value="3">3 o más</option>
+                      </select>
+                    </div>
+                    <div class="flex items-center gap-2 pt-4">
+                      <input type="checkbox" id="sim-irpf-disability" onchange="updateIrpfSimulation()" class="accent-primary rounded">
+                      <label for="sim-irpf-disability" class="text-xs text-on-surface-variant cursor-pointer">Discapacidad</label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- TARJETA ABAJO: RESULTADOS CUANTITATIVOS & GRÁFICA ROSCO -->
+            <div class="flex-1 min-h-0 bg-surface-container-low p-3.5 rounded-2xl border border-outline-variant/60 shadow-sm flex flex-col justify-between overflow-hidden">
+              <!-- Métricas Resumen -->
+              <div class="grid grid-cols-2 gap-2 shrink-0">
+                <div class="p-2 rounded-xl bg-surface-container border border-outline-variant/40 flex flex-col justify-between">
+                  <span class="text-[10px] font-mono text-on-surface-variant uppercase">Resultado Renta</span>
+                  <span id="sim-irpf-kpi-result" class="text-lg font-bold text-primary font-mono mt-0.5">€0,00</span>
+                  <span id="sim-irpf-kpi-result-sub" class="text-[9px] font-mono text-on-surface-variant">A Devolver</span>
+                </div>
+                <div class="p-2 rounded-xl bg-surface-container border border-outline-variant/40 flex flex-col justify-between">
+                  <span class="text-[10px] font-mono text-on-surface-variant uppercase">Cuota IRPF Neta</span>
+                  <span id="sim-irpf-kpi-total-tax" class="text-lg font-bold text-on-surface font-mono mt-0.5">€0,00</span>
+                  <span id="sim-irpf-kpi-tax-sub" class="text-[9px] font-mono text-on-surface-variant">Tipo efectivo 0%</span>
+                </div>
+                <div class="p-2 rounded-xl bg-surface-container border border-outline-variant/40 flex flex-col justify-between">
+                  <span class="text-[10px] font-mono text-on-surface-variant uppercase">Deducción Alquiler</span>
+                  <span id="sim-irpf-kpi-rent-ded" class="text-lg font-bold text-secondary font-mono mt-0.5">€0,00</span>
+                  <span id="sim-irpf-kpi-rent-sub" class="text-[9px] font-mono text-on-surface-variant truncate">Ahorro fiscal</span>
+                </div>
+                <div class="p-2 rounded-xl bg-surface-container border border-outline-variant/40 flex flex-col justify-between">
+                  <span class="text-[10px] font-mono text-on-surface-variant uppercase">Sueldo Neto Bolsillo</span>
+                  <span id="sim-irpf-kpi-net-salary" class="text-xs font-bold text-primary font-mono mt-0.5 leading-tight">€0/mes</span>
+                  <span class="text-[9px] font-mono text-on-surface-variant">Limpio en nómina</span>
+                </div>
+              </div>
+
+              <!-- Canvas Gráfica Donut -->
+              <div class="w-full flex-1 min-h-[110px] relative mt-1">
+                <canvas id="sim-irpf-chart"></canvas>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- COLUMNA DERECHA: PERITAJE CON IA LOCAL & CHAT FISCAL -->
+          <div class="flex-1 min-w-0 bg-surface-container-low p-3.5 rounded-2xl border border-outline-variant/60 shadow-sm flex flex-col justify-between overflow-hidden h-full">
+            <div class="flex items-center justify-between pb-2 border-b border-outline-variant/40 shrink-0">
+              <div class="flex items-center gap-2">
+                <div class="w-6 h-6 rounded-lg bg-secondary/15 text-secondary flex items-center justify-center">
+                  <span class="material-symbols-outlined text-[15px]">balance</span>
+                </div>
+                <div>
+                  <h3 class="text-xs font-bold text-on-surface leading-tight flex items-center gap-1.5">
+                    Aura-Finance 8B • Peritaje Fiscal IRPF
+                    <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-secondary/15 text-secondary font-medium">LIRPF</span>
+                  </h3>
+                  <p class="text-[10px] text-on-surface-variant leading-none">Dictamen de optimización de tramos, deducción de alquiler y retenciones</p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="triggerSimAiAudit('irpf')" class="px-2.5 py-1.5 rounded-xl bg-secondary/15 hover:bg-secondary/25 text-secondary border border-secondary/40 text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm">
+                  <span class="material-symbols-outlined text-[15px]">bolt</span>
+                  <span>Analizar</span>
+                </button>
+                <button onclick="exportSimulationReportPDF('irpf')" class="p-1.5 rounded-xl bg-surface-container-high hover:bg-surface-container text-on-surface-variant hover:text-on-surface border border-outline-variant/40 transition-all flex items-center justify-center cursor-pointer" title="Exportar Informe Fiscal en PDF">
+                  <span class="material-symbols-outlined text-[18px]">picture_as_pdf</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="sim-ai-chat-messages-irpf" class="flex-1 min-h-0 overflow-y-auto space-y-3 p-1.5 my-2">
+              <!-- Mensajes renderizados dinámicamente -->
+            </div>
+
+            <div class="pt-2 border-t border-outline-variant/40 shrink-0 space-y-2">
+              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar text-[11px]">
+                <span class="text-[10px] font-mono text-on-surface-variant shrink-0">Sugerencias:</span>
+                <button onclick="sendSimChatMessage('irpf', '¿Cumplo los requisitos de edad y renta para deducir el alquiler en mi CCAA?')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Requisitos Alquiler</button>
+                <button onclick="sendSimChatMessage('irpf', '¿Cuánto ahorro exactamente aportando 1.500€ a un plan de pensiones?')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Ahorro Plan Pensiones</button>
+                <button onclick="sendSimChatMessage('irpf', '¿Qué retención mensual me debería aplicar la empresa en mi nómina?')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Retención Nómina</button>
+              </div>
+
+              <form onsubmit="event.preventDefault(); sendSimChatMessage('irpf')" class="flex items-center gap-1.5">
+                <input type="text" id="sim-ai-chat-input-irpf" placeholder="Pregunta sobre tramos autonómicos, optimización fiscal, modelo 145..." class="flex-1 min-w-0 bg-surface-container text-xs px-3 py-2 rounded-xl border border-outline-variant/60 text-on-surface focus:outline-none focus:border-secondary transition-all">
                 <button type="submit" class="p-2 bg-secondary text-on-secondary rounded-xl hover:opacity-90 transition-opacity shrink-0 cursor-pointer shadow-sm">
                   <span class="material-symbols-outlined text-[16px]">send</span>
                 </button>
@@ -4978,7 +5323,137 @@
     </div>
   </div>
 
+  <!-- ======================================================== -->
+  <!-- MODAL: GESTOR DE COPIAS DE SEGURIDAD FÍSICAS (SQLITE)    -->
+  <!-- ======================================================== -->
+  <div id="modal-backups" class="fixed inset-0 bg-surface-container-lowest/80 backdrop-blur-md z-50 flex items-center justify-center p-3 sm:p-4 hidden" onclick="if(event.target === this) closeBackupsModal()">
+    <div class="bg-surface-container-low border border-outline-variant/60 rounded-2xl w-full max-w-3xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <!-- Cabecera Modal -->
+      <div class="flex items-center justify-between p-4 border-b border-outline-variant/40 shrink-0">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-primary/15 text-primary flex items-center justify-center border border-primary/30 shrink-0">
+            <span class="material-symbols-outlined text-[20px]">shield</span>
+          </div>
+          <div class="flex flex-col">
+            <div class="flex items-center gap-2">
+              <h3 class="text-sm font-bold text-on-surface">Copias de Seguridad Físicas de la Bóveda</h3>
+              <span id="backups-count-badge" class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-primary/20 text-primary border border-primary/30 font-bold">0 disponibles</span>
+            </div>
+            <span class="text-[11px] text-on-surface-variant">Archivos SQLite en <code class="font-mono text-primary text-[10px]">database/backups/</code> con rotación diaria automática</span>
+          </div>
+        </div>
+        <button onclick="closeBackupsModal()" class="p-1.5 text-on-surface-variant hover:text-on-surface rounded-xl hover:bg-surface-container transition-colors cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </div>
+
+      <!-- Resumen & Acciones Rápidas -->
+      <div class="p-4 bg-surface-container/60 border-b border-outline-variant/30 flex items-center justify-between gap-3 shrink-0 flex-wrap">
+        <div class="flex flex-col">
+          <span class="text-[10px] font-mono uppercase text-on-surface-variant">Última copia registrada:</span>
+          <span class="text-xs font-mono font-semibold text-on-surface" id="backups-last-label">Comprobando...</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-create-manual-backup" onclick="createManualBackup()" class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary text-on-primary font-semibold text-xs shadow-sm hover:bg-primary/90 transition-all cursor-pointer">
+            <span class="material-symbols-outlined text-[15px]">add_moderator</span>
+            <span>Crear Copia Manual Ahora</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tabla de Copias -->
+      <div class="flex-1 min-h-0 overflow-y-auto p-4">
+        <div class="border border-outline-variant/30 rounded-xl overflow-hidden bg-surface-container-lowest/30">
+          <table class="w-full text-left text-xs">
+            <thead class="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant border-b border-outline-variant/50 bg-surface-container/80 sticky top-0 backdrop-blur-sm">
+              <tr>
+                <th class="py-2 px-3">Tipo</th>
+                <th class="py-2 px-3">Archivo</th>
+                <th class="py-2 px-3">Tamaño</th>
+                <th class="py-2 px-3">Fecha</th>
+                <th class="py-2 px-3 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="backups-table-body" class="divide-y divide-outline-variant/30 font-mono">
+              <!-- Renderizado dinámicamente -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Pie Modal -->
+      <div class="p-3 border-t border-outline-variant/40 flex items-center justify-between text-[11px] text-on-surface-variant bg-surface-container/40 shrink-0">
+        <span>Rotación automática activa: retiene 7 días diarios y 4 cierres mensuales.</span>
+        <button onclick="closeBackupsModal()" class="px-3 py-1 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-xs text-on-surface font-medium cursor-pointer">
+          Cerrar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================== -->
+  <!-- MODAL: AÑADIR EVENTO DE CALENDARIO / CASHFLOW            -->
+  <!-- ======================================================== -->
+  <div id="modal-cashflow-event" class="fixed inset-0 bg-surface-container-lowest/80 backdrop-blur-md z-50 flex items-center justify-center p-3 sm:p-4 hidden" onclick="if(event.target === this) closeAddCashflowEventModal()">
+    <div class="bg-surface-container-low border border-outline-variant/60 rounded-2xl w-full max-w-md flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div class="flex items-center justify-between p-4 border-b border-outline-variant/40 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-primary/15 text-primary flex items-center justify-center border border-primary/30">
+            <span class="material-symbols-outlined text-[18px]">event</span>
+          </div>
+          <h3 class="text-sm font-bold text-on-surface">Programar Evento de Tesorería</h3>
+        </div>
+        <button onclick="closeAddCashflowEventModal()" class="p-1.5 text-on-surface-variant hover:text-on-surface rounded-xl hover:bg-surface-container transition-colors cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </div>
+
+      <form onsubmit="submitCashflowEvent(event)" class="p-4 flex flex-col gap-3 text-xs">
+        <div>
+          <label class="text-[11px] text-on-surface-variant block mb-1">Concepto / Título:</label>
+          <input type="text" id="cf-new-title" required placeholder="Ej. Seguro Mapfre, Extraordinaria, IBI..." class="w-full bg-surface-container border border-outline-variant/50 rounded-xl px-3 py-2 text-xs text-on-surface outline-none focus:border-primary">
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[11px] text-on-surface-variant block mb-1">Importe (€):</label>
+            <input type="number" id="cf-new-amount" step="0.01" min="0.01" required placeholder="0.00" class="w-full bg-surface-container border border-outline-variant/50 rounded-xl px-3 py-2 text-xs text-on-surface font-mono outline-none focus:border-primary">
+          </div>
+          <div>
+            <label class="text-[11px] text-on-surface-variant block mb-1">Tipo:</label>
+            <select id="cf-new-type" class="w-full bg-surface-container border border-outline-variant/50 rounded-xl px-2.5 py-2 text-xs text-on-surface outline-none focus:border-primary">
+              <option value="expense" selected>Gasto / Pago</option>
+              <option value="income">Ingreso / Cobro</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[11px] text-on-surface-variant block mb-1">Fecha Prevista:</label>
+            <input type="date" id="cf-new-date" required class="w-full bg-surface-container border border-outline-variant/50 rounded-xl px-3 py-2 text-xs text-on-surface font-mono outline-none focus:border-primary">
+          </div>
+          <div>
+            <label class="text-[11px] text-on-surface-variant block mb-1">Categoría:</label>
+            <input type="text" id="cf-new-category" placeholder="General, Suministros..." value="General" class="w-full bg-surface-container border border-outline-variant/50 rounded-xl px-3 py-2 text-xs text-on-surface outline-none focus:border-primary">
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-outline-variant/30 mt-1">
+          <button type="button" onclick="closeAddCashflowEventModal()" class="px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/50 text-xs text-on-surface cursor-pointer">
+            Cancelar
+          </button>
+          <button type="submit" class="px-4 py-1.5 rounded-xl bg-primary text-on-primary font-semibold text-xs shadow-sm hover:bg-primary/90 cursor-pointer">
+            Guardar Evento
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- JAVASCRIPT PRINCIPAL (ES MODULES) -->
-  <script type="module" src="/js/app.js"></script>
+  <script type="module" src="/js/modules/backups.js?v=2"></script>
+  <script type="module" src="/js/modules/cashflow.js?v=2"></script>
+  <script type="module" src="/js/app.js?v=2"></script>
 </body>
 </html>

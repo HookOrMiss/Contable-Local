@@ -39,7 +39,14 @@ from database.db import (
     update_chat_project,
     delete_chat_project,
     create_backup,
-    list_backups
+    list_backups,
+    restore_backup,
+    delete_backup,
+    get_cashflow_events,
+    add_cashflow_event,
+    delete_cashflow_event,
+    get_monthly_cashflow_projection,
+    BACKUP_DIR
 )
 from services.ollama_service import OllamaService
 from services.knowledge_service import knowledge_service
@@ -53,6 +60,7 @@ from services.recurrent_service import recurrent_service
 from services.reminder_service import reminder_service
 from services.investment_simulation_service import investment_simulation_service, SIMULATION_PRESETS
 from services.simulation_hub_service import simulation_hub_service
+from services.tax_simulation_service import tax_simulation_service
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("AuraServer")
@@ -956,11 +964,69 @@ async def handle_system_create_backup(request):
     result = create_backup(manual=True)
     return web.json_response(result)
 
+async def handle_system_restore_backup(request):
+    """Restaura una copia de seguridad física específica."""
+    data = await request.json()
+    filename = data.get("filename", "")
+    result = restore_backup(filename)
+    return web.json_response(result)
+
+async def handle_system_delete_backup(request):
+    """Elimina una copia de seguridad física específica."""
+    filename = request.match_info.get("filename", "")
+    result = delete_backup(filename)
+    return web.json_response(result)
+
+async def handle_system_download_backup(request):
+    """Descarga el archivo físico .db de copia de seguridad."""
+    filename = request.match_info.get("filename", "")
+    safe_name = os.path.basename(filename)
+    target_path = os.path.join(BACKUP_DIR, safe_name)
+    if not os.path.exists(target_path):
+        return web.Response(text="Archivo de copia no encontrado", status=404)
+    return web.FileResponse(target_path, headers={
+        "Content-Disposition": f'attachment; filename="{safe_name}"'
+    })
+
+async def handle_get_monthly_cashflow(request):
+    """Calcula y devuelve la proyección diaria de flujo de caja para el mes indicado."""
+    try:
+        now = datetime.now()
+        year = int(request.query.get("year", now.year))
+        month = int(request.query.get("month", now.month))
+        data = get_monthly_cashflow_projection(year, month)
+        return web.json_response(data)
+    except Exception as e:
+        logger.error(f"Error en proyección de cashflow: {e}")
+        return web.json_response({"error": str(e)}, status=500)
+
+async def handle_create_cashflow_event(request):
+    """Registra un evento programado en el calendario de tesorería."""
+    data = await request.json()
+    res = add_cashflow_event(data)
+    return web.json_response(res)
+
+async def handle_delete_cashflow_event(request):
+    """Elimina un evento programado del calendario de tesorería."""
+    event_id = int(request.match_info.get("id"))
+    res = delete_cashflow_event(event_id)
+    return web.json_response(res)
+
+async def handle_calculate_irpf(request):
+    """Calcula la simulación completa de IRPF, retención y deducción de alquiler."""
+    data = await request.json()
+    result = tax_simulation_service.calculate_irpf(data)
+    return web.json_response(result)
+
 async def handle_timeline(request):
     view = request.query.get("view", "daily")
     acc_id = request.query.get("account_id")
     account_id = int(acc_id) if acc_id else None
-    data = get_historical_timeline(view, account_id)
+    is_goal_param = request.query.get("is_goal")
+    is_goal = None
+    if is_goal_param is not None:
+        is_goal = is_goal_param.lower() in ("true", "1", "yes")
+    data = get_historical_timeline(view, account_id, is_goal=is_goal)
     return web.json_response(data)
 
 async def handle_account_detail_stats(request):
@@ -1805,6 +1871,13 @@ def create_app():
     app.router.add_post("/api/backup/import", handle_import_backup)
     app.router.add_get("/api/system/backups", handle_system_backups_list)
     app.router.add_post("/api/system/backup", handle_system_create_backup)
+    app.router.add_post("/api/system/backup/restore", handle_system_restore_backup)
+    app.router.add_delete("/api/system/backup/{filename}", handle_system_delete_backup)
+    app.router.add_get("/api/system/backup/download/{filename}", handle_system_download_backup)
+    app.router.add_get("/api/cashflow/monthly", handle_get_monthly_cashflow)
+    app.router.add_post("/api/cashflow/events", handle_create_cashflow_event)
+    app.router.add_delete("/api/cashflow/events/{id}", handle_delete_cashflow_event)
+    app.router.add_post("/api/simulations/irpf/calculate", handle_calculate_irpf)
     app.router.add_get("/api/timeline", handle_timeline)
     app.router.add_get("/api/goals", handle_get_goals)
     app.router.add_post("/api/goals", handle_create_goal)
@@ -1851,18 +1924,32 @@ def create_app():
     app.router.add_post("/api/reminders/test", handle_test_windows_notification)
     app.router.add_post("/api/reminders/install-windows-task", handle_install_windows_task)
 
-    # Iniciar monitor de recordatorios quincenales en segundo plano
+    async def background_backup_worker(application):
+        """Ejecuta copias de seguridad automáticas rotativas cada 12 horas."""
+        while True:
+            try:
+                await asyncio.sleep(43200) # 12 horas
+                loop = asyncio.get_running_loop()
+                await loop.run_in_executor(None, lambda: create_backup(manual=False))
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                logger.error(f"Error en worker de backup automático: {e}")
+
+    # Iniciar monitores en segundo plano
     async def start_background_tasks(application):
         application['reminder_task'] = asyncio.create_task(background_reminder_worker(application))
+        application['backup_task'] = asyncio.create_task(background_backup_worker(application))
 
     async def cleanup_background_tasks(application):
-        task = application.get('reminder_task')
-        if task:
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass
+        for task_key in ['reminder_task', 'backup_task']:
+            task = application.get(task_key)
+            if task:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
 
     app.on_startup.append(start_background_tasks)
     app.on_cleanup.append(cleanup_background_tasks)
@@ -1871,7 +1958,11 @@ def create_app():
     frontend_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontend")
     
     async def index_handler(request):
-        return web.FileResponse(os.path.join(frontend_dir, "index.html"))
+        resp = web.FileResponse(os.path.join(frontend_dir, "index.html"))
+        resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        resp.headers["Pragma"] = "no-cache"
+        resp.headers["Expires"] = "0"
+        return resp
     
     async def favicon_handler(request):
         ico_file = os.path.join(frontend_dir, "assets", "icon.ico")
