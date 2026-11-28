@@ -3031,66 +3031,83 @@
       <!-- ========================================== -->
       <!-- TAB 5: AJUSTES & GESTIÓN DE BÓVEDA         -->
       <!-- ========================================== -->
-      <section id="tab-ajustes" class="tab-content flex flex-col gap-6 hidden">
-        <div class="flex flex-col gap-1">
-          <h2 class="text-lg font-semibold text-on-surface">Configuración y Administración de la Bóveda</h2>
-          <span class="text-xs text-on-surface-variant">Control de tu motor de IA local, parámetros patrimoniales y copias de seguridad de SQLite</span>
+      <section id="tab-ajustes" class="tab-content flex-1 h-full min-h-0 overflow-hidden flex flex-col gap-3.5 hidden">
+        <!-- Cabecera compacta con indicadores de estado -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between bg-surface-container-low px-4 py-3 rounded-2xl border border-outline-variant/60 gap-2 shrink-0 shadow-sm">
+          <div class="flex flex-col">
+            <h2 class="text-base font-bold text-on-surface">Configuración & Administración de la Bóveda</h2>
+            <span class="text-xs text-on-surface-variant">Control del motor IA local, parámetros patrimoniales, copias de seguridad y avisos del sistema</span>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap shrink-0">
+            <span class="text-[10px] font-mono px-2.5 py-1 rounded-full bg-secondary/10 text-secondary border border-secondary/25">SQLite WAL Local</span>
+            <span id="backup-auto-status-badge" class="text-[10px] font-mono px-2.5 py-1 rounded-full bg-primary/10 text-primary border border-primary/25 font-semibold">Auto-Backup Activo</span>
+          </div>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <!-- Card 1: Motor de Inteligencia Artificial -->
-          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
-            <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl bg-secondary/15 flex items-center justify-center text-secondary">
-                <span class="material-symbols-outlined text-[22px]">memory</span>
+        <!-- Grid 2x2 simétrico ajustado al viewport -->
+        <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 lg:grid-rows-2 gap-3.5 overflow-hidden">
+          <!-- Card 1 (Arriba-Izquierda): Motor de Inteligencia Artificial -->
+          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-2.5 overflow-hidden h-full min-h-0">
+            <div class="flex items-center justify-between shrink-0">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-secondary/15 border border-secondary/30 flex items-center justify-center text-secondary shrink-0">
+                  <span class="material-symbols-outlined text-[18px]">memory</span>
+                </div>
+                <div class="flex flex-col">
+                  <h3 class="text-xs font-bold text-on-surface">Motor Local de Inteligencia Artificial</h3>
+                  <span class="text-[10px] font-mono text-on-surface-variant">Ollama local • localhost:11434</span>
+                </div>
               </div>
-              <div class="flex flex-col">
-                <h3 class="text-sm font-semibold text-on-surface">Motor Local de Inteligencia Artificial</h3>
-                <span class="text-[11px] font-mono text-on-surface-variant">Ollama local en localhost:11434</span>
-              </div>
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">100% Privado</span>
             </div>
 
-            <div class="flex flex-col gap-2 pt-2 border-t border-outline-variant/40">
-              <label class="text-[11px] font-mono text-on-surface-variant uppercase">Modelo Activo de Ollama</label>
+            <div class="flex flex-col gap-1.5 pt-2 border-t border-outline-variant/40">
+              <label class="text-[10px] font-mono text-on-surface-variant uppercase">Modelo Activo de Ollama</label>
               <div class="flex gap-2">
-                <select id="setting-model-select" class="flex-1 bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary font-mono">
+                <select id="setting-model-select" class="flex-1 bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-1.5 text-xs text-on-surface focus:outline-none focus:border-primary font-mono">
                   <option value="aura-finance:8b">aura-finance:8b (Especialista Finanzas)</option>
                   <option value="qwen3:8b">qwen3:8b (Base Alibaba)</option>
                 </select>
-                <button id="btn-save-model" class="px-4 py-2 rounded-xl bg-primary text-on-primary hover:bg-primary/90 text-xs font-medium transition-all">
+                <button id="btn-save-model" class="px-4 py-1.5 rounded-xl bg-primary text-on-primary hover:bg-primary/90 text-xs font-semibold transition-all cursor-pointer shrink-0">
                   Activar
                 </button>
               </div>
-              <span class="text-[11px] text-on-surface-variant">Recomendado: <strong>aura-finance:8b</strong> para mayor rigor analítico y cero alucinaciones.</span>
+              <span class="text-[11px] text-on-surface-variant">Recomendado: <strong class="text-on-surface">aura-finance:8b</strong> para mayor rigor fiscal y Generative UI.</span>
             </div>
 
-            <div class="bg-surface-container p-3 rounded-xl border border-outline-variant/40 flex items-center justify-between text-xs font-mono">
-              <span class="text-on-surface-variant">Aceleración GPU:</span>
-              <span class="text-primary font-medium">NVIDIA GeForce RTX 5060 (8GB VRAM)</span>
+            <div class="grid grid-cols-2 gap-2 pt-1 shrink-0">
+              <div class="bg-surface-container/70 px-3 py-2 rounded-xl border border-outline-variant/40 flex flex-col">
+                <span class="text-[9px] font-mono uppercase text-on-surface-variant">Aceleración Hardware</span>
+                <span class="text-[11px] font-mono text-primary font-semibold truncate">RTX 5060 (8GB VRAM)</span>
+              </div>
+              <div class="bg-surface-container/70 px-3 py-2 rounded-xl border border-outline-variant/40 flex flex-col">
+                <span class="text-[9px] font-mono uppercase text-on-surface-variant">Modo Inferencia</span>
+                <span class="text-[11px] font-mono text-secondary font-semibold truncate">Streaming + Tools + KaTeX</span>
+              </div>
             </div>
           </div>
 
-          <!-- Card 2: Parámetros de la Bóveda -->
-          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
-            <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl bg-primary/15 flex items-center justify-center text-primary">
-                <span class="material-symbols-outlined text-[22px]">tune</span>
+          <!-- Card 2 (Arriba-Derecha): Parámetros Patrimoniales -->
+          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-2 overflow-hidden h-full min-h-0">
+            <div class="flex items-center gap-2.5 shrink-0">
+              <div class="w-8 h-8 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary shrink-0">
+                <span class="material-symbols-outlined text-[18px]">tune</span>
               </div>
               <div class="flex flex-col">
-                <h3 class="text-sm font-semibold text-on-surface">Parámetros Patrimoniales</h3>
-                <span class="text-[11px] font-mono text-on-surface-variant">Configuración contable básica</span>
+                <h3 class="text-xs font-bold text-on-surface">Parámetros Patrimoniales</h3>
+                <span class="text-[10px] font-mono text-on-surface-variant">Perfil contable y colchón de seguridad</span>
               </div>
             </div>
 
-            <form id="form-vault-settings" class="flex flex-col gap-3 pt-2 border-t border-outline-variant/40">
-              <div class="grid grid-cols-2 gap-3">
+            <form id="form-vault-settings" class="flex-1 flex flex-col justify-between gap-2 pt-2 border-t border-outline-variant/40">
+              <div class="grid grid-cols-2 gap-2.5">
                 <div class="flex flex-col gap-1">
-                  <label class="text-[11px] font-mono text-on-surface-variant uppercase">Titular / Nombre</label>
-                  <input type="text" id="setting-user-name" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary"/>
+                  <label class="text-[10px] font-mono text-on-surface-variant uppercase">Titular / Nombre</label>
+                  <input type="text" id="setting-user-name" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-1.5 text-xs text-on-surface focus:outline-none focus:border-primary"/>
                 </div>
                 <div class="flex flex-col gap-1">
-                  <label class="text-[11px] font-mono text-on-surface-variant uppercase">Moneda Base</label>
-                  <select id="setting-currency" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary">
+                  <label class="text-[10px] font-mono text-on-surface-variant uppercase">Moneda Base</label>
+                  <select id="setting-currency" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-1.5 text-xs text-on-surface focus:outline-none focus:border-primary">
                     <option value="EUR">EUR (€)</option>
                     <option value="USD">USD ($)</option>
                   </select>
@@ -3098,126 +3115,121 @@
               </div>
 
               <div class="flex flex-col gap-1">
-                <label class="text-[11px] font-mono text-on-surface-variant uppercase">Meses de Fondo de Emergencia Recomendados</label>
-                <select id="setting-emergency-months" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary">
-                  <option value="3">3 Meses (Perfil conservador estándar)</option>
+                <label class="text-[10px] font-mono text-on-surface-variant uppercase">Meses de Fondo de Emergencia Recomendados</label>
+                <select id="setting-emergency-months" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-1.5 text-xs text-on-surface focus:outline-none focus:border-primary">
+                  <option value="3">3 Meses (Perfil estándar)</option>
                   <option value="6" selected>6 Meses (Recomendado Aura Vault)</option>
                   <option value="12">12 Meses (Autónomos / Alta seguridad)</option>
                 </select>
               </div>
 
-              <button type="submit" class="mt-2 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-primary font-medium text-xs border border-primary/30 transition-all">
+              <button type="submit" class="py-1.5 rounded-xl bg-primary/15 hover:bg-primary/25 text-primary font-semibold text-xs border border-primary/30 transition-all cursor-pointer">
                 Guardar Parámetros
               </button>
             </form>
           </div>
 
-          <!-- Card 3: Datos y Simulación (Limpiar / Restaurar) -->
-          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
-            <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl bg-error/15 flex items-center justify-center text-error">
-                <span class="material-symbols-outlined text-[22px]">delete_sweep</span>
+          <!-- Card 3 (Abajo-Izquierda): Recordatorios Quincenales del Sistema -->
+          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-2.5 overflow-hidden h-full min-h-0">
+            <div class="flex items-center justify-between shrink-0">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-secondary/15 border border-secondary/30 flex items-center justify-center text-secondary shrink-0">
+                  <span class="material-symbols-outlined text-[18px]">notifications_active</span>
+                </div>
+                <div class="flex flex-col">
+                  <h3 class="text-xs font-bold text-on-surface">Recordatorios Quincenales (Windows)</h3>
+                  <span class="text-[10px] font-mono text-secondary">Día 15 y Último día de cada mes</span>
+                </div>
               </div>
-              <div class="flex flex-col">
-                <h3 class="text-sm font-semibold text-on-surface">Gestión de Datos y Simulación</h3>
-                <span class="text-[11px] font-mono text-on-surface-variant">Empezar de cero o restaurar demo</span>
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant/50">Cada hora</span>
+            </div>
+
+            <div class="flex flex-col gap-2 pt-2 border-t border-outline-variant/40 flex-1 justify-center">
+              <p class="text-xs text-on-surface-variant leading-relaxed">
+                Recibe avisos nativos en Windows para revisar movimientos, extractos e inversiones a mitad y cierre de mes, <strong class="text-on-surface">incluso con la app cerrada</strong>.
+              </p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-1">
+                <button type="button" onclick="testWindowsNotificationNow()" class="py-2 px-3 rounded-xl bg-secondary/15 hover:bg-secondary/25 text-secondary border border-secondary/30 text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+                  <span class="material-symbols-outlined text-[15px]">notifications</span>
+                  <span>Probar Notificación</span>
+                </button>
+                <button type="button" onclick="installWindowsSchedulerTask()" class="py-2 px-3 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface border border-outline-variant/60 text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+                  <span class="material-symbols-outlined text-[15px]">schedule</span>
+                  <span>Programar en Windows</span>
+                </button>
               </div>
             </div>
 
-            <div class="flex flex-col gap-2 pt-2 border-t border-outline-variant/40">
-              <p class="text-xs text-on-surface-variant leading-relaxed">
-                Si deseas usar Aura Vault con tus datos y cuentas bancarias reales, puedes vaciar todos los registros de simulación.
-              </p>
-              <div class="flex gap-3 mt-2">
-                <button id="btn-wipe-data" class="flex-1 py-2 rounded-xl bg-error/15 hover:bg-error/25 text-error border border-error/30 text-xs font-medium transition-all">
-                  Vaciar Datos de Prueba
-                </button>
-                <button id="btn-seed-demo" class="flex-1 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface border border-outline-variant/60 text-xs font-medium transition-all">
-                  Restaurar Ejemplo Demo
-                </button>
-              </div>
+            <div id="reminders-setting-status" class="text-[10px] font-mono text-on-surface-variant pt-2 border-t border-outline-variant/30 flex items-center gap-1.5 shrink-0">
+              <span class="material-symbols-outlined text-[13px] text-primary">check_circle</span>
+              <span>Monitor en segundo plano activo cada hora</span>
             </div>
           </div>
 
-          <!-- Card 4: Copias de Seguridad (Backup JSON y Auto-Backups .db) -->
-          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-xl bg-tertiary/15 flex items-center justify-center text-tertiary">
-                  <span class="material-symbols-outlined text-[22px]">backup</span>
+          <!-- Card 4 (Abajo-Derecha): Copias de Seguridad & Zona de Mantenimiento -->
+          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-2 overflow-hidden h-full min-h-0">
+            <div class="flex items-center justify-between shrink-0">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-tertiary/15 border border-tertiary/30 flex items-center justify-center text-tertiary shrink-0">
+                  <span class="material-symbols-outlined text-[18px]">backup</span>
                 </div>
                 <div class="flex flex-col">
-                  <h3 class="text-sm font-semibold text-on-surface">Copias de Seguridad Físicas & JSON</h3>
-                  <span class="text-[11px] font-mono text-on-surface-variant">Auto-Backups rotativos diarios y exportación</span>
+                  <h3 class="text-xs font-bold text-on-surface">Copias de Seguridad & Datos</h3>
+                  <span class="text-[10px] font-mono text-on-surface-variant">database/contable.db • backups diarios</span>
                 </div>
               </div>
-              <span id="backup-auto-status-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/25 font-semibold">Auto-Backup Activo</span>
+              <button type="button" onclick="loadSystemBackupsList()" class="hover:text-primary text-on-surface-variant transition-colors cursor-pointer text-[10px] font-mono flex items-center gap-1">
+                <span class="material-symbols-outlined text-[13px]">refresh</span>
+                <span>Refrescar</span>
+              </button>
             </div>
 
-            <div class="flex flex-col gap-2 pt-2 border-t border-outline-variant/40">
-              <p class="text-xs text-on-surface-variant leading-relaxed">
-                Tus datos residen en <code class="bg-surface-container px-1 py-0.5 rounded text-[11px] font-mono text-on-surface">database/contable.db</code> con modo WAL de alta concurrencia. Cada día al arrancar se genera automáticamente una copia física rotativa en <code class="bg-surface-container px-1 py-0.5 rounded text-[11px] font-mono text-on-surface">database/backups/</code>.
-              </p>
-
-              <!-- Lista compacta de últimas copias automáticas -->
-              <div class="p-2.5 rounded-xl bg-surface-container/50 border border-outline-variant/30 flex flex-col gap-1.5" id="system-backups-container">
-                <div class="flex items-center justify-between text-[11px] font-mono text-on-surface-variant">
-                  <span class="font-bold flex items-center gap-1"><span class="material-symbols-outlined text-[13px] text-primary">verified</span><span>Últimas copias .db en disco:</span></span>
-                  <button type="button" onclick="loadSystemBackupsList()" class="hover:text-primary transition-colors cursor-pointer text-[10px] flex items-center gap-0.5"><span class="material-symbols-outlined text-[12px]">refresh</span><span>Refrescar</span></button>
-                </div>
-                <div id="system-backups-list" class="flex flex-col gap-1 text-[11px] font-mono">
-                  <span class="text-on-surface-variant/70 italic text-[10px]">Cargando copias de seguridad...</span>
-                </div>
+            <!-- Lista compacta con scroll interno de copias .db -->
+            <div class="flex-1 min-h-0 p-2 rounded-xl bg-surface-container/50 border border-outline-variant/30 flex flex-col gap-1 overflow-hidden" id="system-backups-container">
+              <span class="text-[10px] font-mono font-bold text-on-surface-variant flex items-center gap-1 shrink-0">
+                <span class="material-symbols-outlined text-[13px] text-primary">verified</span>
+                <span>Últimas copias .db en disco:</span>
+              </span>
+              <div id="system-backups-list" class="flex-1 min-h-0 overflow-y-auto flex flex-col gap-1 text-[11px] font-mono pr-1">
+                <span class="text-on-surface-variant/70 italic text-[10px]">Cargando copias de seguridad...</span>
               </div>
+            </div>
 
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-1">
-                <button type="button" onclick="triggerManualDbBackup()" class="py-2 px-2.5 rounded-xl bg-primary/15 hover:bg-primary/25 text-primary border border-primary/30 text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
-                  <span class="material-symbols-outlined text-[16px]">save</span>
-                  <span>Crear Backup .db</span>
+            <div class="flex flex-col gap-1.5 shrink-0">
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" onclick="triggerManualDbBackup()" class="py-1.5 px-2 rounded-xl bg-primary/15 hover:bg-primary/25 text-primary border border-primary/30 text-[11px] font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer">
+                  <span class="material-symbols-outlined text-[14px]">save</span>
+                  <span>Backup .db</span>
                 </button>
-                <button id="btn-export-backup" class="py-2 px-2.5 rounded-xl bg-tertiary/15 hover:bg-tertiary/25 text-tertiary border border-tertiary/30 text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
-                  <span class="material-symbols-outlined text-[16px]">download</span>
+                <button id="btn-export-backup" class="py-1.5 px-2 rounded-xl bg-tertiary/15 hover:bg-tertiary/25 text-tertiary border border-tertiary/30 text-[11px] font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer">
+                  <span class="material-symbols-outlined text-[14px]">download</span>
                   <span>Exportar JSON</span>
                 </button>
-                <label class="py-2 px-2.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface border border-outline-variant/60 text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
-                  <span class="material-symbols-outlined text-[16px]">upload</span>
+                <label class="py-1.5 px-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface border border-outline-variant/60 text-[11px] font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer">
+                  <span class="material-symbols-outlined text-[14px]">upload</span>
                   <span>Importar JSON</span>
                   <input type="file" id="input-import-backup" accept=".json" class="hidden"/>
                 </label>
               </div>
-            </div>
-          </div>
 
-          <!-- Card 5: Recordatorios Quincenales del Sistema (Día 15 y Fin de Mes) -->
-          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
-            <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl bg-secondary/15 flex items-center justify-center text-secondary">
-                <span class="material-symbols-outlined text-[22px]">notifications_active</span>
-              </div>
-              <div class="flex flex-col">
-                <h3 class="text-sm font-semibold text-on-surface">Recordatorios Quincenales de Actualización</h3>
-                <span class="text-[11px] font-mono text-secondary">Día 15 y Último día de cada mes</span>
-              </div>
-            </div>
-
-            <div class="flex flex-col gap-2 pt-2 border-t border-outline-variant/40">
-              <p class="text-xs text-on-surface-variant leading-relaxed">
-                Recibe avisos nativos en el panel de notificaciones de Windows para actualizar tus movimientos, extractos e inversiones a mitad y cierre de mes, <strong class="text-on-surface">incluso sin tener la app abierta</strong>.
-              </p>
-              <div class="flex flex-col sm:flex-row gap-2.5 mt-2">
-                <button type="button" onclick="testWindowsNotificationNow()" class="flex-1 py-2 px-3 rounded-xl bg-secondary/15 hover:bg-secondary/25 text-secondary border border-secondary/30 text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
-                  <span class="material-symbols-outlined text-[16px]">notifications</span>
-                  <span>Probar Notificación Windows</span>
-                </button>
-                <button type="button" onclick="installWindowsSchedulerTask()" class="flex-1 py-2 px-3 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface border border-outline-variant/60 text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
-                  <span class="material-symbols-outlined text-[16px]">schedule</span>
-                  <span>Programar en Windows (sin abrir app)</span>
-                </button>
-              </div>
-              <div id="reminders-setting-status" class="text-[10px] font-mono text-on-surface-variant mt-1 flex items-center gap-1">
-                <span class="material-symbols-outlined text-[13px] text-primary">check_circle</span>
-                <span>Monitor en segundo plano activo cada hora</span>
-              </div>
+              <!-- Zona de Riesgo discreta y plegable -->
+              <details class="group bg-surface-container/40 rounded-xl px-2.5 py-1.5 border border-outline-variant/30">
+                <summary class="text-[10px] font-mono text-on-surface-variant hover:text-error cursor-pointer flex items-center justify-between select-none">
+                  <span class="flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[13px] text-error">warning</span>
+                    <span>Zona de Mantenimiento (Vaciar / Restaurar Demo)</span>
+                  </span>
+                  <span class="material-symbols-outlined text-[13px] group-open:rotate-180 transition-transform">expand_more</span>
+                </summary>
+                <div class="grid grid-cols-2 gap-2 pt-2">
+                  <button id="btn-wipe-data" class="py-1.5 rounded-lg bg-error/15 hover:bg-error/25 text-error border border-error/30 text-[11px] font-medium transition-all cursor-pointer">
+                    Vaciar Datos
+                  </button>
+                  <button id="btn-seed-demo" class="py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface border border-outline-variant/60 text-[11px] font-medium transition-all cursor-pointer">
+                    Restaurar Demo
+                  </button>
+                </div>
+              </details>
             </div>
           </div>
         </div>

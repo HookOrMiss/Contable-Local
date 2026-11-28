@@ -134,7 +134,9 @@ class ReminderService:
             set_setting("last_bimonthly_reminder_type", info.get("type") or "manual")
 
         return {
+            "success": toast_res.get("success", False),
             "triggered": toast_res.get("success", False),
+            "error": toast_res.get("error"),
             "info": info,
             "toast_result": toast_res,
             "date": today_str
@@ -169,23 +171,31 @@ class ReminderService:
             ]
             res15 = subprocess.run(cmd_task, capture_output=True, text=True, timeout=10)
 
-            # Tarea fin de mes (LASTDAY)
+            # Tarea fin de mes (LASTDAY requiere /MO LASTDAY /M * en schtasks)
             cmd_task_end = [
                 "schtasks", "/Create", "/F",
                 "/SC", "MONTHLY",
-                "/D", "LASTDAY",
+                "/MO", "LASTDAY",
+                "/M", "*",
                 "/TN", f"{task_name}_FinMes",
                 "/TR", cmd_action,
-                "/ST", "10:00"
+                "/ST", "18:00"
             ]
             res_end = subprocess.run(cmd_task_end, capture_output=True, text=True, timeout=10)
 
             success = (res15.returncode == 0 and res_end.returncode == 0)
+            out15 = res15.stdout.strip() or res15.stderr.strip()
+            out_end = res_end.stdout.strip() or res_end.stderr.strip()
             return {
                 "success": success,
-                "task_15": res15.stdout.strip() or res15.stderr.strip(),
-                "task_end": res_end.stdout.strip() or res_end.stderr.strip(),
-                "message": "Tareas programadas registradas con éxito en Windows (día 15 y último día de mes a las 10:00 AM)."
+                "error": None if success else (res15.stderr.strip() or res_end.stderr.strip() or out_end or out15),
+                "task_15": out15,
+                "task_end": out_end,
+                "tasks": {
+                    "day_15": "Día 15 a las 10:00",
+                    "end_of_month": "Último día de mes a las 18:00"
+                },
+                "message": "Tareas programadas registradas con éxito en Windows (día 15 y último día de mes)."
             }
         except Exception as e:
             logger.error(f"Error registrando tarea programada en Windows: {e}")
