@@ -130,8 +130,8 @@ async def handle_update_profile(request):
         body = await request.json()
         if "name" in body and body["name"]:
             set_setting("user_name", body["name"].strip())
-        if "avatar" in body and body["avatar"]:
-            set_setting("user_avatar", body["avatar"].strip())
+        if "avatar" in body and body["avatar"] is not None:
+            set_setting("user_avatar", str(body["avatar"]).strip())
         if "bio" in body:
             set_setting("user_bio", body["bio"].strip())
         if "currency" in body and body["currency"]:

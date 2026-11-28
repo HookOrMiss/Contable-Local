@@ -288,7 +288,7 @@ class OllamaService:
             "options": {
                 "temperature": 0.2,
                 "top_p": 0.9,
-                "num_ctx": 8192,
+                "num_ctx": 4096 if is_compact else 6144,
                 "num_predict": 768 if is_compact else 2500,
             }
         }
@@ -353,7 +353,7 @@ class OllamaService:
             "options": {
                 "temperature": 0.2,
                 "top_p": 0.9,
-                "num_ctx": 8192,
+                "num_ctx": 4096 if is_compact else 6144,
                 "num_predict": 768 if is_compact else 2500,
             }
         }

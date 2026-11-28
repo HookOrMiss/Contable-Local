@@ -105,7 +105,7 @@ function renderAccounts(accounts) {
       </div>
 
       <div class="my-auto flex flex-col">
-        <span class="text-2xl font-bold font-sans text-on-surface leading-tight">€${fmt(acc.balance)}</span>
+        <span class="text-2xl font-bold font-sans text-secondary leading-tight">€${fmt(acc.balance)}</span>
         ${minIndicatorHtml}
       </div>
 
@@ -275,7 +275,7 @@ function renderCategoryExpenses(expenseCategories, incomeCategories) {
   if (incBadge) incBadge.innerText = `Ingresos: €${fmt(totalIncome)}`;
   if (incCount) incCount.innerText = `${incomes.length} cat.`;
 
-  const incPalette = ['#4edea3', '#38bdf8', '#34d399', '#2dd4bf', '#22d3ee', '#818cf8', '#a78bfa'];
+  const incPalette = ['#4edea3', '#34d399', '#10b981', '#6ee7b7', '#2dd4bf', '#a7f3d0', '#059669'];
 
   if (incContainer) {
     incContainer.innerHTML = '';
@@ -404,7 +404,7 @@ function renderTransactions(txs) {
     const isTransfer = tx.category === 'Transferencia';
     const isIncome = tx.type === 'income';
     const sign = isTransfer ? '⇄ ' : (isIncome ? '+' : '-');
-    const color = isTransfer ? 'text-secondary' : (isIncome ? 'text-primary' : 'text-error font-semibold');
+    const color = isTransfer ? 'text-secondary font-semibold' : (isIncome ? 'text-primary font-semibold' : 'text-error font-semibold');
     const icon = isTransfer ? 'sync_alt' : (isIncome ? 'south_west' : 'shopping_bag');
     const iconBg = isTransfer ? 'bg-secondary/15 text-secondary' : (isIncome ? 'bg-primary/15 text-primary' : 'bg-error/15 text-error');
 
@@ -797,7 +797,7 @@ function filterAccountTransactions(typeFilter) {
     const isTransfer = tx.category === 'Transferencia';
     const isIncome = tx.type === 'income';
     const sign = isTransfer ? '⇄ ' : (isIncome ? '+' : '-');
-    const color = isTransfer ? 'text-secondary' : (isIncome ? 'text-primary' : 'text-error font-semibold');
+    const color = isTransfer ? 'text-secondary font-semibold' : (isIncome ? 'text-primary font-semibold' : 'text-error font-semibold');
 
     const tr = document.createElement('tr');
     tr.className = "hover:bg-surface-container-high/40 transition-colors";

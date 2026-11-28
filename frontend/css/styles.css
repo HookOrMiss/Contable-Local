@@ -9,6 +9,12 @@
   }
 }
 
+/* Ocultar icono nativo de revelar contraseña en Edge/Chromium */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none !important;
+}
+
 /* Custom Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

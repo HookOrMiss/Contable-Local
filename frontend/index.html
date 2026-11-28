@@ -228,7 +228,7 @@
       <!-- Usuario Bóveda (Clic para abrir Perfil) -->
       <div onclick="switchTab('perfil')" class="flex items-center justify-between px-3 py-2 rounded-xl bg-surface-container-low hover:bg-surface-container border border-outline-variant/40 cursor-pointer transition-colors group">
         <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-full bg-primary/15 border border-primary/30 flex items-center justify-center text-primary font-bold text-xs" id="sidebar-user-avatar">
+          <div class="w-8 h-8 rounded-full bg-primary/15 border border-primary/30 flex items-center justify-center text-primary font-bold text-xs overflow-hidden shrink-0" id="sidebar-user-avatar">
             A
           </div>
           <div class="flex flex-col">
@@ -2928,8 +2928,8 @@
             <!-- Info Usuario y Avatar -->
             <div class="flex items-center gap-5">
               <div class="relative group cursor-pointer" onclick="openEditProfileModal()" title="Cambiar avatar">
-                <div class="w-20 h-20 rounded-2xl bg-gradient-to-br from-primary/25 to-secondary/20 border-2 border-primary flex items-center justify-center text-primary shadow-[0_0_20px_rgba(78,222,163,0.25)] transition-transform group-hover:scale-105" id="profile-hero-avatar-wrap">
-                  <span class="material-symbols-outlined text-[40px]" id="profile-hero-avatar-icon">account_circle</span>
+                <div class="w-20 h-20 rounded-2xl bg-gradient-to-br from-primary/25 to-secondary/20 border-2 border-primary flex items-center justify-center text-primary font-bold text-3xl shadow-[0_0_20px_rgba(78,222,163,0.25)] transition-transform group-hover:scale-105 overflow-hidden" id="profile-hero-avatar-wrap">
+                  <span id="profile-hero-avatar-icon">A</span>
                 </div>
                 <div class="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-surface-container-highest border border-primary text-primary flex items-center justify-center shadow">
                   <span class="material-symbols-outlined text-[13px]">edit</span>
@@ -4422,22 +4422,27 @@
           <textarea id="profile-edit-bio" rows="2" placeholder="Describe tu enfoque de ahorro o inversión..." class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-2 text-xs text-on-surface focus:outline-none focus:border-primary resize-none"></textarea>
         </div>
 
-        <div class="flex flex-col gap-1">
-          <label class="text-[11px] font-mono text-on-surface-variant uppercase">Elige tu Avatar o Emblema</label>
-          <input type="hidden" id="profile-edit-avatar-icon" value="account_circle" />
-          <div class="grid grid-cols-6 gap-2 p-2 rounded-xl bg-surface-container border border-outline-variant/40" id="profile-avatars-grid">
-            <button type="button" data-avatar="account_circle" class="p-2 rounded-xl hover:bg-surface-container-high flex items-center justify-center text-primary border border-primary bg-primary/10"><span class="material-symbols-outlined text-[22px]">account_circle</span></button>
-            <button type="button" data-avatar="shield_person" class="p-2 rounded-xl hover:bg-surface-container-high flex items-center justify-center text-secondary border border-transparent"><span class="material-symbols-outlined text-[22px]">shield_person</span></button>
-            <button type="button" data-avatar="military_tech" class="p-2 rounded-xl hover:bg-surface-container-high flex items-center justify-center text-amber-400 border border-transparent"><span class="material-symbols-outlined text-[22px]">military_tech</span></button>
-            <button type="button" data-avatar="diamond" class="p-2 rounded-xl hover:bg-surface-container-high flex items-center justify-center text-sky-400 border border-transparent"><span class="material-symbols-outlined text-[22px]">diamond</span></button>
-            <button type="button" data-avatar="rocket_launch" class="p-2 rounded-xl hover:bg-surface-container-high flex items-center justify-center text-rose-400 border border-transparent"><span class="material-symbols-outlined text-[22px]">rocket_launch</span></button>
-            <button type="button" data-avatar="psychology" class="p-2 rounded-xl hover:bg-surface-container-high flex items-center justify-center text-purple-400 border border-transparent"><span class="material-symbols-outlined text-[22px]">psychology</span></button>
-            <button type="button" data-avatar="savings" class="p-2 rounded-xl hover:bg-surface-container-high flex items-center justify-center text-primary border border-transparent"><span class="material-symbols-outlined text-[22px]">savings</span></button>
-            <button type="button" data-avatar="analytics" class="p-2 rounded-xl hover:bg-surface-container-high flex items-center justify-center text-secondary border border-transparent"><span class="material-symbols-outlined text-[22px]">analytics</span></button>
-            <button type="button" data-avatar="token" class="p-2 rounded-xl hover:bg-surface-container-high flex items-center justify-center text-amber-400 border border-transparent"><span class="material-symbols-outlined text-[22px]">token</span></button>
-            <button type="button" data-avatar="verified_user" class="p-2 rounded-xl hover:bg-surface-container-high flex items-center justify-center text-teal-400 border border-transparent"><span class="material-symbols-outlined text-[22px]">verified_user</span></button>
-            <button type="button" data-avatar="currency_bitcoin" class="p-2 rounded-xl hover:bg-surface-container-high flex items-center justify-center text-amber-500 border border-transparent"><span class="material-symbols-outlined text-[22px]">currency_bitcoin</span></button>
-            <button type="button" data-avatar="crown" class="p-2 rounded-xl hover:bg-surface-container-high flex items-center justify-center text-yellow-300 border border-transparent"><span class="material-symbols-outlined text-[22px]">crown</span></button>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[11px] font-mono text-on-surface-variant uppercase">Foto de Perfil (Local)</label>
+          <input type="hidden" id="profile-edit-avatar-icon" value="" />
+          <input type="file" id="profile-edit-photo-file" accept="image/*" class="hidden" />
+          <div class="flex items-center gap-3 p-3 rounded-xl bg-surface-container border border-outline-variant/40">
+            <div id="profile-edit-avatar-preview" class="w-14 h-14 rounded-2xl bg-primary/15 border border-primary/40 flex items-center justify-center text-primary font-bold text-xl overflow-hidden shrink-0">
+              A
+            </div>
+            <div class="flex flex-col gap-1.5 flex-1 min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <button type="button" id="btn-upload-profile-photo" class="px-3 py-1.5 rounded-lg bg-primary/15 hover:bg-primary/25 text-primary border border-primary/30 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer">
+                  <span class="material-symbols-outlined text-[15px]">upload</span>
+                  <span>Subir foto desde PC</span>
+                </button>
+                <button type="button" id="btn-clear-profile-photo" class="px-2.5 py-1.5 rounded-lg bg-surface-container-high hover:bg-error/15 text-on-surface-variant hover:text-error border border-outline-variant/50 text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer">
+                  <span class="material-symbols-outlined text-[14px]">restart_alt</span>
+                  <span>Usar inicial</span>
+                </button>
+              </div>
+              <span class="text-[10px] font-mono text-on-surface-variant">Se guarda localmente en tu bóveda SQLite (PNG/JPG/WebP).</span>
+            </div>
           </div>
         </div>
 

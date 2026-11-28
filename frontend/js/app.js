@@ -262,6 +262,8 @@ window.submitVaultUnlock = async function(e) {
         loader.style.opacity = '1';
       }
       await startUnlockedVault();
+      // Precargar modelo IA en GPU en segundo plano al entrar en la app
+      fetch('/api/ai/warmup', { method: 'POST' }).catch(() => {});
     } else {
       if (errEl) {
         errEl.innerText = data.error || 'Contraseña o PIN incorrecto';
@@ -672,15 +674,26 @@ async function pollOllamaStatus() {
 // Iniciar sondeo periódico cada 30s
 setInterval(pollOllamaStatus, 30000);
 
+function renderAvatarContainer(container, avatarValue, userName) {
+  if (!container) return;
+  const initial = (userName || 'A').trim().charAt(0).toUpperCase() || 'A';
+  if (avatarValue && typeof avatarValue === 'string' && avatarValue.startsWith('data:image/')) {
+    container.innerHTML = `<img src="${avatarValue}" alt="${escapeHtml(userName || 'Perfil')}" class="w-full h-full object-cover" />`;
+  } else {
+    container.innerText = initial;
+  }
+}
+
 function applyVaultSettings(settings) {
   const userName = settings.user_name || 'Alejandro';
+  const userAvatar = settings.user_avatar || '';
   const currency = settings.currency || 'EUR';
   const emergencyMonths = settings.emergency_months || '6';
 
   const elName = document.getElementById('sidebar-user-name');
   const elAvatar = document.getElementById('sidebar-user-avatar');
   if (elName) elName.innerText = userName;
-  if (elAvatar) elAvatar.innerText = userName.charAt(0).toUpperCase();
+  if (elAvatar) renderAvatarContainer(elAvatar, userAvatar, userName);
 
   const inpName = document.getElementById('setting-user-name');
   const selCurr = document.getElementById('setting-currency');
@@ -799,7 +812,7 @@ function renderDashboardAccounts(accounts) {
         </div>
       </div>
       <div class="flex items-center gap-1.5 shrink-0 ml-2">
-        <span class="text-xs font-bold font-sans text-on-surface">€${fmt(acc.balance)}</span>
+        <span class="text-xs font-bold font-sans text-secondary">€${fmt(acc.balance)}</span>
       </div>
     `;
     container.appendChild(card);
@@ -2660,13 +2673,7 @@ function renderProfileView(data) {
   const sideTag = document.getElementById('sidebar-user-level-tag');
   if (sideTag) sideTag.innerText = `Nivel ${lvl.current || 1} • ${lvl.title || 'Iniciado'}`;
   const sideAvatar = document.getElementById('sidebar-user-avatar');
-  if (sideAvatar) {
-    if (u.avatar && u.avatar !== 'account_circle') {
-      sideAvatar.innerHTML = `<span class="material-symbols-outlined text-[16px]">${escapeHtml(u.avatar)}</span>`;
-    } else {
-      sideAvatar.innerText = (u.name || 'A').charAt(0).toUpperCase();
-    }
-  }
+  renderAvatarContainer(sideAvatar, u.avatar, u.name || 'Alejandro');
 
   // 2. Hero Card Perfil
   const profName = document.getElementById('profile-user-name');
@@ -2678,8 +2685,8 @@ function renderProfileView(data) {
   const profAchCount = document.getElementById('profile-hero-achievements-count');
   if (profAchCount) profAchCount.innerText = `${data.unlocked_count || 0} de ${data.total_achievements || 12} Logros Desbloqueados`;
 
-  const heroAvatarIcon = document.getElementById('profile-hero-avatar-icon');
-  if (heroAvatarIcon) heroAvatarIcon.innerText = u.avatar || 'account_circle';
+  const heroAvatarWrap = document.getElementById('profile-hero-avatar-wrap');
+  renderAvatarContainer(heroAvatarWrap, u.avatar, u.name || 'Alejandro');
 
   // Barra de XP
   const xpCurrent = document.getElementById('profile-xp-current-text');
@@ -2902,13 +2909,17 @@ window.openEditProfileModal = function() {
   const nameInput = document.getElementById('profile-edit-name');
   const bioInput = document.getElementById('profile-edit-bio');
   const avatarInput = document.getElementById('profile-edit-avatar-icon');
+  const preview = document.getElementById('profile-edit-avatar-preview');
 
-  if (allProfileData?.user) {
-    if (nameInput) nameInput.value = allProfileData.user.name || 'Alejandro';
-    if (bioInput) bioInput.value = allProfileData.user.bio || '';
-    if (avatarInput) avatarInput.value = allProfileData.user.avatar || 'account_circle';
-    highlightSelectedProfileAvatar(allProfileData.user.avatar || 'account_circle');
-  }
+  const uName = allProfileData?.user?.name || 'Alejandro';
+  const uAvatar = (allProfileData?.user?.avatar || '').startsWith('data:image/')
+    ? allProfileData.user.avatar
+    : '';
+
+  if (nameInput) nameInput.value = uName;
+  if (bioInput) bioInput.value = allProfileData?.user?.bio || '';
+  if (avatarInput) avatarInput.value = uAvatar;
+  renderAvatarContainer(preview, uAvatar, uName);
 
   modal.classList.remove('hidden');
 };
@@ -2918,31 +2929,71 @@ window.closeEditProfileModal = function() {
   if (modal) modal.classList.add('hidden');
 };
 
-function highlightSelectedProfileAvatar(avatarName) {
-  const grid = document.getElementById('profile-avatars-grid');
-  if (!grid) return;
-  grid.querySelectorAll('button').forEach(btn => {
-    const isSel = btn.getAttribute('data-avatar') === avatarName;
-    if (isSel) {
-      btn.className = "p-2 rounded-xl bg-primary/20 text-primary border border-primary";
-    } else {
-      btn.className = "p-2 rounded-xl hover:bg-surface-container-high text-on-surface-variant border border-transparent";
-    }
+function resizeImageFileToDataUrl(file, maxSize = 256) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const ratio = Math.min(maxSize / img.width, maxSize / img.height, 1);
+        const w = Math.max(1, Math.round(img.width * ratio));
+        const h = Math.max(1, Math.round(img.height * ratio));
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/webp', 0.85));
+      };
+      img.onerror = reject;
+      img.src = ev.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
   });
 }
 
 function initProfileModal() {
   const form = document.getElementById('form-edit-profile');
-  const grid = document.getElementById('profile-avatars-grid');
   const avatarInput = document.getElementById('profile-edit-avatar-icon');
+  const fileInput = document.getElementById('profile-edit-photo-file');
+  const btnUpload = document.getElementById('btn-upload-profile-photo');
+  const btnClear = document.getElementById('btn-clear-profile-photo');
+  const preview = document.getElementById('profile-edit-avatar-preview');
+  const nameInput = document.getElementById('profile-edit-name');
 
-  if (grid && avatarInput) {
-    grid.querySelectorAll('button').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const icon = btn.getAttribute('data-avatar');
-        avatarInput.value = icon;
-        highlightSelectedProfileAvatar(icon);
-      });
+  if (btnUpload && fileInput) {
+    btnUpload.addEventListener('click', () => fileInput.click());
+  }
+
+  if (fileInput && avatarInput) {
+    fileInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const dataUrl = await resizeImageFileToDataUrl(file, 256);
+        avatarInput.value = dataUrl;
+        renderAvatarContainer(preview, dataUrl, nameInput?.value || 'Alejandro');
+      } catch (err) {
+        alert('No se pudo procesar la imagen seleccionada.');
+      } finally {
+        fileInput.value = '';
+      }
+    });
+  }
+
+  if (btnClear && avatarInput) {
+    btnClear.addEventListener('click', () => {
+      avatarInput.value = '';
+      renderAvatarContainer(preview, '', nameInput?.value || 'Alejandro');
+    });
+  }
+
+  if (nameInput && preview && avatarInput) {
+    nameInput.addEventListener('input', () => {
+      if (!avatarInput.value) {
+        renderAvatarContainer(preview, '', nameInput.value || 'Alejandro');
+      }
     });
   }
 

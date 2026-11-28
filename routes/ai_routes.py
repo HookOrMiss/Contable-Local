@@ -416,7 +416,18 @@ async def handle_execute_tool(request):
 
 
 
+async def handle_ai_warmup(request):
+    """Precarga el modelo de Ollama en VRAM al entrar en la aplicación."""
+    try:
+        loop = asyncio.get_running_loop()
+        warmed = await loop.run_in_executor(None, ollama_svc.warmup)
+        return web.json_response({"success": True, "warmed": bool(warmed)})
+    except Exception as e:
+        return web.json_response({"success": False, "warmed": False, "error": str(e)})
+
+
 def register_routes(app):
+    app.router.add_post("/api/ai/warmup", handle_ai_warmup)
     app.router.add_get("/api/chat/sessions", handle_chat_sessions)
     app.router.add_post("/api/chat/sessions", handle_create_chat_session)
     app.router.add_delete("/api/chat/sessions/{id}", handle_delete_chat_session)

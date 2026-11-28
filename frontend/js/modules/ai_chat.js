@@ -890,7 +890,7 @@ window.sendMessage = async function() {
     if (metaBox) {
       metaBox.innerHTML = `
         <div class="flex items-center justify-between w-full pt-1.5 border-t border-outline-variant/30 text-[10px] font-mono text-on-surface-variant">
-          <span class="text-primary font-semibold">⚡ ${elapsed}s • ${speed} tok/s • RTX 5060</span>
+          <span class="inline-flex items-center gap-1 text-primary font-semibold"><span class="material-symbols-outlined text-[13px]">bolt</span><span>${elapsed}s • ${speed} tok/s • RTX 5060</span></span>
           <div class="flex items-center gap-2">
             <button onclick="copyMsgText('${streamId}')" class="hover:text-primary transition-colors flex items-center gap-0.5">
               <span class="material-symbols-outlined text-[13px]">content_copy</span>
