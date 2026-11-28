@@ -34,6 +34,7 @@ class NewsService:
                 "impact_color": "text-primary",
                 "date": "14 Nov 2026",
                 "read_time": "3 min",
+                "url": "https://www.reuters.com/technology/",
                 "analysis": "Para una cartera con exposición a SMH, EUV y DRAM, el momentum técnico y fundamental continúa respaldado por flujos institucionales. Se aconseja vigilar valoraciones elevadas y no sobrepasar una asignación satélite prudente (15%-20% del total) frente al núcleo global indexado."
             },
             {
@@ -47,6 +48,7 @@ class NewsService:
                 "impact_color": "text-primary",
                 "date": "13 Nov 2026",
                 "read_time": "4 min",
+                "url": "https://cincodias.elpais.com/mercados/",
                 "analysis": "Para inversores indexados Bogleheads en España, mantener aportaciones periódicas (DCA) al ETF de acumulación VWCE sigue siendo el núcleo más eficiente y robusto a largo plazo. No se recomienda alterar la estrategia ni vender para intentar hacer 'market timing'."
             },
             {
@@ -60,6 +62,7 @@ class NewsService:
                 "impact_color": "text-sky-400",
                 "date": "12 Nov 2026",
                 "read_time": "3 min",
+                "url": "https://www.ecb.europa.eu/press/html/index.en.html",
                 "analysis": "Para inversores con liquidez en euros, mantener el fondo de emergencia en cuentas remuneradas o fondos monetarios (€STR) asegura liquidez inmediata sin riesgo bursátil. En la parte defensiva de la cartera, el ETF AGGH (bonos agregados cubiertos a EUR) cumple la función de ancla de volatilidad."
             },
             {
@@ -73,6 +76,7 @@ class NewsService:
                 "impact_color": "text-amber-400",
                 "date": "11 Nov 2026",
                 "read_time": "4 min",
+                "url": "https://www.expansion.com/mercados/divisas.html",
                 "analysis": "Bitcoin continúa mostrando un comportamiento asimétrico de alta rentabilidad pero con volatilidad extrema (>45% anual). Debe gestionarse como activo satélite especulativo con estricta gestión del riesgo, manteniendo los registros de operaciones para el modelo fiscal y evitando apalancamiento."
             },
             {
@@ -86,7 +90,22 @@ class NewsService:
                 "impact_color": "text-secondary",
                 "date": "10 Nov 2026",
                 "read_time": "5 min",
+                "url": "https://sede.agenciatributaria.gob.es/",
                 "analysis": "Recordatorio crucial: en España los ETFs NO son traspasables (el Art. 94 LIRPF solo ampara fondos no cotizados). Si se vende un ETF con plusvalía para rebalancear, se tributa obligatoriamente al 19%-28%. La regla anti-aplicación de los 2 meses impide deducir pérdidas si se recompra el mismo valor en los dos meses previos o posteriores."
+            },
+            {
+                "id": "news_real_estate_socimis",
+                "category": "Inmobiliario & SOCIMIs",
+                "tag_color": "text-purple-400 bg-purple-400/10 border-purple-400/25",
+                "asset_tags": ["Vivienda", "SOCIMI", "Euríbor"],
+                "title": "La estabilización del Euríbor reactiva el interés por activos inmobiliarios prime y dividendos por alquiler",
+                "summary": "La moderación de los costes hipotecarios y la elevada demanda de alquiler en grandes capitales sostienen rentabilidades por encima del 4,5% bruto en residencial y vehículos SOCIMI cotizados.",
+                "impact": "Favorable",
+                "impact_color": "text-primary",
+                "date": "09 Nov 2026",
+                "read_time": "3 min",
+                "url": "https://www.idealista.com/news/",
+                "analysis": "Para inversores planificando ahorro para compra de vivienda o diversificación en rentas inmobiliarias, la caída de tipos abarata la financiación pero eleva la competencia por compra. Priorizar el colchón de entrada y mantener liquidez en remuneradas."
             }
         ]
 

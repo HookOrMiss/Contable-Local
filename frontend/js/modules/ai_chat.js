@@ -163,7 +163,7 @@ function initChat() {
     // Auto-ajustar altura suavemente manteniendo alineación centrada
     input.addEventListener('input', () => {
       input.style.height = 'auto';
-      input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+      input.style.height = Math.min(input.scrollHeight, 180) + 'px';
     });
   }
 
@@ -747,6 +747,9 @@ window.insertPrompt = function(promptText) {
   const input = document.getElementById('chat-input');
   if (input) {
     input.value = promptText;
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 180) + 'px';
+    input.dispatchEvent(new Event('input'));
     input.focus();
   }
 };
@@ -769,6 +772,7 @@ window.sendMessage = async function() {
   }
 
   input.value = '';
+  input.style.height = 'auto';
 
   let effectivePersona = window.currentPersona;
   if (window.currentPersona === 'auto') {

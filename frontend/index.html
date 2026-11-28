@@ -803,6 +803,23 @@
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 shrink-0" id="accounts-cards-container">
               <!-- Renderizado dinámicamente -->
             </div>
+
+            <!-- ZONA VERDE: OBJETIVOS FINANCIEROS (ZONA EXCLUSIVA PARA OBJETIVOS) -->
+            <div class="flex flex-col gap-1.5 shrink-0 pt-1 border-t border-outline-variant/30" id="accounts-goals-section">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-primary text-[15px]">flag</span>
+                  <span class="text-xs font-semibold text-on-surface">Tus Objetivos Financieros</span>
+                </div>
+                <button onclick="openCreateGoalModal()" class="text-[10px] font-medium text-primary hover:underline cursor-pointer flex items-center gap-1">
+                  <span class="material-symbols-outlined text-[13px]">add</span>
+                  <span>Nuevo Objetivo</span>
+                </button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 shrink-0" id="accounts-goals-cards-container">
+                <!-- Renderizado dinámico de tarjetas de metas de ahorro -->
+              </div>
+            </div>
           </div>
 
           <!-- 2 PANELES: DISTRIBUCIÓN (DOBLE ROSCO VERTICAL: GASTOS ARRIBA, INGRESOS ABAJO) + MOVIMIENTOS -->
@@ -896,161 +913,200 @@
           </div>
         </div>
 
-        <!-- NIVEL 2: DETALLE COMPLETO DE CUENTA INDIVIDUAL -->
-        <div id="accounts-level-detail" class="flex flex-col gap-6 hidden">
+        <!-- NIVEL 2: DETALLE COMPLETO DE CUENTA INDIVIDUAL (VIEWPORT-FIT COMPLETO) -->
+        <div id="accounts-level-detail" class="flex-1 h-full min-h-0 overflow-hidden flex flex-col justify-between gap-3 hidden">
           <!-- Cabecera de la Cuenta con Acciones Directas -->
-          <div class="flex items-center justify-between bg-surface-container-low p-4 rounded-2xl border border-outline-variant/50 flex-wrap gap-4">
-            <div class="flex items-center gap-3">
-              <button onclick="closeAccountDetail()" class="p-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface transition-all flex items-center gap-1.5 text-xs font-medium">
-                <span class="material-symbols-outlined text-[18px]">arrow_back</span>
-                <span>Volver a Cuentas</span>
+          <div class="flex items-center justify-between bg-surface-container-low px-4 py-2 rounded-2xl border border-outline-variant/50 shrink-0 flex-wrap gap-2">
+            <div class="flex items-center gap-2.5">
+              <button onclick="closeAccountDetail()" class="p-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface transition-all flex items-center gap-1 text-xs font-medium cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">arrow_back</span>
+                <span>Volver</span>
               </button>
               <div class="flex items-center gap-2">
-                <h2 class="text-xl font-bold text-on-surface" id="acc-detail-name">Cuenta Operativa</h2>
+                <h2 class="text-base font-bold text-on-surface" id="acc-detail-name">Cuenta Operativa</h2>
                 <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 uppercase" id="acc-detail-type">checking</span>
               </div>
             </div>
-            <div class="flex items-center gap-3">
-              <button onclick="auditActiveAccountWithAI()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary/15 hover:bg-primary/25 border border-primary/40 text-xs font-semibold text-primary transition-all cursor-pointer shadow-sm">
-                <span class="material-symbols-outlined text-[16px]">psychology</span>
-                <span>Auditar con IA</span>
+            <div class="flex items-center gap-2 flex-wrap">
+              <button onclick="auditActiveAccountWithAI()" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-primary/15 hover:bg-primary/25 border border-primary/40 text-xs font-semibold text-primary transition-all cursor-pointer shadow-sm">
+                <span class="material-symbols-outlined text-[15px]">psychology</span>
+                <span>Auditar IA</span>
               </button>
-              <button onclick="openEditAccountModal(activeAccountId)" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/60 text-xs font-medium text-on-surface transition-all cursor-pointer">
-                <span class="material-symbols-outlined text-[16px] text-primary">edit</span>
-                <span>Editar Cuenta</span>
+              <button onclick="openEditAccountModal(activeAccountId)" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/60 text-xs font-medium text-on-surface transition-all cursor-pointer">
+                <span class="material-symbols-outlined text-[15px] text-primary">edit</span>
+                <span>Editar</span>
               </button>
-              <button onclick="openTransferWithSource()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary/15 hover:bg-secondary/25 border border-secondary/40 text-xs font-medium text-secondary transition-all cursor-pointer">
-                <span class="material-symbols-outlined text-[16px]">sync_alt</span>
-                <span>Transferir desde esta cuenta</span>
+              <button onclick="openTransferWithSource()" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-secondary/15 hover:bg-secondary/25 border border-secondary/40 text-xs font-medium text-secondary transition-all cursor-pointer">
+                <span class="material-symbols-outlined text-[15px]">sync_alt</span>
+                <span>Transferir</span>
               </button>
-              <button onclick="openTxWithAccount()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary text-on-primary hover:bg-primary/90 text-xs font-medium transition-all cursor-pointer">
-                <span class="material-symbols-outlined text-[16px]">add</span>
-                <span>Nuevo Movimiento</span>
+              <button onclick="openTxWithAccount()" class="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-primary text-on-primary hover:bg-primary/90 text-xs font-medium transition-all cursor-pointer">
+                <span class="material-symbols-outlined text-[15px]">add</span>
+                <span>Movimiento</span>
               </button>
             </div>
           </div>
 
-          <!-- 4 TARJETAS KPI DE ESTA CUENTA (Comparativa con mes anterior) -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div class="p-4 rounded-xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between">
-              <span class="text-[11px] font-mono text-on-surface-variant uppercase">Saldo Actual Disponible</span>
-              <span class="text-2xl font-bold font-sans text-on-surface mt-1" id="acc-detail-balance">€0,00</span>
-              <div id="acc-detail-min-indicator" class="text-[10px] font-mono mt-1.5 flex items-center gap-1 text-primary">
+          <!-- 4 TARJETAS KPI DE ESTA CUENTA (Compactas para viewport fit) -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0">
+            <div class="p-2.5 rounded-xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between">
+              <span class="text-[10px] font-mono text-on-surface-variant uppercase">Saldo Disponible</span>
+              <span class="text-lg font-bold font-sans text-on-surface mt-0.5" id="acc-detail-balance">€0,00</span>
+              <div id="acc-detail-min-indicator" class="text-[9px] font-mono mt-0.5 truncate flex items-center gap-1 text-primary">
                 <span>Liquidación en tiempo real</span>
               </div>
             </div>
 
-            <div class="p-4 rounded-xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between">
-              <span class="text-[11px] font-mono text-on-surface-variant uppercase">Ingresos del Mes</span>
-              <span class="text-2xl font-semibold text-primary mt-1" id="acc-detail-income">€0,00</span>
-              <span class="text-[10px] font-mono mt-1.5" id="acc-detail-income-compare">+0.0% vs mes anterior</span>
+            <div class="p-2.5 rounded-xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between">
+              <span class="text-[10px] font-mono text-on-surface-variant uppercase">Ingresos del Mes</span>
+              <span class="text-lg font-semibold text-primary mt-0.5" id="acc-detail-income">€0,00</span>
+              <span class="text-[9px] font-mono mt-0.5 truncate" id="acc-detail-income-compare">+0.0% vs mes anterior</span>
             </div>
 
-            <div class="p-4 rounded-xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between">
-              <span class="text-[11px] font-mono text-on-surface-variant uppercase">Gastos del Mes</span>
-              <span class="text-2xl font-semibold text-error mt-1" id="acc-detail-expense">€0,00</span>
-              <span class="text-[10px] font-mono mt-1.5" id="acc-detail-expense-compare">-0.0% vs mes anterior</span>
+            <div class="p-2.5 rounded-xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between">
+              <span class="text-[10px] font-mono text-on-surface-variant uppercase">Gastos del Mes</span>
+              <span class="text-lg font-semibold text-error mt-0.5" id="acc-detail-expense">€0,00</span>
+              <span class="text-[9px] font-mono mt-0.5 truncate" id="acc-detail-expense-compare">-0.0% vs mes anterior</span>
             </div>
 
-            <div class="p-4 rounded-xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between">
-              <span class="text-[11px] font-mono text-on-surface-variant uppercase">Ahorro Neto Cuenta</span>
-              <span class="text-2xl font-semibold text-on-surface mt-1" id="acc-detail-net-savings">€0,00</span>
-              <span class="text-[10px] font-mono text-secondary mt-1.5">Flujo de caja mensual</span>
+            <div class="p-2.5 rounded-xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between">
+              <span class="text-[10px] font-mono text-on-surface-variant uppercase">Ahorro Neto Cuenta</span>
+              <span class="text-lg font-semibold text-on-surface mt-0.5" id="acc-detail-net-savings">€0,00</span>
+              <span class="text-[9px] font-mono text-secondary mt-0.5">Flujo mensual</span>
             </div>
           </div>
 
-          <!-- PANEL DE AUDITORÍA FORENSE & CONSEJOS CON IA LOCAL -->
-          <div id="acc-detail-ai-panel" class="hidden bg-gradient-to-r from-primary/10 via-surface-container-low to-secondary/10 border border-primary/30 rounded-2xl p-5 shadow-sm flex flex-col gap-3 transition-all">
-            <div class="flex items-center justify-between border-b border-outline-variant/40 pb-3">
-              <div class="flex items-center gap-2.5">
-                <div class="w-8 h-8 rounded-xl bg-primary/20 text-primary flex items-center justify-center shrink-0 border border-primary/30">
-                  <span class="material-symbols-outlined text-[18px]">psychology</span>
-                </div>
-                <div>
-                  <div class="flex items-center gap-2">
-                    <h3 class="text-sm font-bold text-on-surface">Auditoría Financiera de la Cuenta</h3>
-                    <span class="text-[9px] font-mono text-primary bg-primary/10 px-2 py-0.5 rounded-full border border-primary/20 font-semibold">AURA-FINANCE:8B • LOCAL</span>
-                  </div>
-                  <p class="text-[11px] text-on-surface-variant">Diagnóstico de liquidez, ritmo de gasto, fugas y 3 consejos estratégicos en tiempo real.</p>
-                </div>
+          <!-- PANEL DE AUDITORÍA FORENSE & CONSEJOS CON IA LOCAL (Si se activa) -->
+          <div id="acc-detail-ai-panel" class="hidden bg-gradient-to-r from-primary/10 via-surface-container-low to-secondary/10 border border-primary/30 rounded-2xl p-3 shadow-sm flex flex-col gap-2 shrink-0 transition-all max-h-48 overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-outline-variant/40 pb-2">
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-[16px] text-primary">psychology</span>
+                <h3 class="text-xs font-bold text-on-surface">Auditoría IA de la Cuenta</h3>
               </div>
               <div class="flex items-center gap-2">
-                <button onclick="askChatAboutActiveAccount()" class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high border border-outline-variant/60 text-[11px] font-medium text-on-surface transition-all cursor-pointer" title="Profundizar y chatear con Aura sobre esta cuenta">
-                  <span class="material-symbols-outlined text-[14px] text-secondary">chat</span>
-                  <span>Consultar en Chat</span>
-                </button>
-                <button onclick="auditActiveAccountWithAI(true)" class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary/20 hover:bg-primary/30 border border-primary/30 text-[11px] font-semibold text-primary transition-all cursor-pointer" title="Regenerar análisis con datos frescos">
-                  <span class="material-symbols-outlined text-[14px]">refresh</span>
-                  <span>Regenerar</span>
-                </button>
-                <button onclick="closeAccountAiPanel()" class="p-1 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-all cursor-pointer">
-                  <span class="material-symbols-outlined text-[16px]">close</span>
+                <button onclick="askChatAboutActiveAccount()" class="text-[10px] font-medium text-secondary hover:underline cursor-pointer">Consultar en Chat</button>
+                <button onclick="closeAccountAiPanel()" class="p-1 rounded text-on-surface-variant hover:text-on-surface cursor-pointer">
+                  <span class="material-symbols-outlined text-[14px]">close</span>
                 </button>
               </div>
             </div>
+            <div id="acc-detail-ai-content" class="text-xs leading-relaxed text-on-surface"></div>
+          </div>
+
+          <!-- GRÁFICA DE EVOLUCIÓN TEMPORAL DE LA CUENTA (AMARILLO: PROPORCIÓN 58% DEL ESPACIO) -->
+          <div id="acc-detail-chart-wrapper" class="flex-[58] min-h-0 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-3 flex flex-col overflow-hidden shadow-sm">
+            <div class="flex items-center justify-between shrink-0 mb-1">
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-secondary text-[16px]">trending_up</span>
+                <h3 class="text-xs font-semibold text-on-surface">Historial de Saldo y Flujos</h3>
+              </div>
+              <div class="flex items-center gap-1 bg-surface-container p-0.5 rounded-lg border border-outline-variant/50 text-[10px]" id="account-chart-pills">
+                <button class="px-2 py-0.5 rounded font-medium bg-primary/20 text-primary cursor-pointer" data-view="daily" onclick="switchAccountTimelineView('daily')">Día</button>
+                <button class="px-2 py-0.5 rounded font-medium text-on-surface-variant hover:text-on-surface cursor-pointer" data-view="monthly" onclick="switchAccountTimelineView('monthly')">Mes</button>
+                <button class="px-2 py-0.5 rounded font-medium text-on-surface-variant hover:text-on-surface cursor-pointer" data-view="annual" onclick="switchAccountTimelineView('annual')">Año</button>
+              </div>
+            </div>
+            <div class="w-full flex-1 min-h-0 relative">
+              <canvas id="accountTimelineChart" class="w-full h-full"></canvas>
+            </div>
+          </div>
+
+          <!-- 3 PANELES INFERIORES: GASTOS + INGRESOS + MOVIMIENTOS (ROJO: PROPORCIÓN 42% DEL ESPACIO) -->
+          <div class="flex-[42] min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden">
             
-            <!-- Contenedor del contenido (cargando o Markdown generado) -->
-            <div id="acc-detail-ai-content" class="text-xs leading-relaxed text-on-surface">
-              <!-- Renderizado dinámicamente -->
-            </div>
-          </div>
-
-          <!-- GRÁFICA DE EVOLUCIÓN TEMPORAL DE LA CUENTA -->
-          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
-            <div class="flex items-center justify-between">
-              <div class="flex flex-col">
-                <span class="text-xs font-mono uppercase tracking-wider text-on-surface-variant">Líneas de Tendencia de la Cuenta</span>
-                <h3 class="text-base font-semibold text-on-surface">Historial de Saldo y Flujos</h3>
+            <!-- PANEL 1: DESGLOSE DE GASTOS (ROJO, col-span-3) -->
+            <div class="lg:col-span-3 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-3 shadow-sm flex flex-col justify-between overflow-hidden h-full">
+              <div class="flex items-center justify-between shrink-0 border-b border-outline-variant/30 pb-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-error text-[15px]">north_east</span>
+                  <h3 class="text-xs font-bold text-on-surface">Gastos</h3>
+                </div>
+                <!-- Toggle Mes actual / Total Histórico -->
+                <div class="flex items-center gap-1 bg-surface-container p-0.5 rounded-lg border border-outline-variant/50 text-[10px]" id="acc-exp-period-pills">
+                  <button type="button" class="px-1.5 py-0.5 rounded font-medium bg-error/20 text-error cursor-pointer" data-period="month" onclick="switchAccountExpensePeriod('month')">Mes</button>
+                  <button type="button" class="px-1.5 py-0.5 rounded font-medium text-on-surface-variant hover:text-on-surface cursor-pointer" data-period="total" onclick="switchAccountExpensePeriod('total')">Total</button>
+                </div>
               </div>
-              <div class="flex items-center gap-1 bg-surface-container p-1 rounded-xl border border-outline-variant/50 text-xs" id="account-chart-pills">
-                <button class="px-2.5 py-1 rounded-lg font-medium bg-primary/20 text-primary" data-view="daily" onclick="switchAccountTimelineView('daily')">Día</button>
-                <button class="px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface" data-view="monthly" onclick="switchAccountTimelineView('monthly')">Mes</button>
-                <button class="px-2.5 py-1 rounded-lg font-medium text-on-surface-variant hover:text-on-surface" data-view="annual" onclick="switchAccountTimelineView('annual')">Año</button>
+              <div class="flex items-center justify-between text-[11px] font-mono px-0.5 shrink-0 my-1">
+                <span class="text-on-surface-variant">Total:</span>
+                <span class="font-bold text-error" id="acc-detail-exp-total-badge">€0,00</span>
               </div>
-            </div>
-            <div class="w-full h-56 relative">
-              <canvas id="accountTimelineChart"></canvas>
-            </div>
-          </div>
-
-          <!-- FILA INFERIOR: GASTOS DE LA CUENTA + MOVIMIENTOS EXCLUSIVOS -->
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <!-- Desglose categorías de la cuenta -->
-            <div class="lg:col-span-4 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
-              <h3 class="text-base font-semibold text-on-surface">Desglose de Gastos</h3>
-              <div class="flex flex-col gap-2 max-h-64 overflow-y-auto" id="acc-detail-categories-list">
-                <!-- Renderizado dinámicamente -->
+              <div class="flex flex-col gap-1.5 flex-1 min-h-0 overflow-y-auto pr-1" id="acc-detail-categories-list">
+                <!-- Renderizado dinámicamente con barras rojas -->
               </div>
             </div>
 
-            <!-- Movimientos de esta cuenta -->
-            <div class="lg:col-span-8 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
-              <h3 class="text-base font-semibold text-on-surface">Movimientos de esta Cuenta</h3>
-              <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm">
-                  <thead class="text-[11px] font-mono uppercase tracking-wider text-on-surface-variant border-b border-outline-variant/60 bg-surface-container-lowest/60">
+            <!-- PANEL 2: DESGLOSE DE INGRESOS (VERDE, col-span-3) -->
+            <div class="lg:col-span-3 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-3 shadow-sm flex flex-col justify-between overflow-hidden h-full">
+              <div class="flex items-center justify-between shrink-0 border-b border-outline-variant/30 pb-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-primary text-[15px]">south_west</span>
+                  <h3 class="text-xs font-bold text-on-surface">Ingresos</h3>
+                </div>
+                <!-- Toggle Mes actual / Total Histórico -->
+                <div class="flex items-center gap-1 bg-surface-container p-0.5 rounded-lg border border-outline-variant/50 text-[10px]" id="acc-inc-period-pills">
+                  <button type="button" class="px-1.5 py-0.5 rounded font-medium bg-primary/20 text-primary cursor-pointer" data-period="month" onclick="switchAccountIncomePeriod('month')">Mes</button>
+                  <button type="button" class="px-1.5 py-0.5 rounded font-medium text-on-surface-variant hover:text-on-surface cursor-pointer" data-period="total" onclick="switchAccountIncomePeriod('total')">Total</button>
+                </div>
+              </div>
+              <div class="flex items-center justify-between text-[11px] font-mono px-0.5 shrink-0 my-1">
+                <span class="text-on-surface-variant">Total:</span>
+                <span class="font-bold text-primary" id="acc-detail-inc-total-badge">€0,00</span>
+              </div>
+              <div class="flex flex-col gap-1.5 flex-1 min-h-0 overflow-y-auto pr-1" id="acc-detail-income-categories-list">
+                <!-- Renderizado dinámicamente con barras verdes -->
+              </div>
+            </div>
+
+            <!-- PANEL 3: MOVIMIENTOS DE LA CUENTA (col-span-6) -->
+            <div class="lg:col-span-6 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-3 shadow-sm flex flex-col justify-between overflow-hidden h-full">
+              <div class="flex items-center justify-between gap-2 shrink-0 border-b border-outline-variant/30 pb-1 flex-wrap">
+                <div class="flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-secondary text-[15px]">receipt_long</span>
+                  <h3 class="text-xs font-bold text-on-surface">Movimientos</h3>
+                </div>
+                
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <!-- Filtros: Todos / Gastos / Ingresos / Traspasos -->
+                  <div class="flex items-center gap-0.5 bg-surface-container p-0.5 rounded-lg border border-outline-variant/50 text-[10px]" id="acc-tx-filter-pills">
+                    <button type="button" class="px-2 py-0.5 rounded font-medium bg-primary/20 text-primary cursor-pointer" data-filter="all" onclick="filterAccountTransactions('all')">Todos</button>
+                    <button type="button" class="px-2 py-0.5 rounded font-medium text-on-surface-variant hover:text-on-surface cursor-pointer" data-filter="expense" onclick="filterAccountTransactions('expense')">Gastos</button>
+                    <button type="button" class="px-2 py-0.5 rounded font-medium text-on-surface-variant hover:text-on-surface cursor-pointer" data-filter="income" onclick="filterAccountTransactions('income')">Ingresos</button>
+                    <button type="button" class="px-2 py-0.5 rounded font-medium text-on-surface-variant hover:text-on-surface cursor-pointer" data-filter="transfer" onclick="filterAccountTransactions('transfer')">Traspasos</button>
+                  </div>
+
+                  <!-- Buscador de concepto -->
+                  <input type="text" id="acc-tx-search-input" placeholder="Buscar..." oninput="filterAccountTransactions()" class="bg-surface-container border border-outline-variant/50 rounded-lg px-2 py-0.5 text-[11px] text-on-surface focus:outline-none focus:border-primary w-24"/>
+                </div>
+              </div>
+
+              <!-- Tabla con scroll interno y cabecera pegada -->
+              <div class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden border border-outline-variant/30 rounded-xl bg-surface-container-lowest/30">
+                <table class="w-full text-left text-xs table-fixed">
+                  <thead class="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant border-b border-outline-variant/60 bg-surface-container-lowest/90 sticky top-0 z-10 backdrop-blur-sm">
                     <tr>
-                      <th class="py-2.5 px-3 min-w-[150px]">Concepto</th>
-                      <th class="py-2.5 px-3 w-32 whitespace-nowrap">Categoría</th>
-                      <th class="py-2.5 px-3 w-24 text-center whitespace-nowrap">Fecha</th>
-                      <th class="py-2.5 px-3 w-32 text-right whitespace-nowrap">Importe</th>
-                      <th class="py-2.5 px-2 w-12 text-center whitespace-nowrap">Acción</th>
+                      <th class="py-2 px-2.5 w-[42%]">Concepto</th>
+                      <th class="py-2 px-2 w-[22%] text-left whitespace-nowrap">Categoría</th>
+                      <th class="py-2 px-1 w-[16%] text-center whitespace-nowrap">Fecha</th>
+                      <th class="py-2 px-2 w-[20%] text-right whitespace-nowrap">Importe</th>
                     </tr>
                   </thead>
-                  <tbody class="divide-y divide-outline-variant/40" id="acc-detail-tx-body">
+                  <tbody class="divide-y divide-outline-variant/30" id="acc-detail-tx-body">
                     <!-- Renderizado dinámicamente -->
                   </tbody>
                 </table>
               </div>
-              <!-- Pie compacto: Muestra solo los últimos movimientos para no hacer scroll -->
-              <div id="acc-detail-tx-footer" class="flex items-center justify-between pt-2 border-t border-outline-variant/30 text-[11px] font-mono text-on-surface-variant">
+
+              <!-- Pie de tabla: Contador y botón Ver Todos (Modal) -->
+              <div id="acc-detail-tx-footer" class="flex items-center justify-between pt-1 border-t border-outline-variant/30 text-[10px] font-mono text-on-surface-variant shrink-0">
                 <span id="acc-detail-tx-count">Últimos movimientos</span>
                 <button type="button" id="btn-open-acc-all-txs" class="hover:text-primary transition-colors cursor-pointer text-xs font-medium text-primary flex items-center gap-1">
                   <span>Ver todos</span>
-                  <span class="material-symbols-outlined text-[14px]">open_in_new</span>
+                  <span class="material-symbols-outlined text-[13px]">open_in_new</span>
                 </button>
               </div>
             </div>
+
           </div>
         </div>
       </section>
@@ -1827,9 +1883,9 @@
                 <button onclick="sendSimChatMessage('housing', '¿En qué año se amortizan la entrada y el ITP frente a alquilar?')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Punto de amortización</button>
               </div>
 
-              <form onsubmit="event.preventDefault(); sendSimChatMessage('housing')" class="flex items-center gap-1.5">
-                <input type="text" id="sim-ai-chat-input-housing" placeholder="Escribe tu consulta o pide a la IA calibrar los valores..." class="flex-1 min-w-0 bg-surface-container text-xs px-3 py-2 rounded-xl border border-outline-variant/60 text-on-surface focus:outline-none focus:border-secondary transition-all">
-                <button type="submit" class="p-2 bg-secondary text-on-secondary rounded-xl hover:opacity-90 transition-opacity shrink-0 cursor-pointer shadow-sm">
+              <form onsubmit="event.preventDefault(); sendSimChatMessage('housing')" class="flex items-end gap-1.5">
+                <textarea id="sim-ai-chat-input-housing" rows="1" placeholder="Escribe tu consulta o pide a la IA calibrar los valores..." oninput="this.style.height='auto'; this.style.height=Math.min(this.scrollHeight, 120)+'px'" onkeydown="if(event.key==='Enter' && !event.shiftKey){ event.preventDefault(); sendSimChatMessage('housing'); }" class="flex-1 min-w-0 bg-surface-container text-xs px-3 py-2 rounded-xl border border-outline-variant/60 text-on-surface focus:outline-none focus:border-secondary transition-all resize-none max-h-[120px] overflow-y-auto leading-relaxed my-auto"></textarea>
+                <button type="submit" class="p-2 bg-secondary text-on-secondary rounded-xl hover:opacity-90 transition-opacity shrink-0 cursor-pointer shadow-sm mb-0.5">
                   <span class="material-symbols-outlined text-[16px]">send</span>
                 </button>
               </form>
@@ -2029,9 +2085,9 @@
                 <button onclick="sendSimChatMessage('car', '¿En qué año empieza a ser más barata la compra que el renting?')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Cruce Compra vs Renting</button>
               </div>
 
-              <form onsubmit="event.preventDefault(); sendSimChatMessage('car')" class="flex items-center gap-1.5">
-                <input type="text" id="sim-ai-chat-input-car" placeholder="Pregunta sobre financiación, entrada, cuota final o renting..." class="flex-1 min-w-0 bg-surface-container text-xs px-3 py-2 rounded-xl border border-outline-variant/60 text-on-surface focus:outline-none focus:border-secondary transition-all">
-                <button type="submit" class="p-2 bg-secondary text-on-secondary rounded-xl hover:opacity-90 transition-opacity shrink-0 cursor-pointer shadow-sm">
+              <form onsubmit="event.preventDefault(); sendSimChatMessage('car')" class="flex items-end gap-1.5">
+                <textarea id="sim-ai-chat-input-car" rows="1" placeholder="Pregunta sobre financiación, entrada, cuota final o renting..." oninput="this.style.height='auto'; this.style.height=Math.min(this.scrollHeight, 120)+'px'" onkeydown="if(event.key==='Enter' && !event.shiftKey){ event.preventDefault(); sendSimChatMessage('car'); }" class="flex-1 min-w-0 bg-surface-container text-xs px-3 py-2 rounded-xl border border-outline-variant/60 text-on-surface focus:outline-none focus:border-secondary transition-all resize-none max-h-[120px] overflow-y-auto leading-relaxed my-auto"></textarea>
+                <button type="submit" class="p-2 bg-secondary text-on-secondary rounded-xl hover:opacity-90 transition-opacity shrink-0 cursor-pointer shadow-sm mb-0.5">
                   <span class="material-symbols-outlined text-[16px]">send</span>
                 </button>
               </form>
@@ -2175,9 +2231,9 @@
                 <button onclick="sendSimChatMessage('travel', 'Recomienda métodos para reservar y no tocar el dinero antes de tiempo')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Estrategia de hucha</button>
               </div>
 
-              <form onsubmit="event.preventDefault(); sendSimChatMessage('travel')" class="flex items-center gap-1.5">
-                <input type="text" id="sim-ai-chat-input-travel" placeholder="Consulta sobre plazos, capacidad de ahorro o calibración..." class="flex-1 min-w-0 bg-surface-container text-xs px-3 py-2 rounded-xl border border-outline-variant/60 text-on-surface focus:outline-none focus:border-secondary transition-all">
-                <button type="submit" class="p-2 bg-secondary text-on-secondary rounded-xl hover:opacity-90 transition-opacity shrink-0 cursor-pointer shadow-sm">
+              <form onsubmit="event.preventDefault(); sendSimChatMessage('travel')" class="flex items-end gap-1.5">
+                <textarea id="sim-ai-chat-input-travel" rows="1" placeholder="Consulta sobre plazos, capacidad de ahorro o calibración..." oninput="this.style.height='auto'; this.style.height=Math.min(this.scrollHeight, 120)+'px'" onkeydown="if(event.key==='Enter' && !event.shiftKey){ event.preventDefault(); sendSimChatMessage('travel'); }" class="flex-1 min-w-0 bg-surface-container text-xs px-3 py-2 rounded-xl border border-outline-variant/60 text-on-surface focus:outline-none focus:border-secondary transition-all resize-none max-h-[120px] overflow-y-auto leading-relaxed my-auto"></textarea>
+                <button type="submit" class="p-2 bg-secondary text-on-secondary rounded-xl hover:opacity-90 transition-opacity shrink-0 cursor-pointer shadow-sm mb-0.5">
                   <span class="material-symbols-outlined text-[16px]">send</span>
                 </button>
               </form>
@@ -2320,9 +2376,9 @@
                 <button onclick="sendSimChatMessage('invest', '¿Qué drawdowns máximos debo tolerar psicológicamente en una cartera 100% RV?')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Drawdowns esperados</button>
               </div>
 
-              <form onsubmit="event.preventDefault(); sendSimChatMessage('invest')" class="flex items-center gap-1.5">
-                <input type="text" id="sim-ai-chat-input-invest" placeholder="Pregunta sobre rebalanceo, clases de activos o calibración..." class="flex-1 min-w-0 bg-surface-container text-xs px-3 py-2 rounded-xl border border-outline-variant/60 text-on-surface focus:outline-none focus:border-secondary transition-all">
-                <button type="submit" class="p-2 bg-secondary text-on-secondary rounded-xl hover:opacity-90 transition-opacity shrink-0 cursor-pointer shadow-sm">
+              <form onsubmit="event.preventDefault(); sendSimChatMessage('invest')" class="flex items-end gap-1.5">
+                <textarea id="sim-ai-chat-input-invest" rows="1" placeholder="Pregunta sobre rebalanceo, clases de activos o calibración..." oninput="this.style.height='auto'; this.style.height=Math.min(this.scrollHeight, 120)+'px'" onkeydown="if(event.key==='Enter' && !event.shiftKey){ event.preventDefault(); sendSimChatMessage('invest'); }" class="flex-1 min-w-0 bg-surface-container text-xs px-3 py-2 rounded-xl border border-outline-variant/60 text-on-surface focus:outline-none focus:border-secondary transition-all resize-none max-h-[120px] overflow-y-auto leading-relaxed my-auto"></textarea>
+                <button type="submit" class="p-2 bg-secondary text-on-secondary rounded-xl hover:opacity-90 transition-opacity shrink-0 cursor-pointer shadow-sm mb-0.5">
                   <span class="material-symbols-outlined text-[16px]">send</span>
                 </button>
               </form>
@@ -2492,9 +2548,9 @@
                 <button onclick="sendSimChatMessage('irpf', '¿Qué retención mensual me debería aplicar la empresa en mi nómina?')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Retención Nómina</button>
               </div>
 
-              <form onsubmit="event.preventDefault(); sendSimChatMessage('irpf')" class="flex items-center gap-1.5">
-                <input type="text" id="sim-ai-chat-input-irpf" placeholder="Pregunta sobre tramos autonómicos, optimización fiscal, modelo 145..." class="flex-1 min-w-0 bg-surface-container text-xs px-3 py-2 rounded-xl border border-outline-variant/60 text-on-surface focus:outline-none focus:border-secondary transition-all">
-                <button type="submit" class="p-2 bg-secondary text-on-secondary rounded-xl hover:opacity-90 transition-opacity shrink-0 cursor-pointer shadow-sm">
+              <form onsubmit="event.preventDefault(); sendSimChatMessage('irpf')" class="flex items-end gap-1.5">
+                <textarea id="sim-ai-chat-input-irpf" rows="1" placeholder="Pregunta sobre tramos autonómicos, optimización fiscal, modelo 145..." oninput="this.style.height='auto'; this.style.height=Math.min(this.scrollHeight, 120)+'px'" onkeydown="if(event.key==='Enter' && !event.shiftKey){ event.preventDefault(); sendSimChatMessage('irpf'); }" class="flex-1 min-w-0 bg-surface-container text-xs px-3 py-2 rounded-xl border border-outline-variant/60 text-on-surface focus:outline-none focus:border-secondary transition-all resize-none max-h-[120px] overflow-y-auto leading-relaxed my-auto"></textarea>
+                <button type="submit" class="p-2 bg-secondary text-on-secondary rounded-xl hover:opacity-90 transition-opacity shrink-0 cursor-pointer shadow-sm mb-0.5">
                   <span class="material-symbols-outlined text-[16px]">send</span>
                 </button>
               </form>
@@ -2508,80 +2564,85 @@
       <!-- ========================================== -->
       <!-- TAB: NOTICIAS & MACRO (SEMANARIO INVERSIÓN) -->
       <!-- ========================================== -->
-      <section id="tab-noticias" class="tab-content flex flex-col gap-5 hidden">
+      <!-- TAB: NOTICIAS & MACRO (SEMANARIO INVERSIÓN) -->
+      <!-- ========================================== -->
+      <section id="tab-noticias" class="tab-content flex-1 h-full min-h-0 overflow-hidden flex flex-col gap-2.5 hidden">
         <!-- Cabecera de Noticias y Pulso Macro -->
-        <div class="flex flex-col md:flex-row md:items-center justify-between bg-surface-container-low p-4 rounded-2xl border border-outline-variant/60 gap-4 shadow-sm">
-          <div class="flex flex-col gap-1">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between bg-surface-container-low px-4 py-2.5 rounded-2xl border border-outline-variant/60 gap-2 shrink-0 shadow-sm">
+          <div class="flex flex-col">
             <div class="flex items-center gap-2">
-              <span class="text-[10px] font-mono uppercase tracking-wider text-amber-400 bg-amber-400/10 px-2.5 py-0.5 rounded-full border border-amber-400/25">Semanario Macroeconómico & Mercados</span>
+              <span class="text-[9px] font-mono uppercase tracking-wider text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-full border border-amber-400/25">Semanario Macroeconómico & Mercados</span>
               <span class="text-xs font-mono text-on-surface-variant" id="news-week-badge">Semana en Curso</span>
             </div>
-            <h2 class="text-lg font-bold text-on-surface">Pulso Semanal de Inversión & Mercados Globales</h2>
-            <p class="text-xs text-on-surface-variant">Monitoreo de bancos centrales (BCE/Fed), semiconductores (SMH/EUV/DRAM), ETFs globales (VWCE) y novedades fiscales.</p>
+            <h2 class="text-base font-bold text-on-surface">Pulso Semanal de Inversión & Mercados Globales</h2>
           </div>
 
-          <div class="flex items-center gap-2.5 flex-wrap shrink-0">
-            <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-container border border-outline-variant/50">
+          <div class="flex items-center gap-2 flex-wrap shrink-0">
+            <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-surface-container border border-outline-variant/50">
               <span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
               <span class="text-xs font-mono text-on-surface" id="news-macro-sentiment">Greed: 64 • VIX: 14.8</span>
             </div>
-            <button onclick="synthesizeWeeklyNewsImpactWithAI()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 text-on-primary font-semibold text-xs shadow-md hover:brightness-110 active:scale-95 transition-all cursor-pointer">
-              <span class="material-symbols-outlined text-[16px]">psychology</span>
+            <button onclick="synthesizeWeeklyNewsImpactWithAI()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 text-on-primary font-semibold text-xs shadow-md hover:brightness-110 active:scale-95 transition-all cursor-pointer">
+              <span class="material-symbols-outlined text-[15px]">psychology</span>
               <span>Impacto en Mi Cartera con IA</span>
             </button>
           </div>
         </div>
 
-        <!-- SUITE TRADINGVIEW: TIMELINE DE NOTICIAS EN VIVO Y CALENDARIO ECONÓMICO -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- SUITE TRADINGVIEW: TIMELINE DE NOTICIAS EN VIVO Y CALENDARIO ECONÓMICO (RECUADROS AMARILLOS) -->
+        <div id="tradingview-suite-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-3 shrink-0">
           <!-- Live Timeline Widget de TradingView -->
-          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col gap-2.5">
+          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-2.5 shadow-sm flex flex-col gap-1">
             <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-primary text-[18px]">feed</span>
+              <div class="flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-primary text-[15px]">feed</span>
                 <h3 class="text-xs font-semibold text-on-surface">Titulares en Tiempo Real (TradingView Live News)</h3>
               </div>
               <span class="text-[9px] font-mono text-primary bg-primary/10 px-2 py-0.5 rounded border border-primary/20">Streaming</span>
             </div>
-            <div class="w-full h-[360px] rounded-xl overflow-hidden border border-outline-variant/40 bg-surface-container-lowest" id="tv_news_timeline_container">
+            <div class="w-full h-[260px] rounded-xl overflow-hidden border border-outline-variant/40 bg-surface-container-lowest relative z-0" id="tv_news_timeline_container">
               <!-- Renderizado dinámico -->
             </div>
           </div>
 
           <!-- Calendario Económico de TradingView -->
-          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col gap-2.5">
+          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-2.5 shadow-sm flex flex-col gap-1">
             <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-secondary text-[18px]">calendar_month</span>
+              <div class="flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-secondary text-[15px]">calendar_month</span>
                 <h3 class="text-xs font-semibold text-on-surface">Calendario Económico & Bancos Centrales</h3>
               </div>
               <span class="text-[9px] font-mono text-secondary bg-secondary/10 px-2 py-0.5 rounded border border-secondary/20">BCE / Fed / IPC</span>
             </div>
-            <div class="w-full h-[360px] rounded-xl overflow-hidden border border-outline-variant/40 bg-surface-container-lowest" id="tv_economic_calendar_container">
+            <div class="w-full h-[260px] rounded-xl overflow-hidden border border-outline-variant/40 bg-surface-container-lowest relative z-0" id="tv_economic_calendar_container">
               <!-- Renderizado dinámico -->
             </div>
           </div>
         </div>
 
-        <!-- DOSSIER SEMANAL: NOTICIAS DESTACADAS Y ANÁLISIS DE ACTIVOS -->
-        <div class="flex flex-col gap-3">
-          <div class="flex items-center justify-between">
+        <!-- DOSSIER SEMANAL: ANÁLISIS DE ACTIVOS COMPLETOS -->
+        <div class="flex-1 min-h-0 flex flex-col gap-1.5 overflow-hidden">
+          <div class="flex items-center justify-between shrink-0">
             <div class="flex items-center gap-2">
-              <span class="material-symbols-outlined text-amber-400 text-[20px]">bookmarks</span>
-              <h3 class="text-sm font-bold text-on-surface">Dossier Semanal para tu Cartera</h3>
+              <span class="material-symbols-outlined text-amber-400 text-[18px]">bookmarks</span>
+              <h3 class="text-xs font-bold text-on-surface">Dossier Semanal para tu Cartera</h3>
+              <span class="text-[10px] font-mono text-on-surface-variant bg-surface-container px-2 py-0.5 rounded-full border border-outline-variant/40">6 análisis curados</span>
             </div>
-            <span class="text-xs font-mono text-on-surface-variant">5 análisis curados por Aura Finance</span>
+            <button onclick="openFullWeeklyNewsModal()" class="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/60 text-xs font-medium text-primary transition-all cursor-pointer shadow-sm" title="Abrir dossier completo en ventana ampliada">
+              <span class="material-symbols-outlined text-[15px]">auto_stories</span>
+              <span>Ver dossier completo</span>
+            </button>
           </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="weekly-news-cards-container">
-            <!-- Renderizado dinámicamente -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 flex-1 min-h-0 overflow-y-auto pr-1" id="weekly-news-cards-container">
+            <!-- Renderizado dinámicamente con 6 análisis que completan todo el espacio inferior -->
           </div>
         </div>
       </section>
       <!-- ========================================== -->
-      <section id="tab-chat" class="tab-content flex gap-4 hidden h-full">
+      <section id="tab-chat" class="tab-content flex gap-4 hidden h-full min-w-0 min-h-0 overflow-hidden">
         <!-- Columna Principal de Chat -->
-        <div class="flex-1 flex flex-col gap-3 h-full">
+        <div class="flex-1 flex flex-col gap-3 h-full min-w-0 min-h-0 overflow-hidden">
           <!-- Barra Superior del Chat (ICONO + NOMBRE CHAT EDITABLE) -->
           <div class="p-3 rounded-2xl bg-surface-container-low border border-outline-variant/60 flex items-center justify-between">
             <div class="flex items-center gap-2.5">
@@ -2653,8 +2714,8 @@
               </button>
 
               <!-- Textarea centrado -->
-              <div class="flex-1 flex items-center">
-                <textarea id="chat-input" placeholder="Consulta a tu contable o broker personal (Shift+Enter para salto de línea)..." rows="1" class="w-full bg-transparent resize-none border-none outline-none text-sm text-on-surface placeholder:text-on-surface-variant/60 focus:ring-0 p-1.5 leading-normal my-auto"></textarea>
+              <div class="flex-1 flex items-center min-w-0">
+                <textarea id="chat-input" placeholder="Consulta a tu contable o broker personal (Shift+Enter para salto de línea)..." rows="1" class="w-full min-w-0 bg-transparent resize-none border-none outline-none text-sm text-on-surface placeholder:text-on-surface-variant/60 focus:ring-0 p-1.5 leading-normal my-auto"></textarea>
               </div>
 
               <button id="btn-chat-send" onclick="sendMessage()" class="flex items-center justify-center w-10 h-10 rounded-xl bg-primary text-on-primary hover:bg-primary/90 transition-transform active:scale-95 shadow-[0_0_15px_rgba(78,222,163,0.3)] shrink-0">
@@ -5553,9 +5614,35 @@
     </div>
   </div>
 
+  <!-- MODAL: DOSSIER SEMANAL COMPLETO DE NOTICIAS (POPUP CON SCROLL INTERNO) -->
+  <div id="modal-weekly-news-full" class="fixed inset-0 bg-[#090d16]/95 z-[100] hidden flex items-center justify-center p-4">
+    <div class="bg-surface-container-low border border-outline-variant/60 rounded-3xl w-full max-w-4xl max-h-[88vh] flex flex-col shadow-2xl overflow-hidden animate-scale-in">
+      <!-- Cabecera del modal -->
+      <div class="flex items-center justify-between p-4 px-6 border-b border-outline-variant/30 shrink-0 bg-surface-container-low">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center text-amber-400 shrink-0">
+            <span class="material-symbols-outlined text-[20px]">auto_stories</span>
+          </div>
+          <div>
+            <h3 class="text-sm font-bold text-on-surface">Dossier Semanal Completo • Monitoreo de Mercados</h3>
+            <span class="text-[11px] text-on-surface-variant font-mono" id="modal-news-full-count">5 análisis curados por Aura Finance</span>
+          </div>
+        </div>
+        <button onclick="closeFullWeeklyNewsModal()" class="p-1.5 text-on-surface-variant hover:text-on-surface rounded-xl hover:bg-surface-container transition-colors cursor-pointer" title="Cerrar ventana">
+          <span class="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </div>
+
+      <!-- Contenedor con scroll interno para todos los análisis -->
+      <div class="flex-1 min-h-0 overflow-y-auto p-6 space-y-4" id="modal-weekly-news-articles-container">
+        <!-- Renderizado dinámicamente con todos los artículos completos -->
+      </div>
+    </div>
+  </div>
+
   <!-- JAVASCRIPT PRINCIPAL (ES MODULES) -->
-  <script type="module" src="/js/modules/backups.js?v=5"></script>
-  <script type="module" src="/js/modules/cashflow.js?v=5"></script>
-  <script type="module" src="/js/app.js?v=5"></script>
+  <script type="module" src="/js/modules/backups.js?v=21"></script>
+  <script type="module" src="/js/modules/cashflow.js?v=21"></script>
+  <script type="module" src="/js/app.js?v=21"></script>
 </body>
 </html>

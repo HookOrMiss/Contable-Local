@@ -118,6 +118,61 @@ function renderAccounts(accounts) {
   });
 }
 
+// Render Tarjetas de Objetivos Financieros (Zona Verde en Resumen de Cuentas)
+function renderAccountGoals(goals) {
+  const container = document.getElementById('accounts-goals-cards-container');
+  if (!container) return;
+  container.innerHTML = '';
+
+  const activeGoals = (goals || []).filter(g => g.status !== 'completed');
+
+  if (activeGoals.length === 0) {
+    container.innerHTML = `
+      <div class="col-span-3 p-2.5 text-center rounded-xl bg-surface-container border border-outline-variant/30 text-[11px] text-on-surface-variant flex items-center justify-center gap-2">
+        <span>No tienes metas de ahorro activas registradas.</span>
+        <button onclick="openCreateGoalModal()" class="text-primary font-semibold hover:underline cursor-pointer">Crear Objetivo</button>
+      </div>
+    `;
+    return;
+  }
+
+  activeGoals.forEach(g => {
+    const current = parseFloat(g.current_amount) || 0;
+    const target = parseFloat(g.target_amount) || 1;
+    const pct = Math.min(100, Math.round((current / target) * 100));
+    const card = document.createElement('div');
+    card.className = "relative overflow-hidden rounded-2xl bg-surface-container-low border border-outline-variant/50 p-2.5 flex flex-col justify-between hover:border-primary/40 transition-all shadow-sm cursor-pointer";
+    card.onclick = () => {
+      if (typeof window.openEditGoalModal === 'function') window.openEditGoalModal(g.id);
+    };
+    card.innerHTML = `
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="w-7 h-7 rounded-lg bg-primary/15 border border-primary/30 flex items-center justify-center text-primary shrink-0">
+            <span class="material-symbols-outlined text-[15px]">${escapeHtml(g.icon || 'savings')}</span>
+          </div>
+          <div class="min-w-0">
+            <h4 class="text-xs font-bold text-on-surface truncate" title="${escapeHtml(g.title)}">${escapeHtml(g.title)}</h4>
+            <span class="text-[9px] font-mono text-on-surface-variant truncate block">${g.target_date || 'En progreso'}</span>
+          </div>
+        </div>
+        <span class="text-[10px] font-mono font-bold text-primary shrink-0">${pct}%</span>
+      </div>
+
+      <div class="mt-2 space-y-1">
+        <div class="w-full bg-surface-container rounded-full h-1.5 overflow-hidden">
+          <div class="bg-primary h-1.5 rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+        </div>
+        <div class="flex justify-between text-[10px] font-mono text-on-surface-variant pt-0.5">
+          <span class="text-on-surface font-semibold">€${fmt(current)}</span>
+          <span>Meta: €${fmt(target)}</span>
+        </div>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
 // Render Desglose de Gastos e Ingresos por Categoría (Doble Rosco Chart.js)
 function renderCategoryExpenses(expenseCategories, incomeCategories) {
   if (expenseCategories) window.cachedCategoryExpenses = expenseCategories;
@@ -545,97 +600,250 @@ async function openAccountDetail(accountId) {
     if (typeof window.loadAccountTimelineChart === 'function') {
       window.loadAccountTimelineChart(window.accountTimelineCurrentView, accountId);
     }
+    setTimeout(() => {
+      if (window.accountChartInstance) window.accountChartInstance.resize();
+    }, 100);
 
-    // Desglose de gastos de esta cuenta
-    const catContainer = document.getElementById('acc-detail-categories-list');
-    if (catContainer) {
-      catContainer.innerHTML = '';
-      if (stats.categories.length === 0) {
-        catContainer.innerHTML = `<span class="text-xs text-on-surface-variant py-4 text-center">Sin gastos este mes.</span>`;
-      } else {
-        const totalExp = stats.categories.reduce((s, c) => s + c.total, 0) || 1;
-        stats.categories.forEach(c => {
-          const pct = ((c.total / totalExp) * 100).toFixed(0);
-          const row = document.createElement('div');
-          row.className = "flex justify-between items-center text-xs py-1.5 border-b border-outline-variant/30";
-          row.innerHTML = `
-            <span class="font-medium text-on-surface">${escapeHtml(c.category)}</span>
-            <div class="flex items-center gap-2 font-mono">
-              <span class="text-[10px] text-on-surface-variant">${pct}%</span>
-              <span class="font-semibold text-primary">€${fmt(c.total)}</span>
-            </div>
-          `;
-          catContainer.appendChild(row);
-        });
-      }
-    }
+    // Guardar estadísticas para interactividad reactiva
+    window.activeAccountStats = stats;
+    window.accExpPeriod = window.accExpPeriod || 'month';
+    window.accIncPeriod = window.accIncPeriod || 'month';
+    window.accTxFilter = window.accTxFilter || 'all';
 
-    // Movimientos de esta cuenta
-    const tbody = document.getElementById('acc-detail-tx-body');
-    const footerCount = document.getElementById('acc-detail-tx-count');
-    const footerBtn = document.getElementById('btn-open-acc-all-txs');
-    if (tbody) {
-      tbody.innerHTML = '';
-      if (!stats.transactions || stats.transactions.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-xs text-on-surface-variant">Sin movimientos registrados en esta cuenta.</td></tr>`;
-        if (footerCount) footerCount.innerText = '0 movimientos';
-        if (footerBtn) footerBtn.classList.add('hidden');
-      } else {
-        const MAX_DETAIL_RECENT = 8;
-        const totalAccTxs = stats.transactions.length;
-        const visibleDetailTxs = stats.transactions.slice(0, MAX_DETAIL_RECENT);
+    // Renderizar desglose de gastos en rojo
+    renderAccountDetailExpenses();
 
-        if (footerCount) {
-          if (totalAccTxs > MAX_DETAIL_RECENT) {
-            footerCount.innerText = `Mostrando los últimos ${visibleDetailTxs.length} de ${totalAccTxs} movimientos`;
-          } else {
-            footerCount.innerText = `${totalAccTxs} movimiento(s)`;
-          }
-        }
+    // Renderizar desglose de ingresos en verde
+    renderAccountDetailIncomes();
 
-        if (footerBtn) {
-          if (totalAccTxs > MAX_DETAIL_RECENT) {
-            footerBtn.innerHTML = `<span>Ver todos (${totalAccTxs})</span><span class="material-symbols-outlined text-[14px]">open_in_new</span>`;
-            footerBtn.onclick = () => window.openAllTransactionsModal(stats.account.id, stats.account.name);
-            footerBtn.classList.remove('hidden');
-          } else {
-            footerBtn.classList.add('hidden');
-          }
-        }
-
-        visibleDetailTxs.forEach(tx => {
-          const isTransfer = tx.category === 'Transferencia';
-          const isIncome = tx.type === 'income';
-          const sign = isTransfer ? '⇄ ' : (isIncome ? '+' : '-');
-          const color = isTransfer ? 'text-secondary' : (isIncome ? 'text-primary' : 'text-error font-semibold');
-
-          const tr = document.createElement('tr');
-          tr.className = "hover:bg-surface-container-high/40 transition-colors";
-          tr.innerHTML = `
-            <td class="py-2 px-3 text-xs font-medium text-on-surface min-w-0">
-              <span class="truncate max-w-[200px] lg:max-w-[260px] block" title="${escapeHtml(tx.description || tx.category)}">${escapeHtml(tx.description || tx.category)}</span>
-            </td>
-            <td class="py-2 px-3 whitespace-nowrap w-32">
-              <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface-container border border-outline-variant/60 text-on-surface inline-block truncate max-w-[120px]">
-                ${escapeHtml(tx.category)}
-              </span>
-            </td>
-            <td class="py-2 px-3 text-xs text-on-surface-variant font-mono whitespace-nowrap w-24 text-center" title="${tx.date}">${formatCompactDate(tx.date) || tx.date}</td>
-            <td class="py-2 px-3 text-right font-mono text-xs font-semibold ${color} whitespace-nowrap w-32">${sign}€${fmt(tx.amount)}</td>
-            <td class="py-2 px-2 text-center w-12 whitespace-nowrap">
-              <button onclick="window.deleteTransaction(${tx.id})" class="p-1 text-on-surface-variant hover:text-error transition-colors rounded cursor-pointer" title="Eliminar movimiento">
-                <span class="material-symbols-outlined text-[16px]">delete</span>
-              </button>
-            </td>
-          `;
-          tbody.appendChild(tr);
-        });
-      }
-    }
+    // Renderizar movimientos con soporte de filtros
+    filterAccountTransactions();
   } catch (err) {
     console.error("Error cargando detalle de cuenta:", err);
   }
 };
+
+function renderAccountDetailExpenses() {
+  const stats = window.activeAccountStats;
+  if (!stats) return;
+  const period = window.accExpPeriod || 'month';
+  const list = period === 'month' ? (stats.expense_categories_month || []) : (stats.expense_categories_total || stats.categories || []);
+  const container = document.getElementById('acc-detail-categories-list');
+  const badge = document.getElementById('acc-detail-exp-total-badge');
+  
+  const total = list.reduce((sum, c) => sum + (parseFloat(c.total) || 0), 0);
+  if (badge) badge.innerText = `€${fmt(total)}`;
+
+  // Actualizar píldoras de periodo
+  const pills = document.querySelectorAll('#acc-exp-period-pills button');
+  pills.forEach(btn => {
+    if (btn.dataset.period === period) {
+      btn.className = "px-1.5 py-0.5 rounded font-medium bg-error/20 text-error cursor-pointer";
+    } else {
+      btn.className = "px-1.5 py-0.5 rounded font-medium text-on-surface-variant hover:text-on-surface cursor-pointer";
+    }
+  });
+
+  if (!container) return;
+  container.innerHTML = '';
+  if (list.length === 0) {
+    container.innerHTML = `<span class="text-xs text-on-surface-variant py-4 text-center">Sin gastos registrados ${period === 'month' ? 'este mes' : 'históricos'}.</span>`;
+    return;
+  }
+
+  const maxVal = Math.max(...list.map(c => parseFloat(c.total) || 0), 1);
+  list.forEach(c => {
+    const amt = parseFloat(c.total) || 0;
+    const pct = total > 0 ? ((amt / total) * 100).toFixed(0) : 0;
+    const barWidth = Math.max(4, Math.round((amt / maxVal) * 100));
+
+    const row = document.createElement('div');
+    row.className = "flex flex-col gap-1 text-xs py-1 border-b border-outline-variant/20";
+    row.innerHTML = `
+      <div class="flex justify-between items-center">
+        <span class="font-medium text-on-surface truncate max-w-[130px]" title="${escapeHtml(c.category)}">${escapeHtml(c.category)}</span>
+        <div class="flex items-center gap-1.5 font-mono">
+          <span class="text-[10px] text-on-surface-variant">${pct}%</span>
+          <span class="font-semibold text-error">€${fmt(amt)}</span>
+        </div>
+      </div>
+      <div class="w-full h-1 bg-error/15 rounded-full overflow-hidden">
+        <div class="h-full bg-error rounded-full transition-all duration-300" style="width: ${barWidth}%"></div>
+      </div>
+    `;
+    container.appendChild(row);
+  });
+}
+
+function renderAccountDetailIncomes() {
+  const stats = window.activeAccountStats;
+  if (!stats) return;
+  const period = window.accIncPeriod || 'month';
+  const list = period === 'month' ? (stats.income_categories_month || []) : (stats.income_categories_total || []);
+  const container = document.getElementById('acc-detail-income-categories-list');
+  const badge = document.getElementById('acc-detail-inc-total-badge');
+  
+  const total = list.reduce((sum, c) => sum + (parseFloat(c.total) || 0), 0);
+  if (badge) badge.innerText = `€${fmt(total)}`;
+
+  // Actualizar píldoras de periodo
+  const pills = document.querySelectorAll('#acc-inc-period-pills button');
+  pills.forEach(btn => {
+    if (btn.dataset.period === period) {
+      btn.className = "px-1.5 py-0.5 rounded font-medium bg-primary/20 text-primary cursor-pointer";
+    } else {
+      btn.className = "px-1.5 py-0.5 rounded font-medium text-on-surface-variant hover:text-on-surface cursor-pointer";
+    }
+  });
+
+  if (!container) return;
+  container.innerHTML = '';
+  if (list.length === 0) {
+    container.innerHTML = `<span class="text-xs text-on-surface-variant py-4 text-center">Sin ingresos registrados ${period === 'month' ? 'este mes' : 'históricos'}.</span>`;
+    return;
+  }
+
+  const maxVal = Math.max(...list.map(c => parseFloat(c.total) || 0), 1);
+  list.forEach(c => {
+    const amt = parseFloat(c.total) || 0;
+    const pct = total > 0 ? ((amt / total) * 100).toFixed(0) : 0;
+    const barWidth = Math.max(4, Math.round((amt / maxVal) * 100));
+
+    const row = document.createElement('div');
+    row.className = "flex flex-col gap-1 text-xs py-1 border-b border-outline-variant/20";
+    row.innerHTML = `
+      <div class="flex justify-between items-center">
+        <span class="font-medium text-on-surface truncate max-w-[130px]" title="${escapeHtml(c.category)}">${escapeHtml(c.category)}</span>
+        <div class="flex items-center gap-1.5 font-mono">
+          <span class="text-[10px] text-on-surface-variant">${pct}%</span>
+          <span class="font-semibold text-primary">€${fmt(amt)}</span>
+        </div>
+      </div>
+      <div class="w-full h-1 bg-primary/15 rounded-full overflow-hidden">
+        <div class="h-full bg-primary rounded-full transition-all duration-300" style="width: ${barWidth}%"></div>
+      </div>
+    `;
+    container.appendChild(row);
+  });
+}
+
+function filterAccountTransactions(typeFilter) {
+  if (typeFilter) window.accTxFilter = typeFilter;
+  const currentFilter = window.accTxFilter || 'all';
+  const stats = window.activeAccountStats;
+  if (!stats || !stats.transactions) return;
+
+  const searchInput = document.getElementById('acc-tx-search-input');
+  const term = (searchInput ? searchInput.value : '').toLowerCase().trim();
+
+  // Actualizar estilos de los botones de filtro
+  const pills = document.querySelectorAll('#acc-tx-filter-pills button');
+  pills.forEach(btn => {
+    if (btn.dataset.filter === currentFilter) {
+      btn.className = "px-2 py-0.5 rounded font-medium bg-primary/20 text-primary cursor-pointer";
+    } else {
+      btn.className = "px-2 py-0.5 rounded font-medium text-on-surface-variant hover:text-on-surface cursor-pointer";
+    }
+  });
+
+  let filtered = stats.transactions.filter(tx => {
+    const isTransfer = tx.category === 'Transferencia';
+    const isIncome = tx.type === 'income' && !isTransfer;
+    const isExpense = tx.type === 'expense' && !isTransfer;
+
+    if (currentFilter === 'expense' && !isExpense) return false;
+    if (currentFilter === 'income' && !isIncome) return false;
+    if (currentFilter === 'transfer' && !isTransfer) return false;
+
+    if (term) {
+      const matchDesc = (tx.description || '').toLowerCase().includes(term);
+      const matchCat = (tx.category || '').toLowerCase().includes(term);
+      const matchAmt = (tx.amount || '').toString().includes(term);
+      if (!matchDesc && !matchCat && !matchAmt) return false;
+    }
+    return true;
+  });
+
+  const tbody = document.getElementById('acc-detail-tx-body');
+  const footerCount = document.getElementById('acc-detail-tx-count');
+  const footerBtn = document.getElementById('btn-open-acc-all-txs');
+  if (!tbody) return;
+
+  tbody.innerHTML = '';
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-xs text-on-surface-variant">No se encontraron movimientos con este filtro.</td></tr>`;
+    if (footerCount) footerCount.innerText = '0 movimientos';
+    if (footerBtn) footerBtn.classList.add('hidden');
+    return;
+  }
+
+  const MAX_VISIBLE = 3;
+  const visible = filtered.slice(0, MAX_VISIBLE);
+
+  if (footerCount) {
+    if (filtered.length > MAX_VISIBLE) {
+      footerCount.innerText = `Mostrando ${visible.length} de ${filtered.length} movimientos (${stats.transactions.length} totales)`;
+    } else {
+      footerCount.innerText = `${filtered.length} movimiento(s) de ${stats.transactions.length} totales`;
+    }
+  }
+
+  if (footerBtn) {
+    footerBtn.onclick = () => window.openAllTransactionsModal(stats.account.id, stats.account.name);
+    footerBtn.classList.remove('hidden');
+  }
+
+  visible.forEach(tx => {
+    const isTransfer = tx.category === 'Transferencia';
+    const isIncome = tx.type === 'income';
+    const sign = isTransfer ? '⇄ ' : (isIncome ? '+' : '-');
+    const color = isTransfer ? 'text-secondary' : (isIncome ? 'text-primary' : 'text-error font-semibold');
+
+    const tr = document.createElement('tr');
+    tr.className = "hover:bg-surface-container-high/40 transition-colors";
+    tr.innerHTML = `
+      <td class="py-1 px-2.5 text-xs font-medium text-on-surface min-w-0">
+        <span class="truncate block max-w-[170px]" title="${escapeHtml(tx.description || tx.category)}">${escapeHtml(tx.description || tx.category)}</span>
+      </td>
+      <td class="py-1 px-2 whitespace-nowrap">
+        <span class="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-surface-container border border-outline-variant/60 text-on-surface inline-block truncate max-w-[100px]">
+          ${escapeHtml(tx.category)}
+        </span>
+      </td>
+      <td class="py-1 px-1 text-[10px] text-on-surface-variant font-mono whitespace-nowrap text-center" title="${tx.date}">${formatCompactDate(tx.date) || tx.date}</td>
+      <td class="py-1 px-2 text-right font-mono text-xs font-semibold ${color} whitespace-nowrap">${sign}€${fmt(tx.amount)}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function switchAccountExpensePeriod(period) {
+  window.accExpPeriod = period;
+  renderAccountDetailExpenses();
+}
+
+function switchAccountIncomePeriod(period) {
+  window.accIncPeriod = period;
+  renderAccountDetailIncomes();
+}
+
+function toggleAccountTimelineChart() {
+  const chartWrapper = document.getElementById('acc-detail-chart-wrapper');
+  const btnLabel = document.getElementById('btn-toggle-acc-chart-label');
+  if (!chartWrapper) return;
+
+  const isHidden = chartWrapper.classList.contains('hidden');
+  if (isHidden) {
+    chartWrapper.classList.remove('hidden');
+    if (btnLabel) btnLabel.innerText = "Ocultar Gráfica";
+    if (typeof window.loadAccountTimelineChart === 'function' && window.activeAccountId) {
+      window.loadAccountTimelineChart(window.accountTimelineCurrentView, window.activeAccountId);
+    }
+  } else {
+    chartWrapper.classList.add('hidden');
+    if (btnLabel) btnLabel.innerText = "Gráfica";
+  }
+}
 
 function closeAccountDetail() {
   window.activeAccountId = null;
@@ -654,18 +862,32 @@ function closeAccountDetail() {
 // Bindeo global para compatibilidad
 window.getAccountCategoryBadge = getAccountCategoryBadge;
 window.renderAccounts = renderAccounts;
+window.renderAccountGoals = renderAccountGoals;
 window.renderCategoryExpenses = renderCategoryExpenses;
 window.renderTransactions = renderTransactions;
 window.populateAccountsDropdown = populateAccountsDropdown;
 window.openAccountDetail = openAccountDetail;
 window.closeAccountDetail = closeAccountDetail;
+window.renderAccountDetailExpenses = renderAccountDetailExpenses;
+window.renderAccountDetailIncomes = renderAccountDetailIncomes;
+window.filterAccountTransactions = filterAccountTransactions;
+window.switchAccountExpensePeriod = switchAccountExpensePeriod;
+window.switchAccountIncomePeriod = switchAccountIncomePeriod;
+window.toggleAccountTimelineChart = toggleAccountTimelineChart;
 
 export {
   getAccountCategoryBadge,
   renderAccounts,
+  renderAccountGoals,
   renderCategoryExpenses,
   renderTransactions,
   populateAccountsDropdown,
   openAccountDetail,
-  closeAccountDetail
+  closeAccountDetail,
+  renderAccountDetailExpenses,
+  renderAccountDetailIncomes,
+  filterAccountTransactions,
+  switchAccountExpensePeriod,
+  switchAccountIncomePeriod,
+  toggleAccountTimelineChart
 };

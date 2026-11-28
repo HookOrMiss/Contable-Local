@@ -974,7 +974,7 @@ def get_account_detail_stats(account_id: int):
     inc_pct = round(((current_income - prev_income) / prev_income) * 100, 1) if prev_income > 0 else 0.0
     exp_pct = round(((current_expense - prev_expense) / prev_expense) * 100, 1) if prev_expense > 0 else 0.0
 
-    # Gastos por categoría de esta cuenta
+    # Desglose de Gastos por categoría de esta cuenta (Total Histórico y Mes Actual)
     cursor.execute("""
         SELECT category, SUM(amount) as total
         FROM transactions
@@ -982,13 +982,43 @@ def get_account_detail_stats(account_id: int):
         GROUP BY category
         ORDER BY total DESC;
     """, (account_id,))
-    categories = [dict(r) for r in cursor.fetchall()]
+    expense_categories_total = [dict(r) for r in cursor.fetchall()]
+
+    cursor.execute("""
+        SELECT category, SUM(amount) as total
+        FROM transactions
+        WHERE account_id = ? AND type = 'expense' AND category != 'Transferencia'
+          AND strftime('%Y-%m', date) = strftime('%Y-%m', 'now')
+        GROUP BY category
+        ORDER BY total DESC;
+    """, (account_id,))
+    expense_categories_month = [dict(r) for r in cursor.fetchall()]
+
+    # Desglose de Ingresos por categoría de esta cuenta (Total Histórico y Mes Actual)
+    cursor.execute("""
+        SELECT category, SUM(amount) as total
+        FROM transactions
+        WHERE account_id = ? AND type = 'income' AND category != 'Transferencia'
+        GROUP BY category
+        ORDER BY total DESC;
+    """, (account_id,))
+    income_categories_total = [dict(r) for r in cursor.fetchall()]
+
+    cursor.execute("""
+        SELECT category, SUM(amount) as total
+        FROM transactions
+        WHERE account_id = ? AND type = 'income' AND category != 'Transferencia'
+          AND strftime('%Y-%m', date) = strftime('%Y-%m', 'now')
+        GROUP BY category
+        ORDER BY total DESC;
+    """, (account_id,))
+    income_categories_month = [dict(r) for r in cursor.fetchall()]
 
     # Últimos movimientos
     cursor.execute("""
         SELECT * FROM transactions
         WHERE account_id = ?
-        ORDER BY date DESC, id DESC LIMIT 50;
+        ORDER BY date DESC, id DESC LIMIT 100;
     """, (account_id,))
     txs = [dict(r) for r in cursor.fetchall()]
 
@@ -1003,7 +1033,11 @@ def get_account_detail_stats(account_id: int):
         "income_change_pct": inc_pct,
         "expense_change_pct": exp_pct,
         "monthly_savings": current_income - current_expense,
-        "categories": categories,
+        "categories": expense_categories_total,
+        "expense_categories_total": expense_categories_total,
+        "expense_categories_month": expense_categories_month,
+        "income_categories_total": income_categories_total,
+        "income_categories_month": income_categories_month,
         "transactions": txs
     }
 
@@ -1426,15 +1460,38 @@ def get_monthly_cashflow_projection(year: int, month: int) -> dict:
     tx_rows = cursor.fetchall()
 
     # 3. Gastos e ingresos recurrentes basados en transacciones periódicas reales (excluyendo gastos variables y compras casuales)
+    payroll_rec = None
     try:
+        # 3.1 Detección inteligente de Nómina Mensual / Salario
+        cursor.execute("""
+        SELECT strftime('%Y-%m', date) as m, SUM(amount), MAX(CAST(SUBSTR(date, 9, 2) AS INTEGER)) as dom
+        FROM transactions
+        WHERE type = 'income' AND (category = 'Nómina' OR LOWER(description) LIKE '%nomina%' OR LOWER(description) LIKE '%salario%')
+        GROUP BY m
+        HAVING SUM(amount) > 100
+        ORDER BY m DESC;
+        """)
+        payroll_history = cursor.fetchall()
+        if payroll_history:
+            recent_payrolls = [r[1] for r in payroll_history[:3]]
+            avg_payroll = round(sum(recent_payrolls) / len(recent_payrolls), 2)
+            payroll_day = min(days_in_month, max(r[2] for r in payroll_history[:3]))
+            payroll_rec = {
+                "amount": avg_payroll,
+                "day": payroll_day
+            }
+
+        # 3.2 Otros gastos e ingresos periódicos contractuales
         cursor.execute("""
         SELECT description, category, AVG(amount), 
                CAST(ROUND(AVG(CAST(SUBSTR(date, 9, 2) AS INTEGER))) AS INTEGER) as dom, 
                COUNT(*) as cnt, type
         FROM transactions
-        WHERE category NOT IN ('Transferencia', 'Alimentación', 'Restaurantes', 'Ocio', 'Hostelería')
+        WHERE category NOT IN ('Transferencia', 'Alimentación', 'Restaurantes', 'Ocio', 'Hostelería', 'Nómina')
+          AND LOWER(description) NOT LIKE '%nomina%'
+          AND LOWER(description) NOT LIKE '%salario%'
           AND (
-            category IN ('Suministros', 'Vivienda', 'Nómina', 'Suscripciones', 'Seguros', 'Préstamos', 'Impuestos')
+            category IN ('Suministros', 'Vivienda', 'Suscripciones', 'Seguros', 'Préstamos', 'Impuestos')
             OR LOWER(description) LIKE '%recibo%'
             OR LOWER(description) LIKE '%cuota%'
             OR LOWER(description) LIKE '%seguro%'
@@ -1469,6 +1526,9 @@ def get_monthly_cashflow_projection(year: int, month: int) -> dict:
     daily_events = {d: [] for d in range(1, days_in_month + 1)}
     actual_income_by_day = {d: 0.0 for d in range(1, days_in_month + 1)}
     actual_expense_by_day = {d: 0.0 for d in range(1, days_in_month + 1)}
+    executed_incomes_desc = set()
+    executed_expenses_desc = set()
+    has_payroll_this_month = False
 
     for r in tx_rows:
         try:
@@ -1476,10 +1536,18 @@ def get_monthly_cashflow_projection(year: int, month: int) -> dict:
             if 1 <= d <= days_in_month:
                 is_income = (r[1] == "income")
                 amt = float(r[2])
+                desc_clean = (r[3] or "").strip().lower()
+                cat_clean = (r[4] or "").strip().lower()
+
                 if is_income:
                     actual_income_by_day[d] += amt
+                    executed_incomes_desc.add(desc_clean)
+                    if cat_clean in ("nómina", "nomina") or "nomina" in desc_clean or "salario" in desc_clean:
+                        has_payroll_this_month = True
                 elif r[4] != "Transferencia":
                     actual_expense_by_day[d] += amt
+                    executed_expenses_desc.add(desc_clean)
+
                 daily_events[d].append({
                     "title": r[3] or r[4],
                     "amount": amt,
@@ -1491,18 +1559,44 @@ def get_monthly_cashflow_projection(year: int, month: int) -> dict:
         except Exception:
             pass
 
-    # Añadir recurrentes SOLO a días futuros (para no duplicar días pasados)
+    # 4.1 Proyectar Nómina Mensual a fin de mes si aún no se ha cobrado en el mes en curso
+    if payroll_rec and not has_payroll_this_month:
+        p_day = payroll_rec["day"]
+        if not is_current_month or p_day >= today_day:
+            daily_events[p_day].append({
+                "title": "Nómina Mensual / Salario",
+                "amount": payroll_rec["amount"],
+                "type": "income",
+                "category": "Nómina",
+                "is_real": False,
+                "is_projected": True
+            })
+
+    # 4.2 Añadir recurrentes SOLO a días futuros (para no duplicar días pasados ni recibos ya cargados)
     for rec in recurrent_rows:
         try:
             dom = min(max(int(rec[3] or 1), 1), days_in_month)
             rec_type = rec[5] or "expense"
+            rec_desc = rec[0] or ""
+            rec_desc_lower = rec_desc.strip().lower()
+
             # Omitir nóminas registradas erróneamente como gasto en cuentas personales
-            if rec_type == "expense" and ("nomina" in (rec[0] or "").lower() or "nómina" in (rec[0] or "").lower()):
+            if rec_type == "expense" and ("nomina" in rec_desc_lower or "nómina" in rec_desc_lower):
                 continue
 
             # Si es el mes en curso y el día ya pasó o es hoy, no se proyecta porque ya está computado
             if is_current_month and dom <= today_day:
                 continue
+
+            # Si el recibo o gasto ya fue cobrado en el mes en curso, no duplicar
+            if is_current_month and rec_type == "expense":
+                if any(rec_desc_lower in ex or ex in rec_desc_lower for ex in executed_expenses_desc):
+                    continue
+
+            # Si el ingreso ya fue cobrado este mes, no duplicar
+            if is_current_month and rec_type == "income":
+                if any(rec_desc_lower in inc or inc in rec_desc_lower for inc in executed_incomes_desc):
+                    continue
 
             daily_events[dom].append({
                 "title": rec[0],

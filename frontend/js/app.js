@@ -12,12 +12,19 @@ import {
 import { 
   getAccountCategoryBadge, 
   renderAccounts, 
+  renderAccountGoals,
   renderCategoryExpenses, 
   renderTransactions, 
   populateAccountsDropdown,
   openAccountDetail,
-  closeAccountDetail
-} from './modules/accounts.js?v=5';
+  closeAccountDetail,
+  renderAccountDetailExpenses,
+  renderAccountDetailIncomes,
+  filterAccountTransactions,
+  switchAccountExpensePeriod,
+  switchAccountIncomePeriod,
+  toggleAccountTimelineChart
+} from './modules/accounts.js?v=21';
 
 import { 
   initQuickAI, 
@@ -347,6 +354,7 @@ async function loadAllData() {
     renderGoals(allGoals);
     renderInvestments(summary, allInvestments);
     renderAccounts(allAccounts);
+    renderAccountGoals(allGoals);
     renderCategoryExpenses(catExpenses, catIncomes);
     renderTransactions(allTransactions);
     populateAccountsDropdown(allAccounts);
@@ -2845,11 +2853,23 @@ function renderAccountTimelineChart(data) {
         }
       },
       scales: {
-        x: { grid: { color: 'rgba(255, 255, 255, 0.03)' }, ticks: { color: '#8e9099', font: { family: 'JetBrains Mono', size: 9 } } },
-        y: { grid: { color: 'rgba(255, 255, 255, 0.03)' }, ticks: { color: '#8e9099', font: { family: 'JetBrains Mono', size: 9 }, callback: (v) => '€' + (v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v) } }
+        x: { grid: { color: 'rgba(255, 255, 255, 0.04)' }, ticks: { color: '#8e9099', font: { family: 'JetBrains Mono', size: 9 } } },
+        y: { 
+          grid: { color: 'rgba(255, 255, 255, 0.06)' }, 
+          ticks: { 
+            color: '#8e9099', 
+            font: { family: 'JetBrains Mono', size: 9 }, 
+            count: 7,
+            callback: (v) => '€' + (v >= 1000 ? (v % 1000 === 0 ? (v / 1000).toFixed(0) + 'k' : (v / 1000).toFixed(1) + 'k') : Math.round(v)) 
+          } 
+        }
       }
     }
   });
+  window.accountChartInstance = accountChartInstance;
+  setTimeout(() => {
+    if (accountChartInstance) accountChartInstance.resize();
+  }, 50);
 }
 window.renderAccountTimelineChart = renderAccountTimelineChart;
 
@@ -4884,30 +4904,40 @@ async function loadWeeklyNews() {
     const cardsContainer = document.getElementById('weekly-news-cards-container');
     if (cardsContainer && data.articles) {
       cardsContainer.innerHTML = '';
-      data.articles.forEach(art => {
+      // Renderizar 6 análisis destacados (2 filas de 3) para completar todo el espacio inferior
+      const mainArticles = data.articles.slice(0, 6);
+      mainArticles.forEach(art => {
         const card = document.createElement('div');
-        card.className = "bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-3 hover:border-primary/40 transition-all";
+        card.className = "bg-surface-container-low border border-outline-variant/50 rounded-2xl p-2.5 shadow-sm flex flex-col justify-between hover:border-primary/40 transition-all overflow-hidden";
         card.innerHTML = `
-          <div class="flex flex-col gap-2">
-            <div class="flex items-center justify-between">
-              <span class="text-[9px] font-mono px-2 py-0.5 rounded-full border ${art.tag_color}">${art.category}</span>
-              <span class="text-[10px] font-mono font-semibold ${art.impact_color}">${art.impact}</span>
+          <div class="flex flex-col gap-1 min-h-0">
+            <div class="flex items-center justify-between shrink-0 gap-1.5">
+              <span class="text-[9px] font-mono px-2 py-0.5 rounded-full border truncate max-w-[150px] whitespace-nowrap ${art.tag_color}">${escapeHtml(art.category)}</span>
+              <span class="text-[10px] font-mono font-semibold shrink-0 ${art.impact_color}">${escapeHtml(art.impact)}</span>
             </div>
-            <h4 class="text-xs font-bold text-on-surface leading-snug">${escapeHtml(art.title)}</h4>
-            <p class="text-[11px] text-on-surface-variant leading-relaxed">${escapeHtml(art.summary)}</p>
+            <h4 class="text-xs font-bold text-on-surface leading-tight line-clamp-1 shrink-0" title="${escapeHtml(art.title)}">${escapeHtml(art.title)}</h4>
+            <p class="text-[11px] text-on-surface-variant leading-snug line-clamp-2">${escapeHtml(art.summary)}</p>
           </div>
 
-          <div class="flex flex-col gap-2 pt-2 border-t border-outline-variant/30">
+          <div class="flex flex-col gap-1 pt-1.5 border-t border-outline-variant/30 shrink-0 mt-1">
             <div class="flex items-center justify-between text-[10px] font-mono text-on-surface-variant">
-              <div class="flex items-center gap-1">
-                ${(art.asset_tags || []).map(t => `<span class="bg-surface-container px-1.5 py-0.5 rounded text-on-surface">${t}</span>`).join('')}
+              <div class="flex items-center gap-1 overflow-hidden">
+                ${(art.asset_tags || []).map(t => `<span class="bg-surface-container px-1 py-0.5 rounded text-on-surface text-[9px] font-mono whitespace-nowrap">${t}</span>`).join('')}
               </div>
-              <span>${art.read_time}</span>
+              <span class="shrink-0 text-[10px]">${art.read_time || '3 min'}</span>
             </div>
-            <button onclick="analyzeNewsInChat('${art.id}')" class="w-full py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface hover:text-primary transition-colors text-xs font-mono font-semibold flex items-center justify-center gap-1.5 cursor-pointer">
-              <span class="material-symbols-outlined text-[15px] text-primary">psychology</span>
-              <span>Analizar Impacto en Chat</span>
-            </button>
+            <div class="grid grid-cols-2 gap-1.5">
+              ${art.url ? `
+                <button type="button" onclick="window.open('${art.url}', '_blank')" class="py-1 px-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface hover:text-primary transition-colors text-[10px] font-medium flex items-center justify-center gap-1 cursor-pointer" title="Abrir fuente original en navegador">
+                  <span class="material-symbols-outlined text-[13px]">open_in_new</span>
+                  <span>Navegador</span>
+                </button>
+              ` : ''}
+              <button type="button" onclick="analyzeNewsInChat('${art.id}')" class="py-1 px-2 rounded-lg bg-primary/15 hover:bg-primary/25 text-primary transition-colors text-[10px] font-medium flex items-center justify-center gap-1 cursor-pointer ${!art.url ? 'col-span-2' : ''}" title="Analizar impacto en mi cartera con IA">
+                <span class="material-symbols-outlined text-[13px]">psychology</span>
+                <span>Analizar IA</span>
+              </button>
+            </div>
           </div>
         `;
         cardsContainer.appendChild(card);
@@ -4917,6 +4947,74 @@ async function loadWeeklyNews() {
     console.warn("Error cargando noticias semanales:", err);
   }
 }
+
+window.openFullWeeklyNewsModal = function() {
+  const modal = document.getElementById('modal-weekly-news-full');
+  const container = document.getElementById('modal-weekly-news-articles-container');
+  if (!modal || !container || !currentWeeklyNews || !currentWeeklyNews.articles) return;
+
+  // Ocultar temporalmente el grid de TradingView con display: none para desenlazar los iframes OOPIF
+  const suite = document.getElementById('tradingview-suite-grid');
+  if (suite) suite.style.display = 'none';
+
+  container.innerHTML = '';
+  currentWeeklyNews.articles.forEach((art, index) => {
+    const item = document.createElement('div');
+    item.className = "bg-surface-container border border-outline-variant/50 rounded-2xl p-4 flex flex-col gap-3 shadow-sm hover:border-primary/40 transition-all";
+    item.innerHTML = `
+      <div class="flex items-center justify-between flex-wrap gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] font-mono px-2.5 py-0.5 rounded-full border ${art.tag_color}">${escapeHtml(art.category)}</span>
+          <div class="flex items-center gap-1">
+            ${(art.asset_tags || []).map(t => `<span class="bg-surface-container-high text-on-surface px-1.5 py-0.5 rounded text-[10px] font-mono font-medium">${t}</span>`).join('')}
+          </div>
+        </div>
+        <div class="flex items-center gap-3 text-xs font-mono">
+          <span class="text-on-surface-variant">${art.date || ''} • ${art.read_time || '3 min'}</span>
+          <span class="font-semibold ${art.impact_color}">${escapeHtml(art.impact)}</span>
+        </div>
+      </div>
+
+      <div>
+        <h4 class="text-sm font-bold text-on-surface mb-1.5">${escapeHtml(art.title)}</h4>
+        <p class="text-xs text-on-surface-variant leading-relaxed mb-3">${escapeHtml(art.summary)}</p>
+        
+        <div class="p-3 rounded-xl bg-surface-container-lowest/50 border border-outline-variant/40 flex flex-col gap-1.5">
+          <div class="flex items-center gap-1.5 text-primary text-[11px] font-bold uppercase tracking-wider font-mono">
+            <span class="material-symbols-outlined text-[15px]">psychology</span>
+            <span>Dictamen Estratégico Aura Finance</span>
+          </div>
+          <p class="text-xs text-on-surface leading-relaxed">${escapeHtml(art.analysis)}</p>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/30">
+        ${art.url ? `
+          <button type="button" onclick="window.open('${art.url}', '_blank')" class="px-3 py-1.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface hover:text-primary transition-all text-xs font-medium flex items-center gap-1.5 cursor-pointer">
+            <span class="material-symbols-outlined text-[15px]">open_in_new</span>
+            <span>Abrir en Navegador</span>
+          </button>
+        ` : ''}
+        <button type="button" onclick="closeFullWeeklyNewsModal(); analyzeNewsInChat('${art.id}');" class="px-3.5 py-1.5 rounded-xl bg-primary text-on-primary hover:bg-primary/90 font-medium text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-sm">
+          <span class="material-symbols-outlined text-[15px]">chat</span>
+          <span>Analizar en Chat IA</span>
+        </button>
+      </div>
+    `;
+    container.appendChild(item);
+  });
+
+  modal.classList.remove('hidden');
+};
+
+window.closeFullWeeklyNewsModal = function() {
+  const modal = document.getElementById('modal-weekly-news-full');
+  if (modal) modal.classList.add('hidden');
+
+  // Restaurar el grid de TradingView
+  const suite = document.getElementById('tradingview-suite-grid');
+  if (suite) suite.style.display = '';
+};
 
 window.analyzeNewsInChat = function(newsId) {
   if (!currentWeeklyNews || !currentWeeklyNews.articles) return;
@@ -5300,18 +5398,31 @@ async function getOrCreateMonthlyReportChatSession(monthLabel, monthStr) {
   return session || { id: targetId };
 }
 
-window.askChatAboutMonthlyReport = async function() {
+window.askChatAboutMonthlyReport = async function(useCurrentMonth = true) {
   closeMonthlyReportModal();
 
-  // Si no tenemos cargado el reporte todavía, cargarlo primero
-  if (!currentMonthlyReportData) {
+  let d = null;
+  // La auditoría desde la Dashboard analiza por defecto el mes actual en curso
+  if (useCurrentMonth) {
+    const now = new Date();
     try {
-      const res = await fetch('/api/reports/monthly');
-      currentMonthlyReportData = await res.json();
+      const res = await fetch(`/api/reports/monthly?year=${now.getFullYear()}&month=${now.getMonth() + 1}`);
+      d = await res.json();
     } catch(e) {}
   }
 
-  const d = currentMonthlyReportData || {
+  // Si no se pudo obtener o se pide el reporte consolidado cerrado, usar el mes anterior
+  if (!d) {
+    if (!currentMonthlyReportData) {
+      try {
+        const res = await fetch('/api/reports/monthly');
+        currentMonthlyReportData = await res.json();
+      } catch(e) {}
+    }
+    d = currentMonthlyReportData;
+  }
+
+  const reportData = d || {
     month_label: 'Noviembre 2026',
     month_str: '2026-11',
     savings_rate: 0,
@@ -5325,7 +5436,7 @@ window.askChatAboutMonthlyReport = async function() {
   };
 
   // 1. Obtener o crear la sesión de chat DEDICADA en la carpeta "Auditoría Mensual"
-  const session = await getOrCreateMonthlyReportChatSession(d.month_label, d.month_str);
+  const session = await getOrCreateMonthlyReportChatSession(reportData.month_label, reportData.month_str);
   activeSessionId = session.id;
 
   // 2. Navegar a la pestaña Chat y cargar la sesión dedicada
@@ -5340,15 +5451,16 @@ window.askChatAboutMonthlyReport = async function() {
   if (roleBadge) roleBadge.innerText = 'Contable';
 
   // 4. Preparar el prompt forense
-  const tip1 = d.tips && d.tips[0] ? `1. **${d.tips[0].title}** (${d.tips[0].tag}): ${d.tips[0].text}` : '';
-  const tip2 = d.tips && d.tips[1] ? `2. **${d.tips[1].title}** (${d.tips[1].tag}): ${d.tips[1].text}` : '';
-  const tip3 = d.tips && d.tips[2] ? `3. **${d.tips[2].title}** (${d.tips[2].tag}): ${d.tips[2].text}` : '';
+  const tip1 = reportData.tips && reportData.tips[0] ? `1. **${reportData.tips[0].title}** (${reportData.tips[0].tag}): ${reportData.tips[0].text}` : '';
+  const tip2 = reportData.tips && reportData.tips[1] ? `2. **${reportData.tips[1].title}** (${reportData.tips[1].tag}): ${reportData.tips[1].text}` : '';
+  const tip3 = reportData.tips && reportData.tips[2] ? `3. **${reportData.tips[2].title}** (${reportData.tips[2].tag}): ${reportData.tips[2].text}` : '';
 
-  const prompt = `Realiza una auditoría forense a fondo de mi **Reporte Mensual de ${d.month_label}**. Mis cifras consolidadas son:
-- **Tasa de Ahorro Real:** ${d.savings_rate}% (+€${fmt(d.net_savings)} de ahorro neto generado)
-- **Flujo de Caja:** Ingresos €${fmt(d.income)} • Gastos €${fmt(d.expenses)}
-- **Runway de Tesorería:** ${d.runway_months} meses de autonomía
-- **Cartera Invertida:** €${fmt(d.total_invested_val)} (Plusvalía latente: +€${fmt(d.unrealized_profit)})
+  const isLive = useCurrentMonth ? 'Mes Actual en Curso' : 'Mes Anterior Cerrado';
+  const prompt = `Realiza una auditoría forense a fondo de mi **${isLive} (${reportData.month_label})**. Mis cifras consolidadas son:
+- **Tasa de Ahorro:** ${reportData.savings_rate}% (+€${fmt(reportData.net_savings)} de ahorro neto generado)
+- **Flujo de Caja:** Ingresos €${fmt(reportData.income)} • Gastos €${fmt(reportData.expenses)}
+- **Runway de Tesorería:** ${reportData.runway_months} meses de autonomía
+- **Cartera Invertida:** €${fmt(reportData.total_invested_val)} (Plusvalía latente: +€${fmt(reportData.unrealized_profit)})
 
 Mis 3 consejos estratégicos calculados son:
 ${tip1}
@@ -5357,10 +5469,12 @@ ${tip3}
 
 Por favor, actúa como mi auditor contable y asesor financiero personal: analiza la desviación de mis gastos, evalúa la solidez de mi tasa de ahorro frente a mi colchón de seguridad y dime qué medidas prioritarias debo tomar en las próximas dos semanas.`;
 
-  // 5. Insertar el prompt en el input de la sesión recién abierta
+  // 5. Insertar el prompt en el input de la sesión recién abierta y auto-expandir
   const input = document.getElementById('chat-input');
   if (input) {
     input.value = prompt;
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 180) + 'px';
     input.focus();
   }
 };

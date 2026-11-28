@@ -7,8 +7,17 @@ class ReportService:
     def get_monthly_report(self, year: Optional[int] = None, month: Optional[int] = None) -> Dict[str, Any]:
         """Genera un reporte financiero forense mensual completo con métricas reales y 3 consejos estratégicos."""
         today = date.today()
-        target_year = year or today.year
-        target_month = month or today.month
+        # Por defecto, el reporte mensual consolidado evalúa el mes anterior cerrado
+        if year is None and month is None:
+            if today.month == 1:
+                target_month = 12
+                target_year = today.year - 1
+            else:
+                target_month = today.month - 1
+                target_year = today.year
+        else:
+            target_year = year or today.year
+            target_month = month or today.month
 
         # Fechas de inicio y fin del mes
         month_str = f"{target_year:04d}-{target_month:02d}"

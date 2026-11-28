@@ -1076,7 +1076,10 @@ export async function sendSimChatMessage(simType, promptText = null) {
   const text = promptText || (input ? input.value.trim() : '');
   if (!text) return;
 
-  if (input) input.value = '';
+  if (input) {
+    input.value = '';
+    input.style.height = 'auto';
+  }
 
   if (!simChatMessages[simType]) simChatMessages[simType] = [];
   simChatMessages[simType].push({ role: 'user', text: text });
