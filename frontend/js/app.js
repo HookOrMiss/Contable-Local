@@ -190,24 +190,164 @@ window.switchSupplyModalTab = switchSupplyModalTab;
 window.openInvestmentSimulatorModal = openInvestmentSimulatorModal;
 window.closeInvestmentSimulatorModal = closeInvestmentSimulatorModal;
 
-function runVaultInit() {
-  initTabs();
-  initShortcuts();
-  initModals();
-  initEditAccountModal();
-  initTransferModal();
-  initGoalModal();
-  initChatEditModal();
-  initProjectModal();
-  initProfileModal();
-  initBankImportModal();
-  initDcaForm();
-  initSettingsTab();
-  initQuickAI();
-  initChat();
-  initGlobalSearch();
-  initFileAttachment();
-  loadAllData();
+function setBootLoaderProgress(pct, text) {
+  const bar = document.getElementById('boot-loader-bar');
+  const status = document.getElementById('boot-loader-status');
+  if (bar) bar.style.width = `${pct}%`;
+  if (status && text) status.innerText = text;
+}
+
+function hideBootLoader() {
+  const loader = document.getElementById('vault-boot-loader');
+  if (!loader) return;
+  loader.style.opacity = '0';
+  setTimeout(() => {
+    loader.style.display = 'none';
+  }, 300);
+}
+
+function showLockScreen() {
+  const lock = document.getElementById('vault-lock-screen');
+  if (lock) {
+    lock.classList.remove('hidden');
+    setTimeout(() => document.getElementById('vault-lock-input')?.focus(), 50);
+  }
+}
+
+window.toggleLockPasswordVisibility = function() {
+  const inp = document.getElementById('vault-lock-input');
+  const eye = document.getElementById('vault-lock-eye');
+  if (!inp) return;
+  if (inp.type === 'password') {
+    inp.type = 'text';
+    if (eye) eye.innerText = 'visibility_off';
+  } else {
+    inp.type = 'password';
+    if (eye) eye.innerText = 'visibility';
+  }
+};
+
+window.lockVaultNow = function() {
+  sessionStorage.removeItem('aura_vault_unlocked');
+  const inp = document.getElementById('vault-lock-input');
+  const err = document.getElementById('vault-lock-error');
+  if (inp) inp.value = '';
+  if (err) err.classList.add('hidden');
+  showLockScreen();
+};
+
+window.submitVaultUnlock = async function(e) {
+  if (e) e.preventDefault();
+  const inp = document.getElementById('vault-lock-input');
+  const errEl = document.getElementById('vault-lock-error');
+  const btn = document.getElementById('btn-vault-unlock');
+  const pwd = inp ? inp.value : '';
+  if (!pwd) return;
+
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch('/api/auth/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: pwd })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      sessionStorage.setItem('aura_vault_unlocked', '1');
+      if (errEl) errEl.classList.add('hidden');
+      document.getElementById('vault-lock-screen')?.classList.add('hidden');
+      const loader = document.getElementById('vault-boot-loader');
+      if (loader) {
+        loader.style.display = 'flex';
+        loader.style.opacity = '1';
+      }
+      await startUnlockedVault();
+    } else {
+      if (errEl) {
+        errEl.innerText = data.error || 'Contraseña o PIN incorrecto';
+        errEl.classList.remove('hidden');
+      }
+      if (inp) {
+        inp.value = '';
+        inp.focus();
+      }
+    }
+  } catch (err) {
+    if (errEl) {
+      errEl.innerText = 'Error de conexión con la bóveda local';
+      errEl.classList.remove('hidden');
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
+window.changeVaultPassword = async function() {
+  const curEl = document.getElementById('vault-pass-current');
+  const newEl = document.getElementById('vault-pass-new');
+  const current_password = curEl ? curEl.value : '';
+  const new_password = newEl ? newEl.value.trim() : '';
+
+  if (!current_password || new_password.length < 4) {
+    if (typeof showToast === 'function') showToast('Introduce la contraseña actual y una nueva (mín. 4 caracteres)', 'error');
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/auth/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ current_password, new_password })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      if (curEl) curEl.value = '';
+      if (newEl) newEl.value = '';
+      if (typeof showToast === 'function') showToast('Contraseña / PIN de acceso actualizado', 'success');
+    } else {
+      if (typeof showToast === 'function') showToast(data.error || 'No se pudo cambiar la contraseña', 'error');
+    }
+  } catch (err) {
+    if (typeof showToast === 'function') showToast('Error comunicando con el servidor', 'error');
+  }
+};
+
+let vaultCoreInitialized = false;
+async function startUnlockedVault() {
+  setBootLoaderProgress(65, 'Sincronizando cuentas, cartera y gráficas...');
+  if (!vaultCoreInitialized) {
+    vaultCoreInitialized = true;
+    initTabs();
+    initShortcuts();
+    initModals();
+    initEditAccountModal();
+    initTransferModal();
+    initGoalModal();
+    initChatEditModal();
+    initProjectModal();
+    initProfileModal();
+    initBankImportModal();
+    initDcaForm();
+    initSettingsTab();
+    initQuickAI();
+    initChat();
+    initGlobalSearch();
+    initFileAttachment();
+  }
+  await loadAllData();
+  setBootLoaderProgress(100, 'Bóveda lista');
+  hideBootLoader();
+}
+
+async function runVaultInit() {
+  setBootLoaderProgress(35, 'Verificando seguridad de la bóveda...');
+  const isUnlocked = sessionStorage.getItem('aura_vault_unlocked') === '1';
+  if (!isUnlocked) {
+    hideBootLoader();
+    showLockScreen();
+    return;
+  }
+  await startUnlockedVault();
 }
 
 if (document.readyState === 'loading') {

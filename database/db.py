@@ -1,6 +1,9 @@
 import sqlite3
 import os
 import json
+import hashlib
+import secrets
+import hmac
 from datetime import datetime, date
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "contable.db")
@@ -1123,7 +1126,7 @@ def delete_chat_project(project_id: str):
 def get_all_settings():
     conn = get_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT key, value FROM settings;")
+    cursor.execute("SELECT key, value FROM settings WHERE key != 'vault_password_hash';")
     settings = {r["key"]: r["value"] for r in cursor.fetchall()}
     conn.close()
     return settings
@@ -1134,6 +1137,39 @@ def set_setting(key: str, value: str):
     cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?);", (key, str(value)))
     conn.commit()
     conn.close()
+
+def _hash_vault_password(password: str, salt: str = None) -> str:
+    s = salt or secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", str(password).encode("utf-8"), s.encode("utf-8"), 100_000)
+    return f"{s}:{dk.hex()}"
+
+def ensure_default_vault_password():
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT value FROM settings WHERE key = 'vault_password_hash';")
+    row = cursor.fetchone()
+    if not row:
+        default_hash = _hash_vault_password("1409")
+        cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('vault_password_hash', ?);", (default_hash,))
+        conn.commit()
+    conn.close()
+
+def verify_vault_password(password: str) -> bool:
+    ensure_default_vault_password()
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT value FROM settings WHERE key = 'vault_password_hash';")
+    row = cursor.fetchone()
+    conn.close()
+    if not row or ":" not in str(row["value"]):
+        return False
+    salt, stored_hex = str(row["value"]).split(":", 1)
+    candidate = _hash_vault_password(password, salt=salt).split(":", 1)[1]
+    return hmac.compare_digest(stored_hex, candidate)
+
+def set_vault_password(new_password: str):
+    new_hash = _hash_vault_password(new_password)
+    set_setting("vault_password_hash", new_hash)
 
 def export_database_json():
     """Exporta toda la base de datos a un diccionario JSON para copias de seguridad."""

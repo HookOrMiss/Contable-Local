@@ -10,42 +10,18 @@ from datetime import datetime, date, timedelta
 
 from database.db import (
     get_connection,
-    get_net_worth_summary,
-    get_accounts,
-    get_investments,
-    get_transactions,
-    get_financial_context_for_ai,
     clear_all_data,
     seed_demo_data,
-    create_transfer,
-    get_expenses_by_category,
-    get_income_by_category,
     get_all_settings,
     set_setting,
+    verify_vault_password,
+    set_vault_password,
     export_database_json,
     import_database_json,
-    get_goals,
-    get_goal_by_id,
-    create_goal,
-    update_goal,
-    delete_goal,
-    contribute_goal,
-    get_historical_timeline,
-    get_account_detail_stats,
-    delete_chat_session,
-    update_chat_session,
-    get_chat_projects,
-    create_chat_project,
-    update_chat_project,
-    delete_chat_project,
     create_backup,
     list_backups,
     restore_backup,
     delete_backup,
-    get_cashflow_events,
-    add_cashflow_event,
-    delete_cashflow_event,
-    get_monthly_cashflow_projection,
     BACKUP_DIR,
 )
 from services.knowledge_service import knowledge_service
@@ -167,7 +143,38 @@ async def handle_update_profile(request):
 
 
 
+async def handle_auth_status(request):
+    return web.json_response({"success": True, "has_password": True})
+
+async def handle_auth_verify(request):
+    try:
+        data = await request.json()
+        pwd = str(data.get("password", ""))
+        if verify_vault_password(pwd):
+            return web.json_response({"success": True})
+        return web.json_response({"success": False, "error": "Contraseña o PIN incorrecto"}, status=401)
+    except Exception as e:
+        return web.json_response({"success": False, "error": str(e)}, status=400)
+
+async def handle_auth_change_password(request):
+    try:
+        data = await request.json()
+        current_pwd = str(data.get("current_password", ""))
+        new_pwd = str(data.get("new_password", "")).strip()
+        if not verify_vault_password(current_pwd):
+            return web.json_response({"success": False, "error": "La contraseña actual no es correcta"}, status=401)
+        if len(new_pwd) < 4:
+            return web.json_response({"success": False, "error": "La nueva contraseña debe tener al menos 4 caracteres"}, status=400)
+        set_vault_password(new_pwd)
+        return web.json_response({"success": True, "message": "Contraseña actualizada correctamente"})
+    except Exception as e:
+        return web.json_response({"success": False, "error": str(e)}, status=400)
+
+
 def register_routes(app):
+    app.router.add_get("/api/auth/status", handle_auth_status)
+    app.router.add_post("/api/auth/verify", handle_auth_verify)
+    app.router.add_post("/api/auth/change-password", handle_auth_change_password)
     app.router.add_get("/api/status", handle_status)
     app.router.add_post("/api/model", handle_set_model)
     app.router.add_get("/api/settings", handle_get_settings)

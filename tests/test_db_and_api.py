@@ -62,6 +62,28 @@ class TestDatabaseAndApiSmoke(AioHTTPTestCase):
             data = await resp.json()
             self.assertIsNotNone(data)
 
+    async def test_vault_password_auth_flow(self):
+        # PIN por defecto: 1409
+        bad = await self.client.request("POST", "/api/auth/verify", json={"password": "0000"})
+        self.assertEqual(bad.status, 401)
+
+        ok = await self.client.request("POST", "/api/auth/verify", json={"password": "1409"})
+        self.assertEqual(ok.status, 200)
+        self.assertTrue((await ok.json())["success"])
+
+        # Cambiar contraseña a 2580
+        chg = await self.client.request("POST", "/api/auth/change-password", json={
+            "current_password": "1409",
+            "new_password": "2580"
+        })
+        self.assertEqual(chg.status, 200)
+
+        # Verificar que 1409 ya no entra y 2580 sí
+        old_retry = await self.client.request("POST", "/api/auth/verify", json={"password": "1409"})
+        self.assertEqual(old_retry.status, 401)
+        new_ok = await self.client.request("POST", "/api/auth/verify", json={"password": "2580"})
+        self.assertEqual(new_ok.status, 200)
+
 
 if __name__ == "__main__":
     unittest.main()
