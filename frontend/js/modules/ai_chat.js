@@ -9,6 +9,8 @@ let collapsedProjects = {};
 let draggedSessionId = null;
 let lastUserMessageText = '';
 let currentAttachedDocument = null;
+let quickMsgSeq = 0;
+let activeChatAbortController = null;
 
 // --- 10. Quick AI Drawer (`local_quick_ai`) ---
 function initQuickAI() {
@@ -101,7 +103,7 @@ function updateQuickAIScreen(screen) {
 function appendQuickAIMessage(role, content) {
   const container = document.getElementById('quick-ai-messages');
   if (!container) return;
-  const msgId = 'qmsg_' + Date.now();
+  const msgId = 'qmsg_' + Date.now() + '_' + (++quickMsgSeq);
   const div = document.createElement('div');
   div.id = msgId;
 
@@ -777,6 +779,19 @@ window.insertPrompt = function(promptText, autoSend = true) {
   }
 };
 
+window.cancelChatGeneration = function() {
+  if (activeChatAbortController) {
+    activeChatAbortController.abort();
+  }
+};
+
+function setChatGeneratingState(isGenerating) {
+  const btnSend = document.getElementById('btn-chat-send');
+  const btnCancel = document.getElementById('btn-chat-cancel');
+  if (btnSend) btnSend.classList.toggle('hidden', isGenerating);
+  if (btnCancel) btnCancel.classList.toggle('hidden', !isGenerating);
+}
+
 window.sendMessage = async function() {
   const input = document.getElementById('chat-input');
   if (!input) return;
@@ -839,10 +854,18 @@ window.sendMessage = async function() {
     try { Notification.requestPermission(); } catch (e) {}
   }
 
+  if (activeChatAbortController) {
+    activeChatAbortController.abort();
+  }
+  activeChatAbortController = new AbortController();
+  setChatGeneratingState(true);
+  let fullText = '';
+
   try {
     const response = await fetch('/api/chat/stream', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: activeChatAbortController.signal,
       body: JSON.stringify({
         session_id: window.activeSessionId,
         message: text,
@@ -852,9 +875,12 @@ window.sendMessage = async function() {
       })
     });
 
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status} al iniciar el stream`);
+    }
+
     const reader = response.body.getReader();
     const decoder = new TextDecoder('utf-8');
-    let fullText = '';
     let tokenCount = 0;
 
     while (true) {
@@ -948,9 +974,20 @@ window.sendMessage = async function() {
       }
     }
   } catch (err) {
-    if (contentBox) {
-      contentBox.innerHTML = `<span class="text-error font-semibold">Error al conectar con el motor local: ${err.message}</span>`;
+    if (err && err.name === 'AbortError') {
+      if (contentBox) {
+        if (fullText) {
+          renderRichChatContent(fullText + '\n\n*[Respuesta cancelada por el usuario]*', contentBox);
+        } else {
+          contentBox.innerHTML = `<span class="text-on-surface-variant italic text-xs">Respuesta cancelada por el usuario.</span>`;
+        }
+      }
+    } else if (contentBox) {
+      contentBox.innerHTML = `<span class="text-error font-semibold">Error al conectar con el motor local: ${escapeHtml(err.message)}</span>`;
     }
+  } finally {
+    activeChatAbortController = null;
+    setChatGeneratingState(false);
   }
 };
 

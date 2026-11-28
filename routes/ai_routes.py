@@ -215,35 +215,36 @@ async def handle_chat_stream(request):
     conn = get_connection()
     cursor = conn.cursor()
 
-    # Guardar mensaje del usuario (verificando que session_id exista para evitar IntegrityError)
-    if session_id:
-        cursor.execute("SELECT id FROM chat_sessions WHERE id = ?;", (session_id,))
-        if not cursor.fetchone():
-            auto_title = (user_message[:45] + "...") if len(user_message) > 45 else user_message
-            cursor.execute(
-                "INSERT INTO chat_sessions (title, persona) VALUES (?, ?);",
-                (auto_title, persona),
-            )
-            session_id = cursor.lastrowid
+    try:
+        # Guardar mensaje del usuario (verificando que session_id exista para evitar IntegrityError)
+        if session_id:
+            session_id = str(session_id)
+            cursor.execute("SELECT id FROM chat_sessions WHERE id = ?;", (session_id,))
+            if not cursor.fetchone():
+                auto_title = (user_message[:45] + "...") if len(user_message) > 45 else user_message
+                cursor.execute(
+                    "INSERT INTO chat_sessions (id, title, persona) VALUES (?, ?, ?);",
+                    (session_id, auto_title, persona),
+                )
 
-        cursor.execute("""
-            INSERT INTO chat_messages (session_id, role, content)
-            VALUES (?, 'user', ?);
-        """, (session_id, user_message))
-        cursor.execute("UPDATE chat_sessions SET updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (session_id,))
-        conn.commit()
+            cursor.execute("""
+                INSERT INTO chat_messages (session_id, role, content)
+                VALUES (?, 'user', ?);
+            """, (session_id, user_message))
+            cursor.execute("UPDATE chat_sessions SET updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (session_id,))
+            conn.commit()
 
-        # Obtener historial de la sesión para contexto de conversación
-        cursor.execute("""
-            SELECT role, content FROM chat_messages 
-            WHERE session_id = ? 
-            ORDER BY id ASC LIMIT 20;
-        """, (session_id,))
-        history = [{"role": r["role"], "content": r["content"]} for r in cursor.fetchall()]
-    else:
-        history = [{"role": "user", "content": user_message}]
-
-    conn.close()
+            # Obtener historial de la sesión para contexto de conversación
+            cursor.execute("""
+                SELECT role, content FROM chat_messages 
+                WHERE session_id = ? 
+                ORDER BY id ASC LIMIT 20;
+            """, (session_id,))
+            history = [{"role": r["role"], "content": r["content"]} for r in cursor.fetchall()]
+        else:
+            history = [{"role": "user", "content": user_message}]
+    finally:
+        conn.close()
 
     # Contexto financiero actualizado de la base de datos y de la base de conocimiento
     financial_context = get_financial_context_for_ai()

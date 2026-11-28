@@ -706,7 +706,17 @@ function applyVaultSettings(settings) {
 // Render Dashboard
 function renderDashboard(summary, accounts, investments, transactions) {
   document.getElementById('dash-net-worth').innerText = `€${fmt(summary.net_worth)}`;
-  document.getElementById('dash-net-worth-pct').innerText = `+${summary.profit_pct}%`;
+  const momPct = Number(summary.net_worth_mom_pct ?? 0);
+  const momSign = momPct >= 0 ? '+' : '';
+  const elNwChange = document.getElementById('dash-net-worth-change');
+  const elNwPct = document.getElementById('dash-net-worth-pct');
+  if (elNwPct) elNwPct.innerText = `${momSign}${momPct.toFixed(1)}% vs mes ant.`;
+  if (elNwChange) {
+    const isPos = momPct >= 0;
+    elNwChange.className = `flex items-center gap-1 px-2.5 py-0.5 rounded-full font-mono text-xs font-semibold ${isPos ? 'bg-primary/10 text-primary' : 'bg-error/10 text-error'}`;
+    const nwIcon = elNwChange.querySelector('.material-symbols-outlined');
+    if (nwIcon) nwIcon.innerText = isPos ? 'trending_up' : 'trending_down';
+  }
   document.getElementById('dash-liquidity').innerText = `€${fmt(summary.liquidity)}`;
   document.getElementById('dash-accounts-count').innerText = `${accounts.length} cuentas activas`;
   document.getElementById('dash-invested').innerText = `€${fmt(summary.invested_value)}`;
@@ -732,8 +742,24 @@ function renderDashboard(summary, accounts, investments, transactions) {
   if (elSavingsBox) {
     elSavingsBox.className = `p-2 rounded-xl ${isNegSavings ? 'bg-error/10 text-error' : 'bg-primary/10 text-primary'}`;
   }
-  document.getElementById('dash-kpi-profit').innerText = `+€${fmt(summary.unrealized_profit)}`;
-  document.getElementById('dash-kpi-profit-pct').innerText = `+${summary.profit_pct}%`;
+  const elProfit = document.getElementById('dash-kpi-profit');
+  const elProfitPct = document.getElementById('dash-kpi-profit-pct');
+  const elProfitBox = document.getElementById('dash-kpi-profit-icon-box');
+  const profVal = Number(summary.unrealized_profit || 0);
+  const isNegProfit = profVal < 0;
+  if (elProfit) {
+    elProfit.innerText = `${profVal >= 0 ? '+' : ''}€${fmt(profVal)}`;
+    elProfit.classList.toggle('text-error', isNegProfit);
+    elProfit.classList.toggle('text-primary', !isNegProfit);
+  }
+  if (elProfitPct) {
+    elProfitPct.innerText = `${profVal >= 0 ? '+' : ''}${summary.profit_pct}%`;
+    elProfitPct.classList.toggle('text-error', isNegProfit);
+    elProfitPct.classList.toggle('text-primary', !isNegProfit);
+  }
+  if (elProfitBox) {
+    elProfitBox.className = `p-2 rounded-xl ${isNegProfit ? 'bg-error/10 text-error' : 'bg-primary/10 text-primary'}`;
+  }
 
   // Últimos Movimientos al lado de la gráfica (Exactamente 4 para encajar sin scroll)
   const recentContainer = document.getElementById('dash-recent-txs');
@@ -1473,20 +1499,20 @@ function renderAccountTimelineChart(data) {
   }
 
   const gradient = ctx.createLinearGradient(0, 0, 0, 220);
-  gradient.addColorStop(0, 'rgba(78, 222, 163, 0.25)');
-  gradient.addColorStop(1, 'rgba(78, 222, 163, 0.0)');
+  gradient.addColorStop(0, 'rgba(208, 188, 255, 0.25)');
+  gradient.addColorStop(1, 'rgba(208, 188, 255, 0.0)');
 
   const datasets = [
     {
       label: 'Saldo de Cuenta',
       data: data.net_worth,
-      borderColor: '#4edea3',
+      borderColor: '#d0bcff',
       backgroundColor: gradient,
       borderWidth: 2.5,
       tension: 0.35,
       fill: true,
       spanGaps: false,
-      pointBackgroundColor: '#4edea3',
+      pointBackgroundColor: '#d0bcff',
       pointBorderColor: '#0f131c',
       pointRadius: (ctx) => (ctx.raw === null || ctx.raw === undefined ? 0 : 3),
       pointHoverRadius: (ctx) => (ctx.raw === null || ctx.raw === undefined ? 0 : 5)
@@ -1494,7 +1520,7 @@ function renderAccountTimelineChart(data) {
     {
       label: 'Ingresos',
       data: data.income,
-      borderColor: '#38bdf8',
+      borderColor: '#4edea3',
       borderWidth: 1.5,
       borderDash: [4, 4],
       spanGaps: false,

@@ -284,6 +284,7 @@ class OllamaService:
             "model": self.model,
             "messages": all_messages,
             "stream": True,
+            "think": False,
             "keep_alive": DEFAULT_KEEP_ALIVE,
             "options": {
                 "temperature": 0.2,
@@ -349,6 +350,7 @@ class OllamaService:
             "model": self.model,
             "messages": all_messages,
             "stream": False,
+            "think": False,
             "keep_alive": DEFAULT_KEEP_ALIVE,
             "options": {
                 "temperature": 0.2,
@@ -375,6 +377,7 @@ class OllamaService:
                 "model": self.model,
                 "messages": [{"role": "user", "content": "ok"}],
                 "stream": False,
+                "think": False,
                 "keep_alive": DEFAULT_KEEP_ALIVE,
                 "options": {"num_predict": 1},
             }

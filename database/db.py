@@ -10,8 +10,9 @@ DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "contable.db"
 BACKUP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backups")
 
 def get_connection():
-    conn = sqlite3.connect(DB_PATH, timeout=10.0)
+    conn = sqlite3.connect(DB_PATH, timeout=20.0)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout = 20000;")
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
 
@@ -303,10 +304,19 @@ def get_net_worth_summary():
     monthly_savings = monthly_income - monthly_expense
     savings_rate = (monthly_savings / monthly_income * 100) if monthly_income > 0 else 0.0
 
+    # Variación porcentual del patrimonio neto frente al cierre del mes anterior
+    prev_month_net_worth = (liquidity - monthly_savings) + invested_value
+    if prev_month_net_worth > 0:
+        net_worth_mom_pct = ((net_worth - prev_month_net_worth) / prev_month_net_worth) * 100
+    else:
+        net_worth_mom_pct = 0.0
+
     conn.close()
 
     return {
         "net_worth": round(net_worth, 2),
+        "prev_month_net_worth": round(prev_month_net_worth, 2),
+        "net_worth_mom_pct": round(net_worth_mom_pct, 1),
         "liquidity": round(liquidity, 2),
         "invested_value": round(invested_value, 2),
         "invested_cost": round(invested_cost, 2),

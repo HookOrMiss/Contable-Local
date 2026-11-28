@@ -348,7 +348,7 @@
             <div class="flex flex-col gap-0.5">
               <span class="text-xs font-mono uppercase tracking-wider text-on-surface-variant">Patrimonio Neto Total</span>
               <div class="flex items-baseline gap-3 flex-wrap">
-                <h1 class="text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight text-on-surface font-sans" id="dash-net-worth">
+                <h1 class="text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight text-secondary font-sans" id="dash-net-worth">
                   €0,00
                 </h1>
                 <div class="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-mono text-xs font-semibold" id="dash-net-worth-change">
@@ -432,15 +432,15 @@
             <div class="flex items-start justify-between">
               <div class="flex flex-col gap-0.5">
                 <span class="text-[11px] font-mono uppercase tracking-wider text-on-surface-variant">Plusvalía Inversiones</span>
-                <span class="text-2xl font-semibold text-secondary mt-0.5" id="dash-kpi-profit">€0,00</span>
+                <span class="text-2xl font-semibold text-primary mt-0.5" id="dash-kpi-profit">€0,00</span>
               </div>
-              <div class="p-2 rounded-xl bg-secondary/10 text-secondary">
+              <div class="p-2 rounded-xl bg-primary/10 text-primary" id="dash-kpi-profit-icon-box">
                 <span class="material-symbols-outlined text-[20px]">show_chart</span>
               </div>
             </div>
             <div class="flex items-center justify-between text-[11px] text-on-surface-variant mt-2">
               <span>Rentabilidad Latente:</span>
-              <span class="text-secondary font-mono font-semibold" id="dash-kpi-profit-pct">+0.0%</span>
+              <span class="text-primary font-mono font-semibold" id="dash-kpi-profit-pct">+0.0%</span>
             </div>
           </div>
         </div>
@@ -2785,8 +2785,11 @@
                 <textarea id="chat-input" placeholder="Consulta a tu contable o broker personal (Shift+Enter para salto de línea)..." rows="1" class="w-full min-w-0 bg-transparent resize-none border-none outline-none text-sm text-on-surface placeholder:text-on-surface-variant/60 focus:ring-0 p-1.5 leading-normal my-auto"></textarea>
               </div>
 
-              <button id="btn-chat-send" onclick="sendMessage()" class="flex items-center justify-center w-10 h-10 rounded-xl bg-primary text-on-primary hover:bg-primary/90 transition-transform active:scale-95 shadow-[0_0_15px_rgba(78,222,163,0.3)] shrink-0">
+              <button id="btn-chat-send" onclick="sendMessage()" class="flex items-center justify-center w-10 h-10 rounded-xl bg-primary text-on-primary hover:bg-primary/90 transition-transform active:scale-95 shadow-[0_0_15px_rgba(78,222,163,0.3)] shrink-0 cursor-pointer" title="Enviar mensaje">
                 <span class="material-symbols-outlined text-[20px]">arrow_upward</span>
+              </button>
+              <button id="btn-chat-cancel" type="button" onclick="cancelChatGeneration()" class="hidden flex items-center justify-center w-10 h-10 rounded-xl bg-error/20 text-error border border-error/40 hover:bg-error/30 transition-all active:scale-95 shrink-0 cursor-pointer" title="Cancelar respuesta">
+                <span class="material-symbols-outlined text-[20px]">stop_circle</span>
               </button>
             </div>
           </div>
