@@ -215,8 +215,17 @@ async def handle_chat_stream(request):
     conn = get_connection()
     cursor = conn.cursor()
 
-    # Guardar mensaje del usuario
+    # Guardar mensaje del usuario (verificando que session_id exista para evitar IntegrityError)
     if session_id:
+        cursor.execute("SELECT id FROM chat_sessions WHERE id = ?;", (session_id,))
+        if not cursor.fetchone():
+            auto_title = (user_message[:45] + "...") if len(user_message) > 45 else user_message
+            cursor.execute(
+                "INSERT INTO chat_sessions (title, persona) VALUES (?, ?);",
+                (auto_title, persona),
+            )
+            session_id = cursor.lastrowid
+
         cursor.execute("""
             INSERT INTO chat_messages (session_id, role, content)
             VALUES (?, 'user', ?);

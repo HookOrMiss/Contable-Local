@@ -1,6 +1,7 @@
 import urllib.request
 import json
 import logging
+import re
 from typing import Generator, Dict, Any, List, Optional
 from services.knowledge_service import knowledge_service
 
@@ -8,6 +9,71 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_OLLAMA_URL = "http://localhost:11434"
 DEFAULT_MODEL = "aura-finance:8b"
+DEFAULT_KEEP_ALIVE = "30m"
+
+_THINK_BLOCK_RE = re.compile(r"<think>.*?</think>\s*", re.DOTALL | re.IGNORECASE)
+
+
+def strip_think_tags(text: str) -> str:
+    """Elimina bloques <think>...</think> de razonamiento interno si el modelo los emite."""
+    if not text:
+        return ""
+    cleaned = _THINK_BLOCK_RE.sub("", text)
+    # Si quedara un cierre o apertura huérfana al final/inicio
+    cleaned = re.sub(r"</?think>", "", cleaned, flags=re.IGNORECASE)
+    return cleaned.lstrip()
+
+
+class _ThinkTagStreamFilter:
+    """Filtro incremental para suprimir <think>...</think> en respuestas en streaming."""
+
+    def __init__(self):
+        self._in_think = False
+        self._buf = ""
+
+    def feed(self, chunk: str) -> str:
+        if not chunk:
+            return ""
+        self._buf += chunk
+        out: List[str] = []
+
+        while self._buf:
+            if self._in_think:
+                end_idx = self._buf.lower().find("</think>")
+                if end_idx == -1:
+                    # Conservar solo los últimos 8 chars por si '</think>' viene partido
+                    if len(self._buf) > 8:
+                        self._buf = self._buf[-8:]
+                    break
+                self._buf = self._buf[end_idx + len("</think>"):].lstrip()
+                self._in_think = False
+            else:
+                start_idx = self._buf.lower().find("<think>")
+                if start_idx == -1:
+                    # Evitar emitir un '<think' parcial al final del chunk
+                    lt_idx = self._buf.rfind("<")
+                    if lt_idx != -1 and "<think>".startswith(self._buf[lt_idx:].lower()):
+                        if lt_idx > 0:
+                            out.append(self._buf[:lt_idx])
+                        self._buf = self._buf[lt_idx:]
+                    else:
+                        out.append(self._buf)
+                        self._buf = ""
+                    break
+                if start_idx > 0:
+                    out.append(self._buf[:start_idx])
+                self._buf = self._buf[start_idx + len("<think>"):]
+                self._in_think = True
+
+        return "".join(out)
+
+    def flush(self) -> str:
+        if self._in_think or not self._buf:
+            self._buf = ""
+            return ""
+        rem = self._buf
+        self._buf = ""
+        return rem
 
 PERSONA_PROMPTS = {
     "contable": (
@@ -107,15 +173,17 @@ class OllamaService:
             }
 
     def build_system_prompt(
-        self, 
-        persona: str = "general", 
-        financial_context: str = "", 
+        self,
+        persona: str = "general",
+        financial_context: str = "",
         knowledge_context: str = "",
-        document_context: str = ""
+        document_context: str = "",
+        compact: Optional[bool] = None
     ) -> str:
         # Resolver auto-detección si procede
         if persona == "auto":
             persona = "general"
+        is_compact = persona.startswith("quick_") if compact is None else bool(compact)
 
         base_prompt = PERSONA_PROMPTS.get(persona, PERSONA_PROMPTS["general"])
         sections = [base_prompt]
@@ -151,33 +219,37 @@ class OllamaService:
             "- Para fórmulas matemáticas o financieras, USA SIEMPRE LaTeX estándar: inline con `$...$` y ecuaciones destacadas en bloque con `$$...$$`.\n"
             "- Usa negrita (**) únicamente para cifras clave o conceptos esenciales indispensables, con moderación.\n"
             "- Presenta las conclusiones y recomendaciones en listas con viñetas ordenadas y accionables.\n"
-            "- Responde siempre en español con el máximo rigor contable, fiscal y financiero.\n\n"
-            "### COMPONENTES VISUALES INTERACTIVOS (GENERATIVE UI - :::ui_component):\n"
-            "Cuando la respuesta se beneficie de una tarjeta visual, simulador interactivo o diagrama de flujo, puedes incrustar bloques JSON válidos con la sintaxis exacta `:::ui_component { ... } :::` (en una sola línea o bloque JSON válido, sin comentarios):\n"
-            "1. `bank_breakdown` (desglose de bonificación/producto con barras): `:::ui_component {\"type\":\"bank_breakdown\",\"data\":{\"title\":\"BBVA — Cuenta Online\",\"badge_text\":\"BB\",\"badge_color\":\"blue\",\"headline_label\":\"Bonificación máxima primer año\",\"headline_value\":\"1.060 € brutos\",\"sub_value\":\"858,60 € netos\",\"items\":[{\"label\":\"Domiciliar nómina\",\"amount_label\":\"400 €\",\"pct\":100,\"color\":\"blue\"}]}} :::`\n"
-            "2. `interactive_simulator` (mini-simulador con sliders, píldoras y checkboxes en vivo): `:::ui_component {\"type\":\"interactive_simulator\",\"data\":{\"title\":\"Simulador de Rentabilidad\",\"controls\":[{\"id\":\"nomina\",\"type\":\"radio_pills\",\"label\":\"Nómina neta\",\"options\":[1000,1200,1500,2000],\"default\":1200,\"unit\":\"€\"},{\"id\":\"saldo\",\"type\":\"slider\",\"label\":\"Saldo medio\",\"min\":0,\"max\":20000,\"step\":500,\"default\":4000,\"unit\":\"€\"},{\"id\":\"extra\",\"type\":\"checkbox\",\"label\":\"Incluir promo adicional\",\"default\":true}],\"result_title\":\"Resultado neto estimado\",\"outputs\":[{\"label\":\"Opción A\",\"formula\":\"nomina * 0.3 + saldo * 0.03 + extra * 50\",\"color\":\"green\",\"unit\":\"€\"}]}} :::`\n"
-            "3. `strategy_card` (estrategia multicuenta conectada): `:::ui_component {\"type\":\"strategy_card\",\"data\":{\"title\":\"Estrategia A: Máxima rentabilidad\",\"source\":{\"badge\":\"BB\",\"badge_color\":\"blue\",\"name\":\"BBVA — Cuenta Online\",\"subtitle\":\"Nómina y gastos\"},\"targets\":[{\"badge\":\"bk\",\"badge_color\":\"amber\",\"name\":\"Bankinter Digital\",\"metric\":\"3% TAE\",\"metric_color\":\"green\",\"subtitle\":\"Fondo de emergencia\"},{\"badge\":\"my\",\"badge_color\":\"slate\",\"name\":\"MyInvestor\",\"metric\":\"Fondos\",\"metric_color\":\"blue\",\"subtitle\":\"Inversión largo plazo\"}],\"footer_label\":\"Beneficio neto estimado\",\"footer_value\":\"663,55 €/año\"}} :::`\n"
-            "4. `flow_diagram` (diagrama conceptual de distribución de nómina): `:::ui_component {\"type\":\"flow_diagram\",\"data\":{\"root_label\":\"Nómina mensual\",\"root_value\":\"1.200 €\",\"hub_badge\":\"BB\",\"hub_badge_color\":\"blue\",\"hub_title\":\"Cuenta Principal\",\"hub_subtitle\":\"Recepción y reparto\",\"branches\":[{\"badge\":\"G\",\"badge_color\":\"slate\",\"name\":\"Gastos\",\"amount\":\"800 €\",\"subtitle\":\"Liquidez operativa\",\"pct\":66.7,\"bar_color\":\"slate\"},{\"badge\":\"A\",\"badge_color\":\"green\",\"name\":\"Ahorro\",\"amount\":\"300 €\",\"subtitle\":\"Colchón 3% TAE\",\"pct\":25,\"bar_color\":\"green\"},{\"badge\":\"I\",\"badge_color\":\"blue\",\"name\":\"Inversión\",\"amount\":\"100 €\",\"subtitle\":\"Fondos indexados\",\"pct\":8.3,\"bar_color\":\"blue\"}],\"summary_text\":\"Distribución: 66,7% gastos, 25% ahorro y 8,3% inversión.\"}} :::`"
+            "- Responde siempre en español con el máximo rigor contable, fiscal y financiero."
         )
+        if not is_compact:
+            formatting_rules += (
+                "\n\n### COMPONENTES VISUALES INTERACTIVOS (GENERATIVE UI - :::ui_component):\n"
+                "Cuando la respuesta se beneficie de una tarjeta visual, simulador interactivo o diagrama de flujo, puedes incrustar bloques JSON válidos con la sintaxis exacta `:::ui_component { ... } :::` (en una sola línea o bloque JSON válido, sin comentarios):\n"
+                "1. `bank_breakdown` (desglose de bonificación/producto con barras): `:::ui_component {\"type\":\"bank_breakdown\",\"data\":{\"title\":\"BBVA — Cuenta Online\",\"badge_text\":\"BB\",\"badge_color\":\"blue\",\"headline_label\":\"Bonificación máxima primer año\",\"headline_value\":\"1.060 € brutos\",\"sub_value\":\"858,60 € netos\",\"items\":[{\"label\":\"Domiciliar nómina\",\"amount_label\":\"400 €\",\"pct\":100,\"color\":\"blue\"}]}} :::`\n"
+                "2. `interactive_simulator` (mini-simulador con sliders, píldoras y checkboxes en vivo): `:::ui_component {\"type\":\"interactive_simulator\",\"data\":{\"title\":\"Simulador de Rentabilidad\",\"controls\":[{\"id\":\"nomina\",\"type\":\"radio_pills\",\"label\":\"Nómina neta\",\"options\":[1000,1200,1500,2000],\"default\":1200,\"unit\":\"€\"},{\"id\":\"saldo\",\"type\":\"slider\",\"label\":\"Saldo medio\",\"min\":0,\"max\":20000,\"step\":500,\"default\":4000,\"unit\":\"€\"},{\"id\":\"extra\",\"type\":\"checkbox\",\"label\":\"Incluir promo adicional\",\"default\":true}],\"result_title\":\"Resultado neto estimado\",\"outputs\":[{\"label\":\"Opción A\",\"formula\":\"nomina * 0.3 + saldo * 0.03 + extra * 50\",\"color\":\"green\",\"unit\":\"€\"}]}} :::`\n"
+                "3. `strategy_card` (estrategia multicuenta conectada): `:::ui_component {\"type\":\"strategy_card\",\"data\":{\"title\":\"Estrategia A: Máxima rentabilidad\",\"source\":{\"badge\":\"BB\",\"badge_color\":\"blue\",\"name\":\"BBVA — Cuenta Online\",\"subtitle\":\"Nómina y gastos\"},\"targets\":[{\"badge\":\"bk\",\"badge_color\":\"amber\",\"name\":\"Bankinter Digital\",\"metric\":\"3% TAE\",\"metric_color\":\"green\",\"subtitle\":\"Fondo de emergencia\"},{\"badge\":\"my\",\"badge_color\":\"slate\",\"name\":\"MyInvestor\",\"metric\":\"Fondos\",\"metric_color\":\"blue\",\"subtitle\":\"Inversión largo plazo\"}],\"footer_label\":\"Beneficio neto estimado\",\"footer_value\":\"663,55 €/año\"}} :::`\n"
+                "4. `flow_diagram` (diagrama conceptual de distribución de nómina): `:::ui_component {\"type\":\"flow_diagram\",\"data\":{\"root_label\":\"Nómina mensual\",\"root_value\":\"1.200 €\",\"hub_badge\":\"BB\",\"hub_badge_color\":\"blue\",\"hub_title\":\"Cuenta Principal\",\"hub_subtitle\":\"Recepción y reparto\",\"branches\":[{\"badge\":\"G\",\"badge_color\":\"slate\",\"name\":\"Gastos\",\"amount\":\"800 €\",\"subtitle\":\"Liquidez operativa\",\"pct\":66.7,\"bar_color\":\"slate\"},{\"badge\":\"A\",\"badge_color\":\"green\",\"name\":\"Ahorro\",\"amount\":\"300 €\",\"subtitle\":\"Colchón 3% TAE\",\"pct\":25,\"bar_color\":\"green\"},{\"badge\":\"I\",\"badge_color\":\"blue\",\"name\":\"Inversión\",\"amount\":\"100 €\",\"subtitle\":\"Fondos indexados\",\"pct\":8.3,\"bar_color\":\"blue\"}],\"summary_text\":\"Distribución: 66,7% gastos, 25% ahorro y 8,3% inversión.\"}} :::`"
+            )
         sections.append(formatting_rules)
 
-        tools_guide = (
-            "### HERRAMIENTAS Y FUNCIONES DISPONIBLES EN EL SISTEMA:\n"
-            "Tienes la capacidad de interactuar con el sistema financiero y ejecutar acciones en la base de datos:\n"
-            "1. create_transaction(amount, type, category, description): Registrar un gasto ('expense') o ingreso ('income').\n"
-            "2. dca_buy(symbol, amount, price, units): Registrar compra periódica DCA en un activo (VWCE, SMH, etc.), recalculando PMC y descontando saldo.\n"
-            "3. create_goal(title, target_amount, target_date, category): Crear meta de ahorro con plazo y cuota mensual.\n"
-            "4. simulate_compound_interest(initial_capital, monthly_contribution, annual_return_pct, years): Simular proyección patrimonial.\n"
-            "5. calculate_tax_scenario(gross_profit, prior_losses): Simular liquidación fiscal IRPF en tramos del ahorro en España.\n"
-            "6. portfolio_rebalancing_audit(): Auditar la cartera bajo la regla 5/25 y recomendar compras DCA sin peaje fiscal.\n"
-            "7. audit_cashflow_runrate(): Diagnosticar meses de colchón financiero real y 3 prioridades de optimización.\n"
-            "8. generate_monthly_report(month, year): Generar el informe financiero forense mensual consolidado.\n\n"
-            "DIRECTIVA DE EJECUCIÓN (:::tool_call):\n"
-            "Si el usuario te solicita expresamente registrar un movimiento, hacer una compra, crear una meta o ejecutar una simulación, explica primero tu análisis y AÑADE AL FINAL del mensaje la directiva en bloque:\n"
-            ":::tool_call {\"tool\": \"id_herramienta\", \"params\": {...}} :::\n"
-            "Nota: Si la operación implica mover o gastar >= 300 €, el sistema solicitará automáticamente confirmación de seguridad en pantalla antes de alterar las cuentas."
-        )
-        sections.append(tools_guide)
+        if not is_compact:
+            tools_guide = (
+                "### HERRAMIENTAS Y FUNCIONES DISPONIBLES EN EL SISTEMA:\n"
+                "Tienes la capacidad de interactuar con el sistema financiero y ejecutar acciones en la base de datos:\n"
+                "1. create_transaction(amount, type, category, description): Registrar un gasto ('expense') o ingreso ('income').\n"
+                "2. dca_buy(symbol, amount, price, units): Registrar compra periódica DCA en un activo (VWCE, SMH, etc.), recalculando PMC y descontando saldo.\n"
+                "3. create_goal(title, target_amount, target_date, category): Crear meta de ahorro con plazo y cuota mensual.\n"
+                "4. simulate_compound_interest(initial_capital, monthly_contribution, annual_return_pct, years): Simular proyección patrimonial.\n"
+                "5. calculate_tax_scenario(gross_profit, prior_losses): Simular liquidación fiscal IRPF en tramos del ahorro en España.\n"
+                "6. portfolio_rebalancing_audit(): Auditar la cartera bajo la regla 5/25 y recomendar compras DCA sin peaje fiscal.\n"
+                "7. audit_cashflow_runrate(): Diagnosticar meses de colchón financiero real y 3 prioridades de optimización.\n"
+                "8. generate_monthly_report(month, year): Generar el informe financiero forense mensual consolidado.\n\n"
+                "DIRECTIVA DE EJECUCIÓN (:::tool_call):\n"
+                "Si el usuario te solicita expresamente registrar un movimiento, hacer una compra, crear una meta o ejecutar una simulación, explica primero tu análisis y AÑADE AL FINAL del mensaje la directiva en bloque:\n"
+                ":::tool_call {\"tool\": \"id_herramienta\", \"params\": {...}} :::\n"
+                "Nota: Si la operación implica mover o gastar >= 300 €, el sistema solicitará automáticamente confirmación de seguridad en pantalla antes de alterar las cuentas."
+            )
+            sections.append(tools_guide)
         return "\n\n".join(sections)
 
     def chat_stream(
@@ -195,9 +267,16 @@ class OllamaService:
             last_user_query = messages[-1].get("content", "")
             resolved_persona = detect_persona_from_query(last_user_query)
 
+        is_compact = resolved_persona.startswith("quick_")
         system_msg = {
             "role": "system",
-            "content": self.build_system_prompt(resolved_persona, financial_context, knowledge_context, document_context)
+            "content": self.build_system_prompt(
+                resolved_persona,
+                financial_context,
+                knowledge_context,
+                document_context,
+                compact=is_compact,
+            )
         }
         all_messages = [system_msg] + messages
 
@@ -205,10 +284,12 @@ class OllamaService:
             "model": self.model,
             "messages": all_messages,
             "stream": True,
+            "keep_alive": DEFAULT_KEEP_ALIVE,
             "options": {
                 "temperature": 0.2,
                 "top_p": 0.9,
-                "num_ctx": 8192
+                "num_ctx": 8192,
+                "num_predict": 768 if is_compact else 2500,
             }
         }
 
@@ -218,14 +299,20 @@ class OllamaService:
             headers={"Content-Type": "application/json"}
         )
 
+        think_filter = _ThinkTagStreamFilter()
         with urllib.request.urlopen(req, timeout=90) as resp:
             for line in resp:
                 if line:
                     chunk = json.loads(line.decode("utf-8"))
                     content = chunk.get("message", {}).get("content", "")
                     if content:
-                        yield content
+                        cleaned = think_filter.feed(content)
+                        if cleaned:
+                            yield cleaned
                     if chunk.get("done", False):
+                        rem = think_filter.flush()
+                        if rem:
+                            yield rem
                         break
 
     def chat_complete(
@@ -245,9 +332,16 @@ class OllamaService:
             last_user_query = messages[-1].get("content", "")
             resolved_persona = detect_persona_from_query(last_user_query)
 
+        is_compact = resolved_persona.startswith("quick_")
         system_msg = {
             "role": "system",
-            "content": self.build_system_prompt(resolved_persona, financial_context, knowledge_context, document_context)
+            "content": self.build_system_prompt(
+                resolved_persona,
+                financial_context,
+                knowledge_context,
+                document_context,
+                compact=is_compact,
+            )
         }
         all_messages = [system_msg] + messages
 
@@ -255,10 +349,12 @@ class OllamaService:
             "model": self.model,
             "messages": all_messages,
             "stream": False,
+            "keep_alive": DEFAULT_KEEP_ALIVE,
             "options": {
                 "temperature": 0.2,
                 "top_p": 0.9,
-                "num_ctx": 8192
+                "num_ctx": 8192,
+                "num_predict": 768 if is_compact else 2500,
             }
         }
 
@@ -270,7 +366,28 @@ class OllamaService:
 
         with urllib.request.urlopen(req, timeout=90) as resp:
             res = json.loads(resp.read().decode("utf-8"))
-            return res.get("message", {}).get("content", "")
+            return strip_think_tags(res.get("message", {}).get("content", ""))
+
+    def warmup(self) -> bool:
+        """Precarga el modelo en VRAM/RAM con keep_alive extendido para minimizar la latencia del primer mensaje."""
+        try:
+            payload = {
+                "model": self.model,
+                "messages": [{"role": "user", "content": "ok"}],
+                "stream": False,
+                "keep_alive": DEFAULT_KEEP_ALIVE,
+                "options": {"num_predict": 1},
+            }
+            req = urllib.request.Request(
+                f"{self.base_url}/api/chat",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(req, timeout=5):
+                return True
+        except Exception as e:
+            logger.debug(f"Ollama warmup omitido (servidor no disponible o ocupado): {e}")
+            return False
 
     def generate(self, prompt: str, temperature: float = 0.2, persona: str = "general") -> str:
         """Alias de compatibilidad para generar respuestas directas de texto (utilizado en simuladores)."""

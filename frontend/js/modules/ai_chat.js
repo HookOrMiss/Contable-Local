@@ -130,7 +130,7 @@ function initShortcuts() {
         }
       }
     }
-    if (e.altKey && (e.key === 'r' || e.key === 'R')) {
+    if (e.altKey && (e.key === 'w' || e.key === 'W')) {
       e.preventDefault();
       if (typeof window.lockVaultNow === 'function') {
         window.lockVaultNow();
@@ -761,7 +761,7 @@ $$C_f = C_0 \\cdot (1 + r)^t$$
   }
 }
 
-window.insertPrompt = function(promptText) {
+window.insertPrompt = function(promptText, autoSend = true) {
   window.switchTab('chat');
   const input = document.getElementById('chat-input');
   if (input) {
@@ -769,7 +769,11 @@ window.insertPrompt = function(promptText) {
     input.style.height = 'auto';
     input.style.height = Math.min(input.scrollHeight, 180) + 'px';
     input.dispatchEvent(new Event('input'));
-    input.focus();
+    if (autoSend && typeof window.sendMessage === 'function') {
+      window.sendMessage();
+    } else {
+      input.focus();
+    }
   }
 };
 

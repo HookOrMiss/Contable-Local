@@ -66,7 +66,7 @@ function renderDynamicChatPromptChips() {
       <span class="material-symbols-outlined text-[15px] ${p.color}">${p.icon}</span>
       <span>${escapeHtml(p.label)}</span>
     `;
-    btn.onclick = () => insertPrompt(p.prompt);
+    btn.onclick = () => window.insertPrompt(p.prompt, true);
     container.appendChild(btn);
   });
 }
@@ -874,7 +874,7 @@ window.tryAiPromptFromHelp = function(promptText) {
   closeAiHelpModal();
   window.switchTab('chat');
   setTimeout(() => {
-    insertPrompt(promptText);
+    window.insertPrompt(promptText, true);
   }, 200);
 };
 

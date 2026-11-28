@@ -361,14 +361,19 @@ def get_financial_context_for_ai():
     Genera un prompt estructurado con los datos reales de la base de datos
     para que la IA local tenga contexto exacto de la situación financiera.
     """
+    from datetime import date as _date
+    today_iso = _date.today().isoformat()
+
     summary = get_net_worth_summary()
     accounts = get_accounts()
     investments = get_investments()
     goals = get_goals()
     cat_expenses = get_expenses_by_category()
+    recent_txs = get_transactions(limit=8)
+    cashflow_events = get_cashflow_events()
 
     ctx = [
-        "### CONTEXTO FINANCIERO PRIVADO DEL USUARIO (BASE DE DATOS LOCAL):",
+        f"### CONTEXTO FINANCIERO PRIVADO DEL USUARIO (BASE DE DATOS LOCAL — Fecha actual: {today_iso}):",
         f"- Patrimonio Neto Total: €{summary['net_worth']:,.2f}",
         f"- Liquidez Disponible en Cuentas: €{summary['liquidity']:,.2f}",
         f"- Capital Invertido: €{summary['invested_value']:,.2f} (Coste inicial: €{summary['invested_cost']:,.2f}, Beneficio no realizado: +€{summary['unrealized_profit']:,.2f} / +{summary['profit_pct']}%)",
@@ -399,6 +404,26 @@ def get_financial_context_for_ai():
         ctx.append("\n#### Principales Categorías de Gasto Recientes:")
         for c in cat_expenses[:5]:
             ctx.append(f"  * {c['category']}: €{c['total']:,.2f}")
+
+    if recent_txs:
+        ctx.append("\n#### Últimos Movimientos Registrados (Máx. 8):")
+        for tx in recent_txs:
+            sign = "+" if tx.get("type") == "income" else "-"
+            acc_label = f" [{tx['account_name']}]" if tx.get("account_name") else ""
+            ctx.append(
+                f"  * {tx.get('date', '')}{acc_label} {tx.get('category', 'General')}: "
+                f"{sign}€{float(tx.get('amount', 0)):,.2f} — {tx.get('description', '')}"
+            )
+
+    if cashflow_events:
+        ctx.append("\n#### Compromisos / Eventos Programados de Tesorería:")
+        for ev in cashflow_events[:8]:
+            sign = "+" if ev.get("type") == "income" else "-"
+            rec = f" ({ev['recurring']})" if ev.get("recurring") else ""
+            ctx.append(
+                f"  * {ev.get('expected_date', '')}: {ev.get('title', '')} "
+                f"{sign}€{float(ev.get('amount', 0)):,.2f}{rec}"
+            )
 
     ctx.append("\nREGLA DE VERACIDAD ESTRICTA (ANTI-ALUCINACIÓN):")
     ctx.append("Utiliza ÚNICAMENTE estas cifras reales para fundamentar tus análisis, consejos y cálculos. NUNCA inventes números, cuentas o transacciones fuera de este registro.")
