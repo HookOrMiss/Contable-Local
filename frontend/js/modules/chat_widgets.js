@@ -1,7 +1,7 @@
 // =========================================================================
 // MÓDULO: Motor de Generative UI para el Chat IA (ES Module)
 // =========================================================================
-import { escapeHtml, fmt, renderEnhancedMarkdown } from "./utils.js?v=24";
+import { escapeHtml, fmt, renderEnhancedMarkdown } from "./utils.js";
 
 const COLOR_MAP = {
   blue: '#38bdf8',

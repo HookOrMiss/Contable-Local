@@ -2,8 +2,8 @@
 // MÓDULO: Chat IA Local Central, Proyectos & Drawer Rápido (ES Module)
 // =========================================================================
 
-import { fmt, escapeHtml, renderEnhancedMarkdown } from "./utils.js?v=24";
-import { renderRichChatContent } from "./chat_widgets.js?v=24";
+import { fmt, escapeHtml, renderEnhancedMarkdown } from "./utils.js";
+import { renderRichChatContent } from "./chat_widgets.js";
 
 let collapsedProjects = {};
 let draggedSessionId = null;

@@ -2104,6 +2104,17 @@ def create_app():
     app.router.add_static("/css", os.path.join(frontend_dir, "css"))
     app.router.add_static("/assets", os.path.join(frontend_dir, "assets"))
 
+    @web.middleware
+    async def no_cache_static_middleware(request, handler):
+        resp = await handler(request)
+        if request.path.startswith("/js/") or request.path.startswith("/css/"):
+            resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+            resp.headers["Pragma"] = "no-cache"
+            resp.headers["Expires"] = "0"
+        return resp
+
+    app.middlewares.append(no_cache_static_middleware)
+
     return app
 
 if __name__ == "__main__":

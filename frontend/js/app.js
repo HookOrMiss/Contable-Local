@@ -7,7 +7,7 @@ import {
   formatCompactDate, 
   renderEnhancedMarkdown, 
   showToast 
-} from './modules/utils.js?v=24';
+} from './modules/utils.js';
 
 import { 
   getAccountCategoryBadge, 
@@ -24,7 +24,7 @@ import {
   switchAccountExpensePeriod,
   switchAccountIncomePeriod,
   toggleAccountTimelineChart
-} from './modules/accounts.js?v=21';
+} from './modules/accounts.js';
 
 import { 
   initQuickAI, 
@@ -37,7 +37,7 @@ import {
   initProjectModal, 
   loadChatHistory, 
   initFileAttachment 
-} from './modules/ai_chat.js?v=24';
+} from './modules/ai_chat.js';
 
 import { 
   detectSupplyKey,
@@ -66,7 +66,7 @@ import {
   createGoalFromSimulation,
   exportSimulationReportPDF,
   updateIrpfSimulation
-} from './modules/simulators_hub.js?v=5';
+} from './modules/simulators_hub.js';
 
 let currentScreen = 'dashboard';
 let currentPersona = 'auto'; // 'auto' | 'contable' | 'inversiones' | 'fiscal' | 'general'
