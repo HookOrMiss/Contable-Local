@@ -91,8 +91,9 @@
   <div id="vault-lock-screen" class="fixed inset-0 z-[250] bg-[#090d14]/95 backdrop-blur-xl flex items-center justify-center p-4 hidden">
     <div class="w-full max-w-sm bg-surface-container-low border border-outline-variant/60 rounded-3xl p-6 shadow-2xl flex flex-col gap-5">
       <div class="flex flex-col items-center text-center gap-2">
-        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary/25 to-secondary/15 border border-primary/40 flex items-center justify-center text-primary shadow-[0_0_24px_rgba(78,222,163,0.18)]">
-          <span class="material-symbols-outlined text-[24px]">lock</span>
+        <div class="relative w-14 h-14 rounded-2xl bg-gradient-to-br from-primary/20 to-secondary/15 border border-primary/35 flex items-center justify-center p-2 shadow-[0_0_24px_rgba(78,222,163,0.18)]">
+          <img src="/assets/icon.png" alt="Aura Vault" class="w-full h-full object-contain" />
+          <span class="material-symbols-outlined text-[13px] text-on-surface bg-surface-container-high border border-outline-variant/60 rounded-full p-0.5 absolute -bottom-1 -right-1">lock</span>
         </div>
         <h2 class="text-base font-bold text-on-surface tracking-tight">Bóveda Protegida • Aura Vault</h2>
         <p class="text-xs text-on-surface-variant">Introduce tu contraseña o PIN de acceso para desbloquear tus cuentas locales.</p>
@@ -179,7 +180,7 @@
         </button>
 
         <button class="nav-tab-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all text-sm w-full text-left cursor-pointer" data-tab="simulaciones">
-          <span class="material-symbols-outlined text-[20px]">calculate</span>
+          <span class="material-symbols-outlined text-[20px]">tune</span>
           <span>Simulaciones</span>
         </button>
 
@@ -362,7 +363,7 @@
               <div class="flex flex-col bg-surface-container px-3.5 py-2 rounded-xl min-w-[130px] border border-outline-variant/50">
                 <span class="text-[10px] font-mono text-on-surface-variant uppercase tracking-wider">Liquidez en Cuentas</span>
                 <span class="text-lg font-semibold text-on-surface" id="dash-liquidity">€0,00</span>
-                <span class="text-[10px] font-mono text-tertiary" id="dash-accounts-count">0 cuentas</span>
+                <span class="text-[10px] font-mono text-secondary" id="dash-accounts-count">0 cuentas</span>
               </div>
               <div class="flex flex-col bg-surface-container px-3.5 py-2 rounded-xl min-w-[130px] border border-outline-variant/50">
                 <span class="text-[10px] font-mono text-on-surface-variant uppercase tracking-wider">Capital Invertido</span>
@@ -417,7 +418,7 @@
                 <span class="text-[11px] font-mono uppercase tracking-wider text-on-surface-variant">Capacidad de Ahorro</span>
                 <span class="text-2xl font-semibold text-primary mt-0.5" id="dash-kpi-savings">€0,00</span>
               </div>
-              <div class="p-2 rounded-xl bg-primary/10 text-primary">
+              <div class="p-2 rounded-xl bg-primary/10 text-primary" id="dash-kpi-savings-icon-box">
                 <span class="material-symbols-outlined text-[20px]">savings</span>
               </div>
             </div>

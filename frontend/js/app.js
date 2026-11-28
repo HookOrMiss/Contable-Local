@@ -702,8 +702,23 @@ function renderDashboard(summary, accounts, investments, transactions) {
 
   document.getElementById('dash-kpi-income').innerText = `€${fmt(summary.monthly_income)}`;
   document.getElementById('dash-kpi-expense').innerText = `€${fmt(summary.monthly_expense)}`;
-  document.getElementById('dash-kpi-savings').innerText = `€${fmt(summary.monthly_savings)}`;
-  document.getElementById('dash-kpi-savings-rate').innerText = `${summary.savings_rate}%`;
+  const elSavings = document.getElementById('dash-kpi-savings');
+  const elSavingsRate = document.getElementById('dash-kpi-savings-rate');
+  const elSavingsBox = document.getElementById('dash-kpi-savings-icon-box');
+  const isNegSavings = Number(summary.monthly_savings || 0) < 0;
+  if (elSavings) {
+    elSavings.innerText = `€${fmt(summary.monthly_savings)}`;
+    elSavings.classList.toggle('text-error', isNegSavings);
+    elSavings.classList.toggle('text-primary', !isNegSavings);
+  }
+  if (elSavingsRate) {
+    elSavingsRate.innerText = `${summary.savings_rate}%`;
+    elSavingsRate.classList.toggle('text-error', isNegSavings);
+    elSavingsRate.classList.toggle('text-primary', !isNegSavings);
+  }
+  if (elSavingsBox) {
+    elSavingsBox.className = `p-2 rounded-xl ${isNegSavings ? 'bg-error/10 text-error' : 'bg-primary/10 text-primary'}`;
+  }
   document.getElementById('dash-kpi-profit').innerText = `+€${fmt(summary.unrealized_profit)}`;
   document.getElementById('dash-kpi-profit-pct').innerText = `+${summary.profit_pct}%`;
 
@@ -825,8 +840,8 @@ function renderTimelineChart(data) {
   }
 
   const gradientNW = ctx.createLinearGradient(0, 0, 0, 220);
-  gradientNW.addColorStop(0, 'rgba(56, 189, 248, 0.25)'); // Sky blue
-  gradientNW.addColorStop(1, 'rgba(56, 189, 248, 0.0)');
+  gradientNW.addColorStop(0, 'rgba(208, 188, 255, 0.25)'); // Lavanda secundario Aura Vault
+  gradientNW.addColorStop(1, 'rgba(208, 188, 255, 0.0)');
 
   timelineChartInstance = new Chart(ctx, {
     type: 'line',
@@ -836,13 +851,13 @@ function renderTimelineChart(data) {
         {
           label: 'Patrimonio',
           data: data.net_worth,
-          borderColor: '#38bdf8', // Azul tendencia
+          borderColor: '#d0bcff', // Lavanda tendencia
           backgroundColor: gradientNW,
           borderWidth: 2.5,
           tension: 0.35,
           fill: true,
           spanGaps: false,
-          pointBackgroundColor: '#38bdf8',
+          pointBackgroundColor: '#d0bcff',
           pointBorderColor: '#0f131c',
           pointBorderWidth: 1.5,
           pointRadius: (ctx) => (ctx.raw === null || ctx.raw === undefined ? 0 : 3),
@@ -920,9 +935,16 @@ function renderTimelineChart(data) {
           position: 'right',
           grid: { color: 'rgba(255, 255, 255, 0.03)' },
           ticks: {
-            color: '#38bdf8',
+            color: '#d0bcff',
+            maxTicksLimit: 5,
             font: { family: 'JetBrains Mono', size: 9 },
-            callback: (val) => '€' + (val >= 1000 ? (val / 1000).toFixed(0) + 'k' : val)
+            callback: (val) => {
+              if (Math.abs(val) >= 1000) {
+                const k = val / 1000;
+                return '€' + (Number.isInteger(k) ? k.toFixed(0) : k.toFixed(1)) + 'k';
+              }
+              return '€' + Math.round(val);
+            }
           }
         },
         yCashFlow: {
@@ -930,8 +952,15 @@ function renderTimelineChart(data) {
           grid: { display: false },
           ticks: {
             color: '#8e9099',
+            maxTicksLimit: 5,
             font: { family: 'JetBrains Mono', size: 9 },
-            callback: (val) => '€' + (val >= 1000 ? (val / 1000).toFixed(0) + 'k' : val)
+            callback: (val) => {
+              if (Math.abs(val) >= 1000) {
+                const k = val / 1000;
+                return '€' + (Number.isInteger(k) ? k.toFixed(0) : k.toFixed(1)) + 'k';
+              }
+              return '€' + Math.round(val);
+            }
           }
         }
       }
