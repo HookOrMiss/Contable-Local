@@ -232,15 +232,7 @@ async def handle_supply_parse_bill(request):
 
 async def handle_get_reminders_status(request):
     try:
-        info = reminder_service.is_reminder_day()
-        settings = get_all_settings()
-        last_date = settings.get("last_bimonthly_reminder_date")
-        return web.json_response({
-            "success": True,
-            "reminder_info": info,
-            "last_notified_date": last_date,
-            "is_already_notified_today": (last_date == date.today().isoformat())
-        })
+        return web.json_response(reminder_service.get_reminder_status())
     except Exception as e:
         return web.json_response({"success": False, "error": str(e)}, status=500)
 
@@ -257,11 +249,48 @@ async def handle_test_windows_notification(request):
 
 async def handle_install_windows_task(request):
     try:
+        data = await request.json() if request.can_read_body else {}
+        day_15_time = data.get("day_15_time", "10:00")
+        end_time = data.get("end_time", "18:00")
+        enabled = data.get("enabled", True)
         loop = asyncio.get_event_loop()
-        result = await loop.run_in_executor(None, reminder_service.register_windows_task_scheduler)
+        if not enabled:
+            result = await loop.run_in_executor(None, reminder_service.disable_windows_task_scheduler)
+        else:
+            result = await loop.run_in_executor(None, lambda: reminder_service.register_windows_task_scheduler(day_15_time, end_time))
         return web.json_response(result)
     except Exception as e:
         logger.error(f"Error instalando tarea de Windows {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_update_notification_settings(request):
+    try:
+        from database.db import set_setting
+        data = await request.json()
+        if "notifications_enabled" in data:
+            set_setting("notifications_enabled", "1" if data["notifications_enabled"] else "0")
+        if "scheduled_reminders_enabled" in data:
+            enabled = bool(data["scheduled_reminders_enabled"])
+            set_setting("scheduled_reminders_enabled", "1" if enabled else "0")
+            if not enabled:
+                loop = asyncio.get_event_loop()
+                await loop.run_in_executor(None, reminder_service.disable_windows_task_scheduler)
+        return web.json_response(reminder_service.get_reminder_status())
+    except Exception as e:
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_send_desktop_notification(request):
+    try:
+        settings = get_all_settings()
+        if settings.get("notifications_enabled", "1") == "0":
+            return web.json_response({"success": False, "skipped": True, "reason": "Notificaciones desactivadas"})
+        data = await request.json() if request.can_read_body else {}
+        title = str(data.get("title", "Aura Vault • Asistente IA"))
+        message = str(data.get("message", "Tu respuesta financiera está lista."))
+        loop = asyncio.get_event_loop()
+        res = await loop.run_in_executor(None, lambda: reminder_service.send_windows_toast(title, message))
+        return web.json_response(res)
+    except Exception as e:
         return web.json_response({"success": False, "error": str(e)}, status=500)
 
 
@@ -283,3 +312,5 @@ def register_routes(app):
     app.router.add_get("/api/reminders/status", handle_get_reminders_status)
     app.router.add_post("/api/reminders/test", handle_test_windows_notification)
     app.router.add_post("/api/reminders/install-windows-task", handle_install_windows_task)
+    app.router.add_post("/api/reminders/settings", handle_update_notification_settings)
+    app.router.add_post("/api/reminders/notify", handle_send_desktop_notification)

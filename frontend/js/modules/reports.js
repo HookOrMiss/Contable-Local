@@ -192,14 +192,73 @@ window.testMonthlyClosingBanner = function(forceShow = true) {
   }
 };
 
-// Notificaciones nativas de Windows para Recordatorios Quincenales
+// Notificaciones nativas de Windows y estado en Ajustes
+function updateReminderStatusBanner(data) {
+  const statusEl = document.getElementById('reminders-setting-status');
+  if (!statusEl || !data) return;
+  const masterOn = data.notifications_enabled !== false;
+  const schedOn = data.scheduled_reminders_enabled !== false;
+  const t15 = data.day_15_time || '10:00';
+  const tend = data.end_time || '18:00';
+
+  if (!masterOn) {
+    statusEl.innerHTML = `<span class="material-symbols-outlined text-[13px] text-on-surface-variant">notifications_off</span><span>Todas las notificaciones están desactivadas</span>`;
+  } else if (!schedOn) {
+    statusEl.innerHTML = `<span class="material-symbols-outlined text-[13px] text-amber-400">pause_circle</span><span>Avisos IA activos • Recordatorios programados pausados</span>`;
+  } else {
+    statusEl.innerHTML = `<span class="material-symbols-outlined text-[13px] text-primary">task_alt</span><span class="text-primary font-semibold">Programado: Día 15 (${t15}) y Fin de mes (${tend})</span>`;
+  }
+}
+
+window.loadNotificationSettings = async function() {
+  try {
+    const res = await fetch('/api/reminders/status');
+    const data = await res.json();
+    if (!data.success) return;
+    const masterEl = document.getElementById('toggle-notifications-enabled');
+    const schedEl = document.getElementById('toggle-scheduled-reminders');
+    const t15El = document.getElementById('reminder-time-15');
+    const tendEl = document.getElementById('reminder-time-end');
+    if (masterEl) masterEl.checked = data.notifications_enabled !== false;
+    if (schedEl) schedEl.checked = data.scheduled_reminders_enabled !== false;
+    if (t15El && data.day_15_time) t15El.value = data.day_15_time;
+    if (tendEl && data.end_time) tendEl.value = data.end_time;
+    updateReminderStatusBanner(data);
+  } catch (e) {
+    console.warn('No se pudo cargar estado de notificaciones:', e);
+  }
+};
+
+window.saveNotificationSettings = async function() {
+  const masterEl = document.getElementById('toggle-notifications-enabled');
+  const schedEl = document.getElementById('toggle-scheduled-reminders');
+  const notifications_enabled = masterEl ? masterEl.checked : true;
+  const scheduled_reminders_enabled = schedEl ? schedEl.checked : true;
+  try {
+    const res = await fetch('/api/reminders/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ notifications_enabled, scheduled_reminders_enabled })
+    });
+    const data = await res.json();
+    if (window.allSettings) {
+      window.allSettings.notifications_enabled = notifications_enabled ? '1' : '0';
+      window.allSettings.scheduled_reminders_enabled = scheduled_reminders_enabled ? '1' : '0';
+    }
+    updateReminderStatusBanner(data);
+    if (typeof showToast === 'function') showToast('Preferencias de notificación actualizadas', 'success');
+  } catch (e) {
+    console.error('Error guardando preferencias de notificación:', e);
+  }
+};
+
 window.testWindowsNotificationNow = async function() {
   try {
     const res = await fetch('/api/reminders/test', { method: 'POST' });
     const data = await res.json();
     if (data.success) {
       if (typeof showToast === 'function') {
-        showToast('Notificación nativa de Windows enviada al Centro de Notificaciones', 'success');
+        showToast('Notificación nativa de Aura Vault enviada a Windows', 'success');
       } else {
         alert('Notificación nativa enviada al Centro de Notificaciones de Windows.');
       }
@@ -213,21 +272,28 @@ window.testWindowsNotificationNow = async function() {
 };
 
 window.installWindowsSchedulerTask = async function() {
+  const day_15_time = document.getElementById('reminder-time-15')?.value || '10:00';
+  const end_time = document.getElementById('reminder-time-end')?.value || '18:00';
+  const enabled = document.getElementById('toggle-scheduled-reminders')?.checked ?? true;
   try {
-    const res = await fetch('/api/reminders/install-windows-task', { method: 'POST' });
+    const res = await fetch('/api/reminders/install-windows-task', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ day_15_time, end_time, enabled })
+    });
     const data = await res.json();
     if (data.success) {
-      const msg = `Tareas del Programador de Tareas de Windows registradas con éxito:\n\n• Día 15 (10:00 AM): ${data.tasks.day_15}\n• Fin de mes (18:00 PM): ${data.tasks.end_of_month}\n\nWindows te notificará directamente sin necesidad de tener la app abierta.`;
-      alert(msg);
-      const statusEl = document.getElementById('reminders-setting-status');
-      if (statusEl) {
-        statusEl.innerHTML = `
-          <span class="material-symbols-outlined text-[13px] text-primary">task_alt</span>
-          <span class="text-primary font-semibold">Tareas programadas de Windows registradas y activas</span>
-        `;
+      if (typeof showToast === 'function') {
+        showToast(data.message || 'Horario de recordatorios guardado y programado en Windows', 'success');
       }
+      updateReminderStatusBanner({
+        notifications_enabled: document.getElementById('toggle-notifications-enabled')?.checked ?? true,
+        scheduled_reminders_enabled: enabled,
+        day_15_time,
+        end_time
+      });
     } else {
-      alert('Error registrando tareas en Windows: ' + (data.error || 'Permisos insuficientes'));
+      alert('Error registrando tareas en Windows: ' + (data.error || 'Error desconocido'));
     }
   } catch (err) {
     console.error('Error instalando tarea de Windows:', err);

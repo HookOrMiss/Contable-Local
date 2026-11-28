@@ -913,24 +913,27 @@ window.sendMessage = async function() {
       }
     }
 
-    // Notificación de escritorio si el usuario está en otra pestaña o ventana minimizada
+    // Notificación de escritorio si el usuario está en otra pestaña o en otra app
     if (document.hidden || window.currentScreen !== 'chat') {
       const unreadDot = document.getElementById('chat-tab-unread-dot');
       if (unreadDot) unreadDot.classList.remove('hidden');
 
-      if (window.Notification && Notification.permission === 'granted') {
-        try {
-          const previewText = fullText.slice(0, 120).replace(/[#*`|]/g, '').trim();
-          const notif = new Notification("Aura Vault • Asistente IA", {
-            body: previewText || "Tu respuesta y análisis financiero están listos.",
-            icon: "/assets/icon.png"
-          });
-          notif.onclick = () => {
-            window.focus();
-            window.switchTab('chat');
-          };
-        } catch (e) {
-          console.log("Notificación ignorada:", e);
+      const notifsEnabled = !window.allSettings || window.allSettings.notifications_enabled !== '0';
+      if (notifsEnabled) {
+        const previewText = fullText.slice(0, 110).replace(/[#*`|:]/g, '').trim() || 'Tu respuesta financiera está lista.';
+        if (!document.hidden && typeof window.showToast === 'function') {
+          window.showToast('Aura FinLLM ha terminado de responder', 'success');
+        }
+        // Disparar Toast nativo de Windows (funciona aunque estés en otra app o ventana minimizada)
+        if (document.hidden) {
+          fetch('/api/reminders/notify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title: 'Aura Vault • Respuesta IA lista',
+              message: previewText
+            })
+          }).catch(() => {});
         }
       }
     }

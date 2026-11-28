@@ -524,6 +524,7 @@ async function loadAllData() {
     loadProfileData();
     loadMonthlyReport();
     checkMonthlyClosingNotification();
+    if (typeof window.loadNotificationSettings === 'function') window.loadNotificationSettings();
     if (typeof renderDynamicChatPromptChips === 'function') {
       renderDynamicChatPromptChips();
     }

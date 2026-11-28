@@ -114,8 +114,14 @@ class ReminderService:
                 "info": info
             }
 
-        # Comprobar si ya se notificó hoy en la configuración de la base de datos
+        # Comprobar si las notificaciones / recordatorios están habilitados
         settings = get_all_settings()
+        if not force:
+            if settings.get("notifications_enabled", "1") == "0":
+                return {"success": False, "triggered": False, "reason": "Notificaciones generales desactivadas.", "info": info}
+            if settings.get("scheduled_reminders_enabled", "1") == "0":
+                return {"success": False, "triggered": False, "reason": "Recordatorios programados desactivados.", "info": info}
+
         last_notified = settings.get("last_bimonthly_reminder_date")
 
         if last_notified == today_str and not force:
@@ -143,35 +149,34 @@ class ReminderService:
         }
 
     @classmethod
-    def register_windows_task_scheduler(cls) -> Dict[str, Any]:
+    def register_windows_task_scheduler(cls, day_15_time: str = "10:00", end_time: str = "18:00") -> Dict[str, Any]:
         """
-        Registra o actualiza una Tarea Programada en Windows (schtasks)
-        para ejecutar la notificación quincenal el 15 y último día de mes a las 10:00 AM,
-        sin necesidad de tener la app abierta ni el navegador activo.
+        Registra o actualiza las Tareas Programadas en Windows (schtasks)
+        para ejecutar la notificación quincenal el 15 y último día de mes a las horas configuradas.
         """
+        import re
+        t15 = day_15_time if re.match(r"^\d{2}:\d{2}$", str(day_15_time)) else "10:00"
+        tend = end_time if re.match(r"^\d{2}:\d{2}$", str(end_time)) else "18:00"
+
+        set_setting("reminder_day_15_time", t15)
+        set_setting("reminder_end_time", tend)
+        set_setting("scheduled_reminders_enabled", "1")
+
         task_name = "AuraVault_Quincenal_Reminder"
         ps1_path = PS1_NOTIFY_PATH
+        cmd_action = f'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "{ps1_path}" "Aura Vault • Recordatorio Quincenal" "Recuerda actualizar tus datos contables e inversiones hoy."'
 
-        # Crear script .bat o comando directo schtasks
-        # schtasks ejecutará powershell con el script de notificación
-        cmd_action = f'powershell.exe -ExecutionPolicy Bypass -File "{ps1_path}" "Aura Vault • Recordatorio Quincenal" "Recuerda actualizar tus datos contables e inversiones hoy."'
-
-        # Registramos para ejecutarse diariamente y el script comprueba si es día 15 o último día,
-        # o creamos la tarea mensual
         try:
-            # schtasks /Create /SC MONTHLY /D 15 /TN AuraVault_Quincenal_Reminder_15 ...
-            # Para mayor compatibilidad en Windows, registramos la tarea para las 10:00 AM
             cmd_task = [
                 "schtasks", "/Create", "/F",
                 "/SC", "MONTHLY",
                 "/D", "15",
                 "/TN", f"{task_name}_15",
                 "/TR", cmd_action,
-                "/ST", "10:00"
+                "/ST", t15
             ]
             res15 = subprocess.run(cmd_task, capture_output=True, text=True, timeout=10)
 
-            # Tarea fin de mes (LASTDAY requiere /MO LASTDAY /M * en schtasks)
             cmd_task_end = [
                 "schtasks", "/Create", "/F",
                 "/SC", "MONTHLY",
@@ -179,7 +184,7 @@ class ReminderService:
                 "/M", "*",
                 "/TN", f"{task_name}_FinMes",
                 "/TR", cmd_action,
-                "/ST", "18:00"
+                "/ST", tend
             ]
             res_end = subprocess.run(cmd_task_end, capture_output=True, text=True, timeout=10)
 
@@ -192,18 +197,34 @@ class ReminderService:
                 "task_15": out15,
                 "task_end": out_end,
                 "tasks": {
-                    "day_15": "Día 15 a las 10:00",
-                    "end_of_month": "Último día de mes a las 18:00"
+                    "day_15": f"Día 15 a las {t15}",
+                    "end_of_month": f"Último día de mes a las {tend}"
                 },
-                "message": "Tareas programadas registradas con éxito en Windows (día 15 y último día de mes)."
+                "day_15_time": t15,
+                "end_time": tend,
+                "message": f"Tareas programadas en Windows (Día 15 a las {t15} y Fin de mes a las {tend})."
             }
         except Exception as e:
             logger.error(f"Error registrando tarea programada en Windows: {e}")
             return {"success": False, "error": str(e)}
 
     @classmethod
+    def disable_windows_task_scheduler(cls) -> Dict[str, Any]:
+        """Elimina las tareas programadas de recordatorios en Windows."""
+        set_setting("scheduled_reminders_enabled", "0")
+        for suffix in ("_15", "_FinMes"):
+            try:
+                subprocess.run(
+                    ["schtasks", "/Delete", "/F", "/TN", f"AuraVault_Quincenal_Reminder{suffix}"],
+                    capture_output=True, text=True, timeout=10
+                )
+            except Exception:
+                pass
+        return {"success": True, "message": "Recordatorios programados en Windows desactivados."}
+
+    @classmethod
     def get_reminder_status(cls) -> Dict[str, Any]:
-        """Devuelve el estado actual de los recordatorios quincenales."""
+        """Devuelve el estado y configuración actual de notificaciones y recordatorios."""
         info = cls.is_reminder_day()
         settings = get_all_settings()
         last_date = settings.get("last_bimonthly_reminder_date")
@@ -211,7 +232,11 @@ class ReminderService:
             "success": True,
             "reminder_info": info,
             "last_notified_date": last_date,
-            "is_already_notified_today": (last_date == date.today().isoformat())
+            "is_already_notified_today": (last_date == date.today().isoformat()),
+            "notifications_enabled": settings.get("notifications_enabled", "1") != "0",
+            "scheduled_reminders_enabled": settings.get("scheduled_reminders_enabled", "1") != "0",
+            "day_15_time": settings.get("reminder_day_15_time", "10:00"),
+            "end_time": settings.get("reminder_end_time", "18:00"),
         }
 
 reminder_service = ReminderService()
