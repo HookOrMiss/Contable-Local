@@ -212,17 +212,17 @@ def classify_variable_expense(description: str, category: str) -> Optional[str]:
     if c == "alimentación" or any(kw in d for kw in VARIABLE_CATEGORIES["alimentacion"]["keywords"]):
         return "alimentacion"
 
-    # 2. Luz
+    # 2. Gas (antes que luz para que 'naturgy gas' / 'repsol gas' no caigan en genérico 'naturgy')
+    if any(kw in d for kw in VARIABLE_CATEGORIES["gas"]["keywords"]):
+        return "gas"
+
+    # 3. Luz
     if any(kw in d for kw in VARIABLE_CATEGORIES["luz"]["keywords"]):
         return "luz"
 
-    # 3. Agua
+    # 4. Agua
     if any(kw in d for kw in VARIABLE_CATEGORIES["agua"]["keywords"]):
         return "agua"
-
-    # 4. Gas
-    if any(kw in d for kw in VARIABLE_CATEGORIES["gas"]["keywords"]):
-        return "gas"
 
     return None
 
