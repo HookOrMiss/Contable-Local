@@ -2,7 +2,8 @@
 // MÓDULO: Chat IA Local Central, Proyectos & Drawer Rápido (ES Module)
 // =========================================================================
 
-import { fmt, escapeHtml, renderEnhancedMarkdown } from "./utils.js";
+import { fmt, escapeHtml, renderEnhancedMarkdown } from "./utils.js?v=24";
+import { renderRichChatContent } from "./chat_widgets.js?v=24";
 
 let collapsedProjects = {};
 let draggedSessionId = null;
@@ -727,10 +728,22 @@ async function loadChatHistory() {
     container.innerHTML = '';
 
     if (messages.length === 0) {
-      appendChatMessage('assistant', `
-        ¡Hola! Soy tu asistente financiero y patrimonial local con motor **Aura-Finance 8B**.
-        Tengo acceso a tus cuentas, inversiones y objetivos para ayudarte a planificar tu futuro económico con total privacidad y rigor.
-      `);
+      appendChatMessage('assistant', '¡Hola! Soy tu asistente financiero y patrimonial local con motor **Aura-Finance 8B**.\n\nTengo acceso a tus cuentas, inversiones y objetivos para ayudarte a planificar tu futuro económico con total privacidad y rigor.');
+      if (new URLSearchParams(window.location.search).get('demo_chat_widgets') === '1') {
+        appendChatMessage('assistant', `## Análisis Comparativo & Generative UI
+
+Para calcular la rentabilidad compuesta usamos $TAE = (1 + r/n)^n - 1$, con un capital inicial de $100 de ejemplo y proyección:
+
+$$C_f = C_0 \\cdot (1 + r)^t$$
+
+:::ui_component {"type":"bank_breakdown","data":{"title":"BBVA — Cuenta Online Sin Comisiones","badge_text":"BB","badge_color":"blue","headline_label":"Bonificación máxima primer año","headline_value":"1.060 € brutos","sub_value":"858,60 € netos","items":[{"label":"Domiciliar nómina","amount_label":"400 €","pct":100,"color":"blue"},{"label":"Compras con tarjeta","amount_label":"120 €","pct":30,"color":"blue"},{"label":"Mantener 10.000 € de saldo","amount_label":"300 €","pct":75,"color":"blue"}]}} :::
+
+:::ui_component {"type":"interactive_simulator","data":{"title":"Simulador Interactivo Multicuenta","controls":[{"id":"nomina","type":"radio_pills","label":"Nómina neta mensual","options":[1000,1200,1500,2000],"default":1200,"unit":"€"},{"id":"saldo","type":"slider","label":"Saldo medio ahorrado","min":0,"max":15000,"step":500,"default":4000,"unit":"€"},{"id":"promo","type":"checkbox","label":"Conseguir promoción adicional (+50 €)","default":true}],"result_title":"Resultado neto estimado del primer año","outputs":[{"label":"1. BBVA + Bankinter","formula":"nomina * 0.4 + saldo * 0.03 + promo * 111.5","color":"green","unit":"€"},{"label":"2. Unicaja","formula":"nomina * 0.3 + saldo * 0.015 + promo * 20","color":"blue","unit":"€"}]}} :::
+
+:::ui_component {"type":"strategy_card","data":{"title":"Estrategia A: Máxima rentabilidad y flexibilidad","source":{"badge":"BB","badge_color":"blue","name":"BBVA — Cuenta Online","subtitle":"Nómina, gastos, tarjeta y Bizum"},"targets":[{"badge":"bk","badge_color":"amber","name":"Bankinter Digital","metric":"3% TAE","metric_color":"green","subtitle":"Ahorros y fondo de emergencia"},{"badge":"my","badge_color":"slate","name":"MyInvestor","metric":"Fondos","metric_color":"blue","subtitle":"Inversión periódica a largo plazo"}],"footer_label":"Beneficio neto estimado","footer_value":"663,55 €/año"}} :::
+
+:::ui_component {"type":"flow_diagram","data":{"root_label":"Ejemplo de nómina mensual","root_value":"1.200 €","hub_badge":"BB","hub_badge_color":"blue","hub_title":"BBVA — Cuenta principal","hub_subtitle":"Recepción de ingresos y distribución mensual","branches":[{"badge":"G","badge_color":"slate","name":"BBVA","amount":"800 €","subtitle":"Gastos y liquidez","pct":66.7,"bar_color":"slate"},{"badge":"bk","badge_color":"amber","name":"Bankinter","amount":"300 €","subtitle":"Ahorro al 3%","pct":25,"bar_color":"green"},{"badge":"my","badge_color":"indigo","name":"MyInvestor","amount":"100 €","subtitle":"Fondos indexados","pct":8.3,"bar_color":"blue"}],"summary_text":"Distribución ilustrativa: 66,7% para gastos, 25% para ahorro y 8,3% para inversión."}} :::`);
+      }
       return;
     }
 
@@ -848,7 +861,7 @@ window.sendMessage = async function() {
               fullText += data.token;
               tokenCount++;
               if (contentBox) {
-                contentBox.innerHTML = renderEnhancedMarkdown(fullText);
+                renderRichChatContent(fullText, contentBox);
               }
               if (scrollContainer) scrollContainer.scrollTop = scrollContainer.scrollHeight;
             }
@@ -890,9 +903,8 @@ window.sendMessage = async function() {
         const match = fullText.match(/:::tool_call\s*(\{.*?\})\s*:::/s);
         if (match && match[1]) {
           const callObj = JSON.parse(match[1]);
-          // 1. Limpiar el bloque crudo :::tool_call del texto del mensaje para una estética impecable
-          const cleanMarkdown = fullText.replace(/:::tool_call\s*(\{.*?\})\s*:::/s, '').trim();
-          if (contentBox) contentBox.innerHTML = marked.parse(cleanMarkdown);
+          // 1. Re-renderizar el mensaje completo ocultando :::tool_call pero conservando ecuaciones y Generative UI
+          if (contentBox) renderRichChatContent(fullText, contentBox);
           // 2. Procesar la herramienta y renderizar la tarjeta interactiva
           processChatToolCall(callObj, contentBox);
         }
@@ -978,7 +990,7 @@ function appendChatMessage(role, content, customId = null) {
       </div>
       <div class="flex flex-col gap-1 w-full min-w-0">
         <div class="p-4 rounded-2xl rounded-tl-none bg-surface-container-low border border-outline-variant/60 text-on-surface text-sm leading-relaxed shadow-sm flex flex-col gap-2 w-full chat-msg-content overflow-x-auto" id="${msgId}">
-          <div>${customId ? content : renderEnhancedMarkdown(content)}</div>
+          <div>${customId ? content : ''}</div>
         </div>
         <div class="chat-msg-meta px-1">
           <span class="text-[10px] font-mono text-on-surface-variant">
@@ -990,6 +1002,10 @@ function appendChatMessage(role, content, customId = null) {
   }
 
   container.appendChild(wrapper);
+  if (!isUser && !customId) {
+    const contentEl = wrapper.querySelector(`#${msgId}`);
+    if (contentEl) renderRichChatContent(content, contentEl);
+  }
   container.scrollTop = container.scrollHeight;
 }
 

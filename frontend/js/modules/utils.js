@@ -38,20 +38,22 @@ export function postProcessMarkdownHtml(html) {
   html = html.replace(/<th/g, '<th class="py-2.5 px-3 border-b border-outline-variant/40 font-semibold"');
   html = html.replace(/<td/g, '<td class="py-2 px-3 border-b border-outline-variant/30 text-on-surface/90 hover:bg-surface-container-high/30 transition-colors"');
 
-  html = html.replace(/<h2>(.*?)<\/h2>/g, '<h3 class="text-sm font-bold text-on-surface mt-4 mb-2 pb-1.5 border-b border-outline-variant/40 flex items-center gap-2"><span class="w-1.5 h-3.5 rounded-full bg-primary inline-block shrink-0"></span><span>$1</span></h3>');
-  html = html.replace(/<h3>(.*?)<\/h3>/g, '<h4 class="text-xs font-semibold text-primary mt-3 mb-1.5 flex items-center gap-1.5"><span class="material-symbols-outlined text-[15px] text-primary">arrow_right</span><span>$1</span></h4>');
-  html = html.replace(/<h4>(.*?)<\/h4>/g, '<h5 class="text-xs font-semibold text-secondary mt-2.5 mb-1">$1</h5>');
+  html = html.replace(/<h1>(.*?)<\/h1>/g, '<h2 class="text-lg font-extrabold text-on-surface mt-4 mb-2.5 tracking-tight">$1</h2>');
+  html = html.replace(/<h2>(.*?)<\/h2>/g, '<h3 class="text-base font-bold text-on-surface mt-5 mb-2.5 pb-1.5 border-b border-outline-variant/40 flex items-center gap-2"><span class="w-1.5 h-4 rounded-full bg-primary inline-block shrink-0"></span><span>$1</span></h3>');
+  html = html.replace(/<h3>(.*?)<\/h3>/g, '<h4 class="text-sm font-semibold text-primary mt-3.5 mb-1.5 flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px] text-primary">arrow_right</span><span>$1</span></h4>');
+  html = html.replace(/<h4>(.*?)<\/h4>/g, '<h5 class="text-xs font-semibold text-secondary mt-2.5 mb-1 uppercase tracking-wide">$1</h5>');
 
-  html = html.replace(/<p>/g, '<p class="text-xs leading-relaxed text-on-surface/90 mb-2.5">');
+  html = html.replace(/<blockquote>/g, '<blockquote class="border-l-4 border-primary/60 bg-primary/5 px-3.5 py-2.5 rounded-r-xl my-3 text-xs text-on-surface/90">');
+  html = html.replace(/<p>/g, '<p class="text-[13px] leading-relaxed text-on-surface/90 mb-2.5">');
   html = html.replace(/<strong>(.*?)<\/strong>/g, '<strong class="font-semibold text-on-surface">$1</strong>');
 
-  html = html.replace(/<ul>/g, '<ul class="space-y-1.5 my-2.5 pl-4 list-disc text-on-surface/90 text-xs">');
-  html = html.replace(/<ol>/g, '<ol class="space-y-1.5 my-2.5 pl-4 list-decimal text-on-surface/90 text-xs">');
-  html = html.replace(/<li>/g, '<li class="leading-normal">');
+  html = html.replace(/<ul>/g, '<ul class="space-y-1.5 my-2.5 pl-5 list-disc text-on-surface/90 text-[13px]">');
+  html = html.replace(/<ol>/g, '<ol class="space-y-1.5 my-2.5 pl-5 list-decimal text-on-surface/90 text-[13px]">');
+  html = html.replace(/<li>/g, '<li class="leading-relaxed">');
 
-  html = html.replace(/<hr\s*\/?>/g, '<hr class="border-t border-outline-variant/40 my-3"/>');
+  html = html.replace(/<hr\s*\/?>/g, '<hr class="border-t border-outline-variant/40 my-4"/>');
 
-  html = html.replace(/<pre><code>/g, '<pre class="bg-surface-container-lowest p-3 rounded-xl border border-outline-variant/40 font-mono text-xs overflow-x-auto my-2 text-on-surface"><code>');
+  html = html.replace(/<pre><code>/g, '<pre class="bg-surface-container-lowest p-3 rounded-xl border border-outline-variant/40 font-mono text-xs overflow-x-auto my-2.5 text-on-surface"><code>');
   html = html.replace(/<code>(.*?)<\/code>/g, '<code class="bg-surface-container-high px-1.5 py-0.5 rounded text-secondary font-mono text-[11px]">$1</code>');
 
   html = html.replace(/(€[\d,.]+\s*\/\s*€[\d,.]+\s*=\s*[\d,.]+%\s*(?:\([^)]+\))?)/g, '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/10 border border-primary/20 text-primary font-mono text-xs font-bold my-0.5">$1</span>');
@@ -133,21 +135,68 @@ export function fallbackMarkdownParser(md) {
   return parsedBlocks.join('');
 }
 
+function protectMathExpressions(md) {
+  const mathTokens = [];
+  const addToken = (expr, displayMode) => {
+    const idx = mathTokens.length;
+    mathTokens.push({ expr: expr.trim(), displayMode });
+    return `@@AURA_MATH_${idx}@@`;
+  };
+
+  // 1. Bloque $$ ... $$
+  let out = md.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => addToken(expr, true));
+  // 2. Bloque \[ ... \]
+  out = out.replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => addToken(expr, true));
+  // 3. Inline \( ... \)
+  out = out.replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => addToken(expr, false));
+  // 4. Inline $ ... $ (evitando confundir importes monetarios como $100)
+  out = out.replace(/(?<![\\$\d])\$(?!\s)([^\n$]+?)(?<!\s)\$(?!\d)/g, (full, expr) => {
+    if (/^[\d.,\s]+$/.test(expr)) return full;
+    return addToken(expr, false);
+  });
+
+  return { text: out, mathTokens };
+}
+
+function restoreMathExpressions(html, mathTokens) {
+  if (!mathTokens || mathTokens.length === 0) return html;
+  return html.replace(/@@AURA_MATH_(\d+)@@/g, (_, idxStr) => {
+    const item = mathTokens[Number(idxStr)];
+    if (!item) return '';
+    if (window.katex && typeof window.katex.renderToString === 'function') {
+      try {
+        const rendered = window.katex.renderToString(item.expr, {
+          displayMode: item.displayMode,
+          throwOnError: false,
+          strict: false
+        });
+        return item.displayMode
+          ? `<div class="my-3 px-4 py-2.5 rounded-xl bg-surface-container-lowest/70 border border-outline-variant/40 overflow-x-auto text-center">${rendered}</div>`
+          : `<span class="inline-block align-middle px-0.5 text-on-surface">${rendered}</span>`;
+      } catch (e) {
+        console.warn("KaTeX error:", e);
+      }
+    }
+    return `<code class="bg-surface-container-high px-1.5 py-0.5 rounded text-secondary font-mono text-xs">${escapeHtml(item.expr)}</code>`;
+  });
+}
+
 export function renderEnhancedMarkdown(md) {
   if (!md) return '';
+  const { text: protectedMd, mathTokens } = protectMathExpressions(md);
   if (window.marked && typeof window.marked.parse === 'function') {
     try {
       window.marked.setOptions({
         gfm: true,
         breaks: false
       });
-      const rawHtml = window.marked.parse(md);
-      return postProcessMarkdownHtml(rawHtml);
+      const rawHtml = window.marked.parse(protectedMd);
+      return restoreMathExpressions(postProcessMarkdownHtml(rawHtml), mathTokens);
     } catch (e) {
       console.warn("Fallo en marked.js, usando parser interno:", e);
     }
   }
-  return fallbackMarkdownParser(md);
+  return restoreMathExpressions(fallbackMarkdownParser(protectedMd), mathTokens);
 }
 
 export function parseSimpleMarkdown(md) {

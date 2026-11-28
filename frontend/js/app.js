@@ -7,7 +7,7 @@ import {
   formatCompactDate, 
   renderEnhancedMarkdown, 
   showToast 
-} from './modules/utils.js';
+} from './modules/utils.js?v=24';
 
 import { 
   getAccountCategoryBadge, 
@@ -37,7 +37,7 @@ import {
   initProjectModal, 
   loadChatHistory, 
   initFileAttachment 
-} from './modules/ai_chat.js';
+} from './modules/ai_chat.js?v=24';
 
 import { 
   detectSupplyKey,
