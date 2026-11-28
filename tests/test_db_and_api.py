@@ -39,11 +39,21 @@ class TestDatabaseAndApiSmoke(AioHTTPTestCase):
             self.assertIn(expected, tables)
 
     async def test_static_headers_and_core_endpoints(self):
-        # 1. Estáticos con Cache-Control no-cache
+        # 1. Estáticos con Cache-Control no-cache + vendor offline
         for path in ("/", "/js/app.js", "/css/styles.css"):
             resp = await self.client.request("GET", path)
             self.assertEqual(resp.status, 200, f"Fallo en {path}")
             self.assertIn("no-cache", resp.headers.get("Cache-Control", ""))
+
+        for vendor_path in (
+            "/vendor/tailwindcss.js",
+            "/vendor/chart.umd.min.js",
+            "/vendor/marked.min.js",
+            "/vendor/katex/katex.min.js",
+            "/vendor/katex/katex.min.css",
+        ):
+            resp = await self.client.request("GET", vendor_path)
+            self.assertEqual(resp.status, 200, f"Fallo en {vendor_path}")
 
         # 2. Endpoints API básicos con DB temporal aislada
         for api_path in ("/api/accounts", "/api/summary", "/api/goals", "/api/news/weekly"):

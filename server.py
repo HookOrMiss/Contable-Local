@@ -99,6 +99,7 @@ def create_app():
     app.router.add_static("/js", os.path.join(frontend_dir, "js"))
     app.router.add_static("/css", os.path.join(frontend_dir, "css"))
     app.router.add_static("/assets", os.path.join(frontend_dir, "assets"))
+    app.router.add_static("/vendor", os.path.join(frontend_dir, "vendor"))
 
     @web.middleware
     async def no_cache_static_middleware(request, handler):
