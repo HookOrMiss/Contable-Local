@@ -805,28 +805,49 @@
             </div>
           </div>
 
-          <!-- 2 PANELES PEGADOS: GASTOS POR CATEGORÍA (ROSCO) + ÚLTIMOS MOVIMIENTOS -->
+          <!-- 2 PANELES: DISTRIBUCIÓN (DOBLE ROSCO VERTICAL: GASTOS ARRIBA, INGRESOS ABAJO) + MOVIMIENTOS -->
           <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3.5 overflow-hidden">
-            <!-- Panel Izquierdo: Desglose de Gastos con Rosco y Pila de Colores -->
-            <div class="lg:col-span-4 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col gap-3 overflow-hidden h-full">
-              <div class="flex flex-col shrink-0">
-                <span class="text-xs font-mono uppercase tracking-wider text-on-surface-variant">Distribución Presupuestaria</span>
-                <h3 class="text-sm font-semibold text-on-surface">Gastos por Categoría</h3>
+            <!-- Panel Izquierdo: Desglose Dual Vertical (lg:col-span-4) -->
+            <div class="lg:col-span-4 flex flex-col gap-3 min-h-0 h-full overflow-hidden">
+              
+              <!-- Tarjeta 1: Rosco Gastos por Categoría (Arriba) -->
+              <div class="flex-1 min-h-0 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-3 shadow-sm flex flex-col gap-1.5 overflow-hidden">
+                <div class="flex items-center justify-between shrink-0 border-b border-outline-variant/30 pb-1">
+                  <div class="flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-error text-[15px]">north_east</span>
+                    <h3 class="text-xs font-bold text-on-surface">Gastos por Categoría</h3>
+                  </div>
+                  <span class="text-[10px] font-mono text-error font-semibold" id="cuentas-total-expenses-badge">€0</span>
+                </div>
+                <div class="w-full h-24 relative flex items-center justify-center shrink-0">
+                  <canvas id="categoryExpensesDonutChart"></canvas>
+                </div>
+                <div class="flex flex-col gap-1 flex-1 min-h-0 overflow-y-auto pr-1" id="category-expenses-container">
+                  <!-- Renderizado dinámicamente -->
+                </div>
               </div>
 
-              <!-- Gráfico Donut / Rosco -->
-              <div class="w-full h-44 relative flex items-center justify-center shrink-0">
-                <canvas id="categoryExpensesDonutChart"></canvas>
+              <!-- Tarjeta 2: Rosco Ingresos por Categoría (Abajo, uno encima de otro) -->
+              <div class="flex-1 min-h-0 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-3 shadow-sm flex flex-col gap-1.5 overflow-hidden">
+                <div class="flex items-center justify-between shrink-0 border-b border-outline-variant/30 pb-1">
+                  <div class="flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-primary text-[15px]">south_west</span>
+                    <h3 class="text-xs font-bold text-on-surface">Ingresos por Categoría</h3>
+                  </div>
+                  <span class="text-[10px] font-mono text-primary font-semibold" id="cuentas-total-income-badge">€0</span>
+                </div>
+                <div class="w-full h-24 relative flex items-center justify-center shrink-0">
+                  <canvas id="categoryIncomeDonutChart"></canvas>
+                </div>
+                <div class="flex flex-col gap-1 flex-1 min-h-0 overflow-y-auto pr-1" id="category-income-container">
+                  <!-- Renderizado dinámicamente -->
+                </div>
               </div>
 
-              <!-- Lista con importes y porcentajes con scroll interno independiente -->
-              <div class="flex flex-col gap-2 flex-1 min-h-0 overflow-y-auto pr-1" id="category-expenses-container">
-                <!-- Renderizado dinámicamente -->
-              </div>
             </div>
 
-            <!-- Panel Derecho: Libro de Contabilidad de Movimientos -->
-            <div class="lg:col-span-8 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col gap-3 overflow-hidden h-full">
+            <!-- Panel Derecho: Libro de Contabilidad de Movimientos (lg:col-span-8) -->
+            <div class="lg:col-span-8 bg-surface-container-low border border-outline-variant/50 rounded-2xl p-3.5 shadow-sm flex flex-col gap-3 overflow-hidden h-full">
               <div class="flex items-center justify-between gap-2 shrink-0">
                 <div class="flex flex-col">
                   <span class="text-xs font-mono uppercase tracking-wider text-on-surface-variant">Libro de Contabilidad</span>
@@ -1466,6 +1487,11 @@
 
           <!-- Selector de Mes y Acciones -->
           <div class="flex items-center gap-2">
+            <div class="hidden md:flex items-center gap-2 text-[10px] font-mono border border-outline-variant/40 bg-surface-container/60 px-2.5 py-1 rounded-xl">
+              <span class="flex items-center gap-1 text-emerald-400 font-medium"><span class="w-2 h-2 rounded-full bg-emerald-400"></span>Real</span>
+              <span class="text-outline-variant">|</span>
+              <span class="flex items-center gap-1 text-amber-300 font-medium"><span class="w-2 h-2 rounded-full border border-dashed border-amber-400"></span>⏳ Futurible</span>
+            </div>
             <div class="flex items-center gap-1 bg-surface-container-high px-2 py-1 rounded-xl border border-outline-variant/40">
               <button onclick="prevCashflowMonth()" class="p-1 text-on-surface-variant hover:text-on-surface rounded cursor-pointer" title="Mes Anterior">
                 <span class="material-symbols-outlined text-[16px]">chevron_left</span>
@@ -1481,6 +1507,10 @@
             <button onclick="openAddCashflowEventModal()" class="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-primary text-on-primary font-semibold text-xs shadow-sm hover:bg-primary/90 transition-all cursor-pointer">
               <span class="material-symbols-outlined text-[15px]">add</span>
               <span>Añadir Evento</span>
+            </button>
+            <button onclick="auditCashflowWithAi()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary/15 hover:bg-secondary/25 text-secondary border border-secondary/40 font-semibold text-xs shadow-sm transition-all cursor-pointer" title="Comprobar y auditar eventos futuribles con Aura-Finance 8B">
+              <span class="material-symbols-outlined text-[15px]">psychology</span>
+              <span>Comprobar con IA</span>
             </button>
           </div>
         </div>
@@ -1656,33 +1686,6 @@
                     <input type="range" id="sim-housing-downpayment" min="15000" max="300000" step="2500" value="50000" oninput="updateHousingSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-secondary">
                   </div>
 
-                  <!-- Tipo Interés & Plazo (Compra) -->
-                  <div class="grid grid-cols-2 gap-2 housing-field-buy">
-                    <div>
-                      <div class="flex justify-between mb-1">
-                        <span class="text-on-surface-variant text-[11px]">Tipo Hipoteca:</span>
-                        <span class="font-bold text-on-surface font-mono text-[11px]" id="sim-housing-rate-val">2.9%</span>
-                      </div>
-                      <input type="range" id="sim-housing-rate" min="1.0" max="6.0" step="0.1" value="2.9" oninput="updateHousingSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
-                    </div>
-                    <div>
-                      <div class="flex justify-between mb-1">
-                        <span class="text-on-surface-variant text-[11px]">Plazo:</span>
-                        <span class="font-bold text-on-surface font-mono text-[11px]" id="sim-housing-years-val">30 años</span>
-                      </div>
-                      <input type="range" id="sim-housing-years" min="10" max="35" step="5" value="30" oninput="updateHousingSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
-                    </div>
-                  </div>
-
-                  <!-- Alquiler Equivalente -->
-                  <div class="housing-field-rent">
-                    <div class="flex justify-between mb-1">
-                      <span class="text-on-surface-variant">Alquiler Mensual:</span>
-                      <span class="font-bold text-amber-400 font-mono" id="sim-housing-rent-val">€850/mes</span>
-                    </div>
-                    <input type="range" id="sim-housing-rent" min="300" max="3000" step="25" value="850" oninput="updateHousingSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-amber-400">
-                  </div>
-
                   <!-- Impuesto ITP por CCAA (Compra) -->
                   <div class="flex items-center justify-between pt-0.5 housing-field-buy">
                     <label class="text-[11px] text-on-surface-variant">Impuesto ITP:</label>
@@ -1693,6 +1696,54 @@
                       <option value="10">Cataluña / Valencia (10%)</option>
                     </select>
                   </div>
+
+                  <!-- ¿Cuándo planeas comprar? (Plazo objetivo) -->
+                  <div class="flex items-center justify-between pt-0.5 housing-field-buy">
+                    <label class="text-[11px] text-on-surface-variant font-medium">¿Cuándo comprar?:</label>
+                    <select id="sim-housing-horizon" onchange="updateHousingSimulation()" class="bg-surface-container text-xs px-2.5 py-1 rounded-lg border border-outline-variant/60 text-primary font-mono font-semibold focus:outline-none focus:border-primary">
+                      <option value="6">En 6 meses</option>
+                      <option value="12">En 1 año</option>
+                      <option value="24" selected>En 2 años</option>
+                      <option value="36">En 3 años</option>
+                      <option value="48">En 4 años</option>
+                      <option value="60">En 5 años</option>
+                    </select>
+                  </div>
+
+                  <!-- Alquiler Equivalente (Para comparación) -->
+                  <div class="housing-field-rent">
+                    <div class="flex justify-between mb-1">
+                      <span class="text-on-surface-variant">Alquiler Mensual:</span>
+                      <span class="font-bold text-amber-400 font-mono" id="sim-housing-rent-val">€850/mes</span>
+                    </div>
+                    <input type="range" id="sim-housing-rent" min="300" max="3000" step="25" value="850" oninput="updateHousingSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-amber-400">
+                  </div>
+
+                  <!-- Desplegable Opcional: Costes Posteriores (Hipoteca, Plazo, Mantenimiento) -->
+                  <details class="group bg-surface-container/40 rounded-xl p-2 border border-outline-variant/30 mt-1 housing-field-buy">
+                    <summary class="text-[10px] font-semibold text-on-surface-variant cursor-pointer flex items-center justify-between select-none">
+                      <span class="flex items-center gap-1"><span class="material-symbols-outlined text-[13px]">payments</span>Costes posteriores (Hipoteca a largo plazo)</span>
+                      <span class="material-symbols-outlined text-[13px] group-open:rotate-180 transition-transform">expand_more</span>
+                    </summary>
+                    <div class="pt-2 space-y-2">
+                      <div class="grid grid-cols-2 gap-2">
+                        <div>
+                          <div class="flex justify-between mb-1">
+                            <span class="text-on-surface-variant text-[10px]">Tipo Hipoteca:</span>
+                            <span class="font-bold text-on-surface font-mono text-[10px]" id="sim-housing-rate-val">2.9%</span>
+                          </div>
+                          <input type="range" id="sim-housing-rate" min="1.0" max="6.0" step="0.1" value="2.9" oninput="updateHousingSimulation()" class="w-full h-1 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
+                        </div>
+                        <div>
+                          <div class="flex justify-between mb-1">
+                            <span class="text-on-surface-variant text-[10px]">Plazo:</span>
+                            <span class="font-bold text-on-surface font-mono text-[10px]" id="sim-housing-years-val">30 años</span>
+                          </div>
+                          <input type="range" id="sim-housing-years" min="10" max="35" step="5" value="30" oninput="updateHousingSimulation()" class="w-full h-1 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
+                        </div>
+                      </div>
+                    </div>
+                  </details>
                 </div>
               </div>
 
@@ -1703,12 +1754,12 @@
                   <span class="text-xs font-bold font-mono text-on-surface truncate" id="kpi-housing-initial">€73.100</span>
                 </div>
                 <div class="p-2 rounded-xl bg-primary/10 border border-primary/25 flex flex-col justify-between overflow-hidden">
-                  <span class="text-[9px] text-primary uppercase font-mono font-semibold">Coste Mensual</span>
-                  <span class="text-xs font-bold font-mono text-primary truncate" id="kpi-housing-monthly">€928/m</span>
+                  <span class="text-[9px] text-primary uppercase font-mono font-semibold">Ahorro Mensual</span>
+                  <span class="text-xs font-bold font-mono text-primary truncate" id="kpi-housing-monthly">€3.046/m</span>
                 </div>
                 <div class="p-2 rounded-xl bg-surface-container-high/60 border border-outline-variant/30 flex flex-col justify-between overflow-hidden">
-                  <span class="text-[9px] text-on-surface-variant uppercase font-mono">Veredicto</span>
-                  <span class="text-[10px] font-mono text-secondary font-semibold truncate" id="kpi-housing-verdict">Alquilar -€78/m</span>
+                  <span class="text-[9px] text-on-surface-variant uppercase font-mono">Cuota Futura</span>
+                  <span class="text-[10px] font-mono text-secondary font-semibold truncate" id="kpi-housing-verdict">Hipoteca €707/m</span>
                 </div>
               </div>
             </div>
@@ -1830,43 +1881,18 @@
                     <input type="range" id="sim-car-downpayment" min="0" max="30000" step="500" value="6000" oninput="updateCarSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-secondary">
                   </div>
 
-                  <!-- Plazo e Interés (Compra) -->
-                  <div class="grid grid-cols-2 gap-2 car-field-buy">
-                    <div>
-                      <div class="flex justify-between mb-0.5">
-                        <span class="text-on-surface-variant text-[10px]">Plazo:</span>
-                        <span class="font-bold text-on-surface font-mono text-[10px]" id="sim-car-years-val">4 años</span>
-                      </div>
-                      <input type="range" id="sim-car-years" min="2" max="7" step="1" value="4" oninput="updateCarSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
-                    </div>
-                    <div>
-                      <div class="flex justify-between mb-0.5">
-                        <span class="text-on-surface-variant text-[10px]">Interés TIN:</span>
-                        <span class="font-bold text-on-surface font-mono text-[10px]" id="sim-car-rate-val">7.5%</span>
-                      </div>
-                      <input type="range" id="sim-car-rate" min="3.0" max="11.0" step="0.25" value="7.5" oninput="updateCarSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
-                    </div>
+                  <!-- ¿Cuándo planeas comprar el coche? -->
+                  <div class="flex items-center justify-between pt-0.5 car-field-buy">
+                    <label class="text-[11px] text-on-surface-variant font-medium">¿Cuándo comprar?:</label>
+                    <select id="sim-car-horizon" onchange="updateCarSimulation()" class="bg-surface-container text-xs px-2.5 py-1 rounded-lg border border-outline-variant/60 text-secondary font-mono font-semibold focus:outline-none focus:border-secondary">
+                      <option value="6">En 6 meses</option>
+                      <option value="12" selected>En 1 año</option>
+                      <option value="24">En 2 años</option>
+                      <option value="36">En 3 años</option>
+                    </select>
                   </div>
 
-                  <!-- Última Cuota / Cuota Balloon (Compra Multiopción) -->
-                  <div class="car-field-buy">
-                    <div class="flex justify-between mb-0.5">
-                      <span class="text-on-surface-variant text-[11px]">Última Cuota (Balloon / VFG):</span>
-                      <span class="font-bold text-secondary font-mono text-[11px]" id="sim-car-balloon-val">€10.000 (Final)</span>
-                    </div>
-                    <input type="range" id="sim-car-balloon" min="0" max="25000" step="500" value="10000" oninput="updateCarSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-secondary">
-                  </div>
-
-                  <!-- Km anuales -->
-                  <div>
-                    <div class="flex justify-between mb-0.5">
-                      <span class="text-on-surface-variant text-[11px]">Kilómetros al año:</span>
-                      <span class="font-bold text-on-surface font-mono text-[11px]" id="sim-car-km-val">15.000 km/año</span>
-                    </div>
-                    <input type="range" id="sim-car-km" min="5000" max="45000" step="2500" value="15000" oninput="updateCarSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
-                  </div>
-
-                  <!-- Cuota Renting Todo Incluido -->
+                  <!-- Cuota Renting Todo Incluido (Para comparación) -->
                   <div class="car-field-rent">
                     <div class="flex justify-between mb-0.5">
                       <span class="text-on-surface-variant text-[11px]">Cuota Renting Todo Incluido:</span>
@@ -1874,22 +1900,64 @@
                     </div>
                     <input type="range" id="sim-car-renting-fee" min="200" max="1200" step="15" value="430" oninput="updateCarSimulation()" class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-amber-400">
                   </div>
+
+                  <!-- Desplegable Opcional: Costes Posteriores (Financiación, Balloon, Km) -->
+                  <details class="group bg-surface-container/40 rounded-xl p-2 border border-outline-variant/30 mt-1 car-field-buy">
+                    <summary class="text-[10px] font-semibold text-on-surface-variant cursor-pointer flex items-center justify-between select-none">
+                      <span class="flex items-center gap-1"><span class="material-symbols-outlined text-[13px]">tune</span>Costes posteriores (Financiación y Uso)</span>
+                      <span class="material-symbols-outlined text-[13px] group-open:rotate-180 transition-transform">expand_more</span>
+                    </summary>
+                    <div class="pt-1.5 space-y-1.5">
+                      <div class="grid grid-cols-2 gap-2">
+                        <div>
+                          <div class="flex justify-between mb-0.5">
+                            <span class="text-on-surface-variant text-[10px]">Plazo:</span>
+                            <span class="font-bold text-on-surface font-mono text-[10px]" id="sim-car-years-val">4 años</span>
+                          </div>
+                          <input type="range" id="sim-car-years" min="2" max="7" step="1" value="4" oninput="updateCarSimulation()" class="w-full h-1 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
+                        </div>
+                        <div>
+                          <div class="flex justify-between mb-0.5">
+                            <span class="text-on-surface-variant text-[10px]">Interés TIN:</span>
+                            <span class="font-bold text-on-surface font-mono text-[10px]" id="sim-car-rate-val">7.5%</span>
+                          </div>
+                          <input type="range" id="sim-car-rate" min="3.0" max="11.0" step="0.25" value="7.5" oninput="updateCarSimulation()" class="w-full h-1 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
+                        </div>
+                      </div>
+
+                      <div>
+                        <div class="flex justify-between mb-0.5">
+                          <span class="text-on-surface-variant text-[10px]">Cuota Balloon (VFG):</span>
+                          <span class="font-bold text-secondary font-mono text-[10px]" id="sim-car-balloon-val">€10.000 (Final)</span>
+                        </div>
+                        <input type="range" id="sim-car-balloon" min="0" max="25000" step="500" value="10000" oninput="updateCarSimulation()" class="w-full h-1 bg-surface-container rounded-lg appearance-none cursor-pointer accent-secondary">
+                      </div>
+
+                      <div>
+                        <div class="flex justify-between mb-0.5">
+                          <span class="text-on-surface-variant text-[10px]">Kilómetros al año:</span>
+                          <span class="font-bold text-on-surface font-mono text-[10px]" id="sim-car-km-val">15.000 km</span>
+                        </div>
+                        <input type="range" id="sim-car-km" min="5000" max="45000" step="2500" value="15000" oninput="updateCarSimulation()" class="w-full h-1 bg-surface-container rounded-lg appearance-none cursor-pointer accent-primary">
+                      </div>
+                    </div>
+                  </details>
                 </div>
               </div>
 
               <!-- KPIs Compactos de Coche -->
               <div class="grid grid-cols-3 gap-1.5 pt-2 mt-1 border-t border-outline-variant/40 shrink-0">
                 <div class="p-2 rounded-xl bg-surface-container-high/60 border border-outline-variant/30 flex flex-col justify-between overflow-hidden">
-                  <span class="text-[9px] text-on-surface-variant uppercase font-mono">Durante Préstamo</span>
-                  <span class="text-xs font-bold font-mono text-on-surface truncate" id="kpi-car-monthly">€585/m</span>
+                  <span class="text-[9px] text-on-surface-variant uppercase font-mono">Entrada Requerida</span>
+                  <span class="text-xs font-bold font-mono text-on-surface truncate" id="kpi-car-initial">€6.000</span>
                 </div>
                 <div class="p-2 rounded-xl bg-primary/10 border border-primary/25 flex flex-col justify-between overflow-hidden">
-                  <span class="text-[9px] text-primary uppercase font-mono font-semibold">Coche Pagado</span>
-                  <span class="text-xs font-bold font-mono text-primary truncate" id="kpi-car-after">€185/m</span>
+                  <span class="text-[9px] text-primary uppercase font-mono font-semibold">Ahorro Mensual</span>
+                  <span class="text-xs font-bold font-mono text-primary truncate" id="kpi-car-monthly">€500/m</span>
                 </div>
                 <div class="p-2 rounded-xl bg-surface-container-high/60 border border-outline-variant/30 flex flex-col justify-between overflow-hidden">
-                  <span class="text-[9px] text-on-surface-variant uppercase font-mono">Balance vs Renting</span>
-                  <span class="text-[10px] font-mono text-secondary font-semibold truncate" id="kpi-car-compare">Renting -€45/m</span>
+                  <span class="text-[9px] text-on-surface-variant uppercase font-mono">Cuota Préstamo</span>
+                  <span class="text-xs font-bold font-mono text-secondary truncate" id="kpi-car-after">€585/m</span>
                 </div>
               </div>
             </div>
@@ -5451,9 +5519,43 @@
     </div>
   </div>
 
+  <!-- ======================================================== -->
+  <!-- MODAL: PREVISUALIZACIÓN DE DICTAMEN PDF (SIMULACIONES)   -->
+  <!-- ======================================================== -->
+  <div id="modal-simulation-pdf-preview" class="fixed inset-0 bg-surface-container-lowest/80 backdrop-blur-md z-50 flex items-center justify-center p-3 sm:p-5 hidden" onclick="if(event.target === this) closeSimPdfPreviewModal()">
+    <div class="bg-surface-container-low border border-outline-variant/60 rounded-2xl w-full max-w-4xl h-[90vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <!-- Cabecera del Modal -->
+      <div class="flex items-center justify-between p-3.5 border-b border-outline-variant/40 shrink-0 bg-surface-container/60">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-primary/15 text-primary flex items-center justify-center border border-primary/30">
+            <span class="material-symbols-outlined text-[18px]">picture_as_pdf</span>
+          </div>
+          <div>
+            <h3 class="text-xs font-bold text-on-surface" id="sim-pdf-preview-title">Previsualización del Dictamen Ejecutivo</h3>
+            <span class="text-[10px] text-on-surface-variant font-mono">Documento formal con peritaje IA Aura-Finance</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <a id="btn-sim-pdf-direct-download" href="javascript:void(0)" download="Informe_Financiero.pdf" onclick="triggerSimPdfDirectDownload()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary text-on-primary font-semibold text-xs shadow-sm hover:bg-primary/90 transition-all cursor-pointer">
+            <span class="material-symbols-outlined text-[16px]">download</span>
+            <span>Guardar PDF en PC</span>
+          </a>
+          <button onclick="closeSimPdfPreviewModal()" class="p-1.5 text-on-surface-variant hover:text-on-surface rounded-xl hover:bg-surface-container transition-colors cursor-pointer" title="Cerrar">
+            <span class="material-symbols-outlined text-[18px]">close</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Iframe para Previsualización Fiel del Documento -->
+      <div class="flex-1 min-h-0 bg-slate-900 overflow-hidden relative">
+        <iframe id="sim-pdf-preview-iframe" class="w-full h-full border-0 bg-white"></iframe>
+      </div>
+    </div>
+  </div>
+
   <!-- JAVASCRIPT PRINCIPAL (ES MODULES) -->
-  <script type="module" src="/js/modules/backups.js?v=2"></script>
-  <script type="module" src="/js/modules/cashflow.js?v=2"></script>
-  <script type="module" src="/js/app.js?v=2"></script>
+  <script type="module" src="/js/modules/backups.js?v=5"></script>
+  <script type="module" src="/js/modules/cashflow.js?v=5"></script>
+  <script type="module" src="/js/app.js?v=5"></script>
 </body>
 </html>

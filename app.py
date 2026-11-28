@@ -41,6 +41,21 @@ def run_server():
 def launch_pywebview():
     """Lanzador nativo con PyWebView (Edge WebView2), maximizado al inicio con icono."""
     import webview
+    webview.settings['ALLOW_DOWNLOADS'] = True
+
+    try:
+        import webview.platforms.edgechromium as ec
+        orig_new_window = ec.EdgeChrome.on_new_window_request
+        def safe_on_new_window_request(self, sender, args):
+            uri = str(args.get_Uri() or "")
+            if not uri or uri.startswith("about:") or uri.startswith("javascript:"):
+                args.set_Handled(True)
+                return
+            orig_new_window(self, sender, args)
+        ec.EdgeChrome.on_new_window_request = safe_on_new_window_request
+    except Exception:
+        pass
+
     icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon.ico")
     window = webview.create_window(
         title="Aura Vault • Finanzas Soberanas",

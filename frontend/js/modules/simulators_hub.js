@@ -196,6 +196,9 @@ export function updateHousingSimulation() {
   const totalInterests = Math.max(0, totalPaidMortgage - loan);
 
   // Actualizar KPIs compactos
+  const horizonMonths = parseInt(document.getElementById('sim-housing-horizon')?.value) || 24;
+  const monthlySavingsGoal = Math.round(totalInitialCash / horizonMonths);
+
   const kpiInitial = document.getElementById('kpi-housing-initial');
   const kpiMonthly = document.getElementById('kpi-housing-monthly');
   const kpiVerdict = document.getElementById('kpi-housing-verdict');
@@ -205,24 +208,19 @@ export function updateHousingSimulation() {
     if (housingMode === 'rent') {
       kpiMonthly.textContent = `${fmt(rent)}/m`;
     } else {
-      kpiMonthly.textContent = `${fmt(totalBuyMonthly)}/m`;
+      kpiMonthly.textContent = `${fmt(monthlySavingsGoal)}/m`;
     }
   }
   if (kpiVerdict) {
     if (housingMode === 'buy') {
-      kpiVerdict.textContent = `Intereses: ${fmt(totalInterests)}`;
+      kpiVerdict.textContent = `Cuota: ${fmt(mortgageMonthly)}/m`;
       kpiVerdict.className = "text-[11px] font-mono text-primary font-semibold truncate";
     } else if (housingMode === 'rent') {
-      kpiVerdict.textContent = `Gasto a 10a: ${fmt(rent * 120)}`;
+      kpiVerdict.textContent = `Renta: ${fmt(rent)}/m`;
       kpiVerdict.className = "text-[11px] font-mono text-secondary font-semibold truncate";
     } else {
-      if (monthlyDiff > 0) {
-        kpiVerdict.textContent = `Alquilar: -${fmt(monthlyDiff)}/m`;
-        kpiVerdict.className = "text-[11px] font-mono text-secondary font-semibold truncate";
-      } else {
-        kpiVerdict.textContent = `Comprar: -${fmt(Math.abs(monthlyDiff))}/m`;
-        kpiVerdict.className = "text-[11px] font-mono text-primary font-semibold truncate";
-      }
+      kpiVerdict.textContent = `Hipoteca ${fmt(mortgageMonthly)}/m`;
+      kpiVerdict.className = "text-[11px] font-mono text-secondary font-semibold truncate";
     }
   }
 
@@ -410,15 +408,19 @@ export function updateCarSimulation() {
   const totalMonthlyRenting = rentingFee + (annualFuel / 12.0);
 
   // Actualizar KPIs compactos
+  const horizonMonths = parseInt(document.getElementById('sim-car-horizon')?.value) || 12;
+  const monthlySavingsGoal = Math.round(downPayment / horizonMonths);
+
+  const kpiInitial = document.getElementById('kpi-car-initial');
   const kpiMonthly = document.getElementById('kpi-car-monthly');
   const kpiAfter = document.getElementById('kpi-car-after');
-  const kpiCompare = document.getElementById('kpi-car-compare');
 
+  if (kpiInitial) kpiInitial.textContent = fmt(downPayment);
   if (kpiMonthly) {
     if (carMode === 'rent') {
       kpiMonthly.textContent = `${fmt(totalMonthlyRenting)}/m`;
     } else {
-      kpiMonthly.textContent = `${fmt(totalMonthlyBuyDuringLoan)}/m`;
+      kpiMonthly.textContent = `${fmt(monthlySavingsGoal)}/m`;
     }
   }
   if (kpiAfter) {
@@ -426,18 +428,8 @@ export function updateCarSimulation() {
       kpiAfter.textContent = 'Cuota continua';
       kpiAfter.className = "text-[11px] font-mono text-on-surface font-semibold truncate";
     } else {
-      kpiAfter.textContent = `${fmt(totalMonthlyBuyAfterLoan)}/m tras ${years}a`;
-      kpiAfter.className = "text-[11px] font-mono text-primary font-semibold truncate";
-    }
-  }
-  if (kpiCompare) {
-    const diff = totalMonthlyBuyDuringLoan - totalMonthlyRenting;
-    if (diff > 0) {
-      kpiCompare.textContent = `Renting ahorra ${fmt(diff)}/m`;
-      kpiCompare.className = "text-[11px] font-mono text-secondary font-semibold truncate";
-    } else {
-      kpiCompare.textContent = `Compra ahorra ${fmt(Math.abs(diff))}/m`;
-      kpiCompare.className = "text-[11px] font-mono text-primary font-semibold truncate";
+      kpiAfter.textContent = `Cuota: ${fmt(financeMonthly)}/m`;
+      kpiAfter.className = "text-[11px] font-mono text-secondary font-semibold truncate";
     }
   }
 
@@ -1231,14 +1223,18 @@ export async function createGoalFromSimulation(simType = currentSimSubTab) {
   let title = '';
   let targetAmount = 0;
   let currentAmount = 0;
+  let targetDate = null;
   let category = 'Ahorro';
   let icon = 'flag';
   let color = '#4edea3';
+
+  const now = new Date();
 
   if (simType === 'housing') {
     const price = parseFloat(document.getElementById('sim-housing-price')?.value) || 220000;
     const downPayment = parseFloat(document.getElementById('sim-housing-downpayment')?.value) || 50000;
     const region = parseFloat(document.getElementById('sim-housing-region')?.value) || 8;
+    const horizonMonths = parseInt(document.getElementById('sim-housing-horizon')?.value) || 24;
     const itpAmount = price * (region / 100.0);
     const notary = price * 0.025;
     targetAmount = Math.round(downPayment + itpAmount + notary);
@@ -1246,21 +1242,32 @@ export async function createGoalFromSimulation(simType = currentSimSubTab) {
     category = 'Vivienda';
     icon = 'home';
     color = '#4edea3';
+
+    const targetDt = new Date(now.getFullYear(), now.getMonth() + horizonMonths, now.getDate());
+    targetDate = targetDt.toISOString().split('T')[0];
   } else if (simType === 'car') {
     const downPayment = parseFloat(document.getElementById('sim-car-downpayment')?.value) || 6000;
+    const horizonMonths = parseInt(document.getElementById('sim-car-horizon')?.value) || 12;
     targetAmount = Math.round(downPayment);
-    title = `Entrada Coche Nuevo (${fmt(targetAmount)})`;
+    title = `Entrada Coche (${fmt(targetAmount)})`;
     category = 'Vehículo';
     icon = 'directions_car';
     color = '#38bdf8';
+
+    const targetDt = new Date(now.getFullYear(), now.getMonth() + horizonMonths, now.getDate());
+    targetDate = targetDt.toISOString().split('T')[0];
   } else if (simType === 'travel') {
     const name = document.getElementById('sim-travel-name')?.value || 'Viaje / Proyecto';
     targetAmount = parseFloat(document.getElementById('sim-travel-budget')?.value) || 3500;
     currentAmount = parseFloat(document.getElementById('sim-travel-saved')?.value) || 0;
+    const months = parseInt(document.getElementById('sim-travel-months')?.value) || 12;
     title = `${name}`;
     category = 'Viajes';
     icon = 'flight_takeoff';
     color = '#f59e0b';
+
+    const targetDt = new Date(now.getFullYear(), now.getMonth() + months, now.getDate());
+    targetDate = targetDt.toISOString().split('T')[0];
   } else {
     showToast('Las inversiones a largo plazo no requieren crear un objetivo de ahorro cerrado.', 'info');
     return;
@@ -1274,6 +1281,7 @@ export async function createGoalFromSimulation(simType = currentSimSubTab) {
         title: title,
         target_amount: targetAmount,
         current_amount: currentAmount,
+        target_date: targetDate,
         category: category,
         icon: icon,
         color: color
@@ -1285,7 +1293,7 @@ export async function createGoalFromSimulation(simType = currentSimSubTab) {
       
       simChatMessages[simType].push({
         role: 'assistant',
-        text: `🎯 **Objetivo Creado:** He registrado en tu Bóveda la meta de ahorro **"${escapeHtml(title)}"** con un objetivo de **${fmt(targetAmount)}**. Podrás asignarle aportaciones y ver su progreso desde la sección de Cuentas y Dashboard.`
+        text: `🎯 **Objetivo de Entrada Creado:** He registrado en tu Bóveda la meta **"${escapeHtml(title)}"** por **${fmt(targetAmount)}** con fecha objetivo **${targetDate}**.\n\nPodrás ver el ritmo de ahorro mensual necesario en Cuentas y Dashboard.`
       });
       renderSimChat(simType);
     } else {
@@ -1454,15 +1462,6 @@ export async function exportSimulationReportPDF(simType = currentSimSubTab) {
         <h2>Dictamen Pericial & Recomendaciones de Aura-Finance</h2>
         ${aiTextHtml}
       </div>
-
-      <script>
-        window.onload = function() {
-          // Ofrecer diálogo de impresión tras breve carga de estilos e imágenes
-          setTimeout(function() { 
-            window.print(); 
-          }, 600);
-        };
-      </script>
     </body>
     </html>
   `;
@@ -1471,24 +1470,71 @@ export async function exportSimulationReportPDF(simType = currentSimSubTab) {
     const res = await fetch('/api/simulations/export-pdf-report', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ html: printHtml })
+      body: JSON.stringify({
+        html: printHtml,
+        title: titlesMap[simType] || 'Informe_Financiero'
+      })
     });
     const data = await res.json();
-    if (data.success && data.url) {
-      showToast('📄 Abriendo informe en tu navegador para guardar como PDF...', 'success');
-
-      simChatMessages[simType].push({
-        role: 'assistant',
-        text: `📄 **Informe Ejecutivo Generado:** He abierto el informe en tu navegador para que puedas guardarlo como PDF o imprimirlo con un solo clic.\n\n🔗 Si tu navegador no se abrió automáticamente, puedes abrirlo directamente desde [este enlace](${data.url}).`
-      });
-      renderSimChat(simType);
-    } else {
-      throw new Error(data.error || 'No se pudo generar el informe');
+    
+    // Configurar y abrir el modal de previsualización
+    lastSimPdfDownloadUrl = data.pdf_url || null;
+    const modal = document.getElementById('modal-simulation-pdf-preview');
+    const iframe = document.getElementById('sim-pdf-preview-iframe');
+    const titleEl = document.getElementById('sim-pdf-preview-title');
+    const dlBtn = document.getElementById('btn-sim-pdf-direct-download');
+    
+    if (titleEl) titleEl.innerText = titlesMap[simType] || 'Previsualización del Dictamen';
+    if (dlBtn && data.pdf_url) {
+      dlBtn.href = data.pdf_url;
+      dlBtn.setAttribute('download', data.filename || 'Informe_Financiero.pdf');
     }
+    if (iframe) {
+      if (data.url) {
+        iframe.src = data.url;
+      } else {
+        iframe.srcdoc = printHtml;
+      }
+    }
+    if (modal) modal.classList.remove('hidden');
+
+    showToast('📄 Previsualización de informe generada.', 'success');
+
+    simChatMessages[simType].push({
+      role: 'assistant',
+      text: `📄 **Informe Ejecutivo Generado:** He preparado el documento formal para ti. Puedes previsualizarlo y descargarlo directamente en tu ordenador en formato PDF.`
+    });
+    renderSimChat(simType);
   } catch (err) {
     console.error('Error al exportar informe PDF:', err);
     showToast(`Error al exportar informe: ${err.message}`, 'error');
   }
+}
+
+let lastSimPdfDownloadUrl = null;
+
+export function triggerSimPdfDirectDownload() {
+  if (lastSimPdfDownloadUrl) {
+    const a = document.createElement('a');
+    a.href = lastSimPdfDownloadUrl;
+    a.download = '';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    showToast('💾 Descargando PDF directamente a tu PC...', 'success');
+  } else {
+    // Si no hay PDF binario precompilado, lanzar impresión directa
+    const iframe = document.getElementById('sim-pdf-preview-iframe');
+    if (iframe && iframe.contentWindow) {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    }
+  }
+}
+
+export function closeSimPdfPreviewModal() {
+  const modal = document.getElementById('modal-simulation-pdf-preview');
+  if (modal) modal.classList.add('hidden');
 }
 
 // =========================================================================
@@ -1508,4 +1554,6 @@ window.triggerSimAiAudit = triggerSimAiAudit;
 window.applySimProposal = applySimProposal;
 window.createGoalFromSimulation = createGoalFromSimulation;
 window.exportSimulationReportPDF = exportSimulationReportPDF;
+window.triggerSimPdfDirectDownload = triggerSimPdfDirectDownload;
+window.closeSimPdfPreviewModal = closeSimPdfPreviewModal;
 window.updateIrpfSimulation = updateIrpfSimulation;

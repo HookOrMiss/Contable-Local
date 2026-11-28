@@ -20,6 +20,7 @@ from database.db import (
     seed_demo_data,
     create_transfer,
     get_expenses_by_category,
+    get_income_by_category,
     get_all_settings,
     set_setting,
     export_database_json,
@@ -811,17 +812,81 @@ async def handle_export_simulation_pdf(request):
     try:
         data = await request.json()
         report_html = data.get("html", "")
+        title = data.get("title", "Informe_Financiero")
         report_id = str(uuid.uuid4())[:8]
         _sim_reports_cache[report_id] = report_html
 
-        # Lanzar la apertura en el navegador predeterminado del sistema operativo
-        report_url = f"http://127.0.0.1:5892/report/{report_id}"
-        threading.Thread(target=lambda: webbrowser.open(report_url), daemon=True).start()
+        # Guardar en disco temporal y renderizar PDF con Edge headless
+        import tempfile, re, subprocess
+        reports_dir = os.path.join(tempfile.gettempdir(), "contable_reports")
+        os.makedirs(reports_dir, exist_ok=True)
+        
+        safe_title = re.sub(r'[^\w\-_]', '_', title)
+        html_filename = f"{report_id}.html"
+        pdf_filename = f"{report_id}.pdf"
+        html_path = os.path.join(reports_dir, html_filename)
+        pdf_path = os.path.join(reports_dir, pdf_filename)
 
-        return web.json_response({"success": True, "report_id": report_id, "url": report_url})
+        with open(html_path, "w", encoding="utf-8") as f:
+            f.write(report_html)
+
+        edge_bin = r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+        if not os.path.exists(edge_bin):
+            edge_bin = r'C:\Program Files\Microsoft\Edge\Application\msedge.exe'
+
+        has_pdf = False
+        if os.path.exists(edge_bin):
+            url = 'file:///' + html_path.replace('\\', '/')
+            cmd = [
+                edge_bin,
+                '--headless',
+                '--disable-gpu',
+                '--no-pdf-header-footer',
+                f'--print-to-pdf={pdf_path}',
+                url
+            ]
+            try:
+                subprocess.run(cmd, capture_output=True, timeout=15)
+                has_pdf = os.path.exists(pdf_path) and os.path.getsize(pdf_path) > 1000
+            except Exception as err:
+                logger.warning(f"Error generando PDF nativo con Edge: {err}")
+
+        report_url = f"/report/{report_id}"
+        pdf_download_url = f"/api/simulations/download-pdf/{pdf_filename}?name={safe_title}" if has_pdf else None
+
+        return web.json_response({
+            "success": True, 
+            "report_id": report_id, 
+            "url": report_url,
+            "has_pdf": has_pdf,
+            "pdf_url": pdf_download_url,
+            "filename": f"{safe_title}.pdf"
+        })
     except Exception as e:
         logger.error(f"Error al preparar informe PDF: {e}")
         return web.json_response({"success": False, "error": str(e)}, status=500)
+
+async def handle_download_simulation_pdf(request):
+    try:
+        import tempfile
+        filename = request.match_info.get("filename")
+        display_name = request.query.get("name", "Informe_Financiero")
+        if not display_name.endswith(".pdf"):
+            display_name += ".pdf"
+        
+        reports_dir = os.path.join(tempfile.gettempdir(), "contable_reports")
+        file_path = os.path.join(reports_dir, filename)
+        if os.path.exists(file_path):
+            return web.FileResponse(
+                file_path,
+                headers={
+                    "Content-Disposition": f'attachment; filename="{display_name}"',
+                    "Content-Type": "application/pdf"
+                }
+            )
+        return web.json_response({"error": "Archivo PDF no encontrado"}, status=404)
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
 
 async def handle_serve_report(request):
     report_id = request.match_info.get("id")
@@ -927,6 +992,10 @@ async def handle_expenses_by_category(request):
     expenses = get_expenses_by_category()
     return web.json_response(expenses)
 
+async def handle_income_by_category(request):
+    incomes = get_income_by_category()
+    return web.json_response(incomes)
+
 async def handle_get_settings(request):
     settings = get_all_settings()
     return web.json_response(settings)
@@ -1011,6 +1080,62 @@ async def handle_delete_cashflow_event(request):
     event_id = int(request.match_info.get("id"))
     res = delete_cashflow_event(event_id)
     return web.json_response(res)
+
+async def handle_cashflow_ai_audit(request):
+    """Genera una auditoría con IA de la previsión de tesorería y eventos futuribles."""
+    try:
+        now = datetime.now()
+        data = await request.json() if request.can_read_body else {}
+        year = int(data.get("year", now.year))
+        month = int(data.get("month", now.month))
+    except Exception:
+        now = datetime.now()
+        year = now.year
+        month = now.month
+
+    try:
+        projection = get_monthly_cashflow_projection(year, month)
+        events_summary = []
+        for day_info in projection.get("daily_projection", []):
+            d = day_info.get("day")
+            for e in day_info.get("events", []):
+                if e.get("is_projected"):
+                    sign = "+" if e.get("type") == "income" else "-"
+                    events_summary.append(f"- Día {d}: {sign}€{e.get('amount', 0):.2f} • {e.get('title')} ({e.get('category')})")
+
+        events_text = "\n".join(events_summary) if events_summary else "No hay eventos futuribles previstos para los días restantes del mes."
+
+        prompt = f"""Eres el Auditor Forense y Asesor Cuantitativo de Tesorería de Aura-Finance (8B).
+Realiza una auditoría exhaustiva y verificación de la previsión de tesorería y flujo de caja para el mes {month}/{year}.
+
+DATOS CLAVE DE TESORERÍA:
+- Saldo / Liquidez Actual: €{projection.get('current_liquidity', 0):.2f}
+- Saldo Mínimo Proyectado: €{projection.get('min_balance', 0):.2f} (alcanzado el día {projection.get('min_balance_day', 1)})
+- Flujo Neto Estimado del Mes: €{projection.get('net_cashflow', 0):.2f}
+- Alerta de descubierto: {'⚠️ RIESGO DETECTADO' if projection.get('overdraft_risk') else '✅ NINGUNO (Saldo en positivo)'}
+
+EVENTOS FUTURIBLES PROYECTADOS (GASTOS E INGRESOS PREVISTOS):
+{events_text}
+
+INSTRUCCIONES DE PERITAJE:
+1. **Verificación de Futuribles**: Analiza uno a uno los eventos previstos anteriores. Explica al usuario por qué se prevén (p. ej. contratos de suministros DIGI/ENDESA, alquiler o nómina periódica), si son consistentes con la operativa habitual o si detectas alguna cifra anómala.
+2. **Evaluación de Liquidez y Riesgo de Saldo**: Dictamina si el saldo mínimo previsto (€{projection.get('min_balance', 0):.2f}) es un colchón holgado o si requiere traspasar fondos entre cuentas.
+3. **Recomendaciones Operativas**: 2 recomendaciones prácticas para optimizar el calendario de pagos y rentabilizar la liquidez ociosa si hay excedente.
+
+Escribe un informe conciso, directo, en markdown con viñetas y formato profesional.
+"""
+        loop = asyncio.get_event_loop()
+        analysis = await loop.run_in_executor(
+            None,
+            lambda: ollama_svc.chat_complete(
+                prompt,
+                persona="contable"
+            )
+        )
+        return web.json_response({"success": True, "analysis": analysis, "projection": projection})
+    except Exception as e:
+        logger.error(f"Error en auditoría IA cashflow: {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
 
 async def handle_calculate_irpf(request):
     """Calcula la simulación completa de IRPF, retención y deducción de alquiler."""
@@ -1858,11 +1983,13 @@ def create_app():
     app.router.add_post("/api/simulations/ai-audit", handle_simulation_hub_ai)
     app.router.add_post("/api/simulations/export-pdf-report", handle_export_simulation_pdf)
     app.router.add_get("/report/{id}", handle_serve_report)
+    app.router.add_get("/api/simulations/download-pdf/{filename}", handle_download_simulation_pdf)
     app.router.add_patch("/api/accounts/{id}", handle_update_account)
     app.router.add_put("/api/accounts/{id}", handle_update_account)
     app.router.add_delete("/api/accounts/{id}", handle_delete_account)
     app.router.add_post("/api/transfers", handle_create_transfer)
     app.router.add_get("/api/expenses/by-category", handle_expenses_by_category)
+    app.router.add_get("/api/income/by-category", handle_income_by_category)
     app.router.add_get("/api/settings", handle_get_settings)
     app.router.add_post("/api/settings", handle_update_settings)
     app.router.add_post("/api/settings/reset", handle_reset_database)
@@ -1877,6 +2004,7 @@ def create_app():
     app.router.add_get("/api/cashflow/monthly", handle_get_monthly_cashflow)
     app.router.add_post("/api/cashflow/events", handle_create_cashflow_event)
     app.router.add_delete("/api/cashflow/events/{id}", handle_delete_cashflow_event)
+    app.router.add_post("/api/cashflow/ai-audit", handle_cashflow_ai_audit)
     app.router.add_post("/api/simulations/irpf/calculate", handle_calculate_irpf)
     app.router.add_get("/api/timeline", handle_timeline)
     app.router.add_get("/api/goals", handle_get_goals)

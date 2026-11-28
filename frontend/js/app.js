@@ -17,7 +17,7 @@ import {
   populateAccountsDropdown,
   openAccountDetail,
   closeAccountDetail
-} from './modules/accounts.js';
+} from './modules/accounts.js?v=5';
 
 import { 
   initQuickAI, 
@@ -59,7 +59,7 @@ import {
   createGoalFromSimulation,
   exportSimulationReportPDF,
   updateIrpfSimulation
-} from './modules/simulators_hub.js?v=2';
+} from './modules/simulators_hub.js?v=5';
 
 let currentScreen = 'dashboard';
 let currentPersona = 'auto'; // 'auto' | 'contable' | 'inversiones' | 'fiscal' | 'general'
@@ -252,12 +252,20 @@ function switchTab(tabName) {
   }
 
   if (tabName === 'cuentas') {
+    if (typeof closeAccountDetail === 'function') {
+      closeAccountDetail();
+    }
     setTimeout(() => {
       if (categoryDonutChartInstance) {
         categoryDonutChartInstance.resize();
         categoryDonutChartInstance.update();
-      } else if (cachedCategoryExpenses) {
-        renderCategoryExpenses(cachedCategoryExpenses);
+      }
+      if (window.categoryIncomeDonutChartInstance) {
+        window.categoryIncomeDonutChartInstance.resize();
+        window.categoryIncomeDonutChartInstance.update();
+      }
+      if (cachedCategoryExpenses || window.cachedCategoryIncomes) {
+        renderCategoryExpenses(cachedCategoryExpenses, window.cachedCategoryIncomes);
       }
     }, 50);
   }
@@ -306,13 +314,14 @@ function switchTab(tabName) {
 // --- 2. Carga y Enlace de Datos Dinámicos ---
 async function loadAllData() {
   try {
-    const [summaryRes, accountsRes, investmentsRes, txRes, statusRes, catRes, settingsRes, goalsRes, projectsRes] = await Promise.all([
+    const [summaryRes, accountsRes, investmentsRes, txRes, statusRes, catRes, catIncRes, settingsRes, goalsRes, projectsRes] = await Promise.all([
       fetch('/api/summary'),
       fetch('/api/accounts'),
       fetch('/api/investments'),
       fetch('/api/transactions?limit=100'),
       fetch('/api/status'),
       fetch('/api/expenses/by-category'),
+      fetch('/api/income/by-category'),
       fetch('/api/settings'),
       fetch('/api/goals'),
       fetch('/api/chat/projects')
@@ -324,7 +333,9 @@ async function loadAllData() {
     allTransactions = await txRes.json();
     const status = await statusRes.json();
     const catExpenses = await catRes.json();
+    const catIncomes = await catIncRes.json();
     cachedCategoryExpenses = catExpenses;
+    window.cachedCategoryIncomes = catIncomes;
     allSettings = await settingsRes.json();
     allGoals = await goalsRes.json();
     allProjects = await projectsRes.json();
@@ -336,7 +347,7 @@ async function loadAllData() {
     renderGoals(allGoals);
     renderInvestments(summary, allInvestments);
     renderAccounts(allAccounts);
-    renderCategoryExpenses(catExpenses);
+    renderCategoryExpenses(catExpenses, catIncomes);
     renderTransactions(allTransactions);
     populateAccountsDropdown(allAccounts);
     loadTimelineChart(timelineCurrentView);

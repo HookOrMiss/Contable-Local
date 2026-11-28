@@ -131,11 +131,27 @@ function renderCashflowGrid(data) {
     const evts = d.events || [];
     evts.slice(0, maxPills).forEach(e => {
       const isInc = e.type === 'income';
-      const color = isInc ? 'text-primary bg-primary/10 border-primary/20' : 'text-error bg-error/10 border-error/20';
+      const isProj = !!e.is_projected;
       const sign = isInc ? '+' : '-';
+      
+      let pillStyle = '';
+      let icon = '';
+      if (isProj) {
+        // Futurible / Previsto: estilo discontinuo distintivo
+        pillStyle = isInc 
+          ? 'text-sky-300 bg-sky-500/15 border-dashed border-sky-400/60 shadow-[0_0_6px_rgba(56,189,248,0.15)]' 
+          : 'text-amber-300 bg-amber-500/15 border-dashed border-amber-400/60 shadow-[0_0_6px_rgba(251,191,36,0.15)]';
+        icon = '⏳';
+      } else {
+        // Consolidado real: estilo sólido
+        pillStyle = isInc 
+          ? 'text-emerald-300 bg-emerald-500/15 border-emerald-500/30' 
+          : 'text-rose-300 bg-rose-500/15 border-rose-500/30';
+      }
+
       eventPillsHtml += `
-        <span class="text-[9px] font-mono px-1 py-0.2 rounded truncate border ${color} block leading-tight max-w-full">
-          ${sign}€${Math.round(e.amount)} ${e.title}
+        <span class="text-[9px] font-mono px-1 py-0.5 rounded truncate border ${pillStyle} block leading-tight max-w-full" title="${isProj ? 'Previsión futurible' : 'Transacción consolidada'}">
+          ${icon ? icon + ' ' : ''}${sign}€${Math.round(e.amount)} ${escapeHtml(e.title)}
         </span>
       `;
     });
@@ -193,10 +209,25 @@ export function selectCashflowDay(dayNumber) {
 
     evts.forEach(e => {
       const isInc = e.type === 'income';
-      const color = isInc ? 'text-primary' : 'text-error';
-      const bg = isInc ? 'bg-primary/10' : 'bg-error/10';
-      const icon = isInc ? 'south_west' : 'north_east';
+      const isProj = !!e.is_projected;
       const sign = isInc ? '+' : '-';
+      
+      let badgeHtml = '';
+      let color = '';
+      let bg = '';
+      let icon = '';
+
+      if (isProj) {
+        color = isInc ? 'text-sky-300' : 'text-amber-300';
+        bg = isInc ? 'bg-sky-500/15 border border-dashed border-sky-400/50' : 'bg-amber-500/15 border border-dashed border-amber-400/50';
+        icon = isInc ? 'hourglass_top' : 'schedule';
+        badgeHtml = `<span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-medium ${isInc ? 'bg-sky-500/20 text-sky-300 border border-dashed border-sky-400/50' : 'bg-amber-500/20 text-amber-300 border border-dashed border-amber-400/50'}">⏳ Futurible</span>`;
+      } else {
+        color = isInc ? 'text-emerald-400' : 'text-rose-400';
+        bg = isInc ? 'bg-emerald-500/15 border border-emerald-500/30' : 'bg-rose-500/15 border border-rose-500/30';
+        icon = isInc ? 'south_west' : 'north_east';
+        badgeHtml = `<span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-medium bg-surface-container-high text-on-surface-variant border border-outline-variant/40">✓ Consolidado</span>`;
+      }
 
       const item = document.createElement('div');
       item.className = "flex items-center justify-between p-2 rounded-xl bg-surface-container border border-outline-variant/40 text-xs";
@@ -206,8 +237,11 @@ export function selectCashflowDay(dayNumber) {
             <span class="material-symbols-outlined text-[13px]">${icon}</span>
           </div>
           <div class="flex flex-col min-w-0">
-            <span class="font-semibold text-on-surface truncate">${e.title}</span>
-            <span class="text-[9px] font-mono text-on-surface-variant truncate">${e.category || 'General'} ${e.is_projected ? '• Previsto' : '• Real'}</span>
+            <span class="font-semibold text-on-surface truncate">${escapeHtml(e.title)}</span>
+            <div class="flex items-center gap-1.5 mt-0.5">
+              <span class="text-[9px] font-mono text-on-surface-variant truncate">${escapeHtml(e.category || 'General')}</span>
+              ${badgeHtml}
+            </div>
           </div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
@@ -351,6 +385,41 @@ export async function deleteCustomCashflowEvent(eventId) {
   }
 }
 
+export async function auditCashflowWithAi(forceRefresh = true) {
+  const currentMonthName = MONTH_NAMES[currentCashflowMonth - 1];
+  const chatPrompt = `Audita mi flujo de caja y la previsión de tesorería para ${currentMonthName} ${currentCashflowYear}. Verifica qué gastos o ingresos previstos (futuribles) detectas, dictamina si son correctos o detectas alguna cifra anómala, y evalúa el saldo mínimo previsto de €${fmt(cashflowProjectionData?.min_balance || 0)} ante posibles descubiertos.`;
+
+  if (window.openFloatingAudit) {
+    await window.openFloatingAudit({
+      type: 'cashflow',
+      targetId: `cashflow_${currentCashflowYear}_${currentCashflowMonth}`,
+      title: `Auditoría IA de Tesorería: ${currentMonthName} ${currentCashflowYear}`,
+      subtitle: `Saldo Mínimo: €${fmt(cashflowProjectionData?.min_balance || 0)} (Día ${cashflowProjectionData?.min_day || 1}) • Liquidez: €${fmt(cashflowProjectionData?.current_liquidity || 0)}`,
+      icon: 'calendar_month',
+      badge: 'Aura Finance 8B • Cashflow Predictivo',
+      chatPrompt: chatPrompt,
+      forceRefresh: forceRefresh,
+      loaderFn: async () => {
+        const res = await fetch('/api/cashflow/ai-audit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            year: currentCashflowYear,
+            month: currentCashflowMonth
+          })
+        });
+        const data = await res.json();
+        if (data.success && data.analysis) {
+          return data.analysis;
+        }
+        throw new Error(data.error || 'Error al conectar con la IA de tesorería');
+      }
+    });
+  } else {
+    if (window.showToast) window.showToast('Módulo de auditoría flotante no disponible en este momento.', 'warning');
+  }
+}
+
 window.initCashflowModule = initCashflowModule;
 window.prevCashflowMonth = prevCashflowMonth;
 window.nextCashflowMonth = nextCashflowMonth;
@@ -360,3 +429,4 @@ window.openAddCashflowEventModal = openAddCashflowEventModal;
 window.closeAddCashflowEventModal = closeAddCashflowEventModal;
 window.submitCashflowEvent = submitCashflowEvent;
 window.deleteCustomCashflowEvent = deleteCustomCashflowEvent;
+window.auditCashflowWithAi = auditCashflowWithAi;

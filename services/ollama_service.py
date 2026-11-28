@@ -265,4 +265,8 @@ class OllamaService:
             res = json.loads(resp.read().decode("utf-8"))
             return res.get("message", {}).get("content", "")
 
+    def generate(self, prompt: str, temperature: float = 0.2, persona: str = "general") -> str:
+        """Alias de compatibilidad para generar respuestas directas de texto (utilizado en simuladores)."""
+        return self.chat_complete(prompt, persona=persona)
+
 ollama_svc = OllamaService()

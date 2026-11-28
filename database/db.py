@@ -518,6 +518,55 @@ def get_expenses_by_category():
     conn.close()
     return rows
 
+def get_income_by_category():
+    """Devuelve el desglose de ingresos agrupados por categoría.
+    Intenta obtener el mes actual; si no hay registros, obtiene el mes más reciente o el histórico."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT category, SUM(amount) as total
+        FROM transactions
+        WHERE type = 'income' AND category != 'Transferencia'
+          AND strftime('%Y-%m', date) = strftime('%Y-%m', 'now')
+        GROUP BY category
+        ORDER BY total DESC;
+    """)
+    rows = [dict(r) for r in cursor.fetchall()]
+    if rows:
+        conn.close()
+        return rows
+
+    cursor.execute("""
+        SELECT strftime('%Y-%m', date) as m
+        FROM transactions
+        WHERE type = 'income' AND category != 'Transferencia'
+        ORDER BY date DESC LIMIT 1;
+    """)
+    latest = cursor.fetchone()
+    if latest and latest["m"]:
+        cursor.execute("""
+            SELECT category, SUM(amount) as total
+            FROM transactions
+            WHERE type = 'income' AND category != 'Transferencia'
+              AND strftime('%Y-%m', date) = ?
+            GROUP BY category
+            ORDER BY total DESC;
+        """, (latest["m"],))
+        rows = [dict(r) for r in cursor.fetchall()]
+        conn.close()
+        return rows
+
+    cursor.execute("""
+        SELECT category, SUM(amount) as total
+        FROM transactions
+        WHERE type = 'income' AND category != 'Transferencia'
+        GROUP BY category
+        ORDER BY total DESC;
+    """)
+    rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+    return rows
+
 # --- Funciones de Objetivos Financieros (Goals) ---
 
 def get_goals():
@@ -1376,13 +1425,36 @@ def get_monthly_cashflow_projection(year: int, month: int) -> dict:
     """, (start_str, end_str))
     tx_rows = cursor.fetchall()
 
-    # 3. Gastos recurrentes basados en transacciones históricas frecuentes
+    # 3. Gastos e ingresos recurrentes basados en transacciones periódicas reales (excluyendo gastos variables y compras casuales)
     try:
         cursor.execute("""
-        SELECT description, category, AVG(amount), SUBSTR(date, 9, 2) as dom, COUNT(*) as cnt
+        SELECT description, category, AVG(amount), 
+               CAST(ROUND(AVG(CAST(SUBSTR(date, 9, 2) AS INTEGER))) AS INTEGER) as dom, 
+               COUNT(*) as cnt, type
         FROM transactions
-        WHERE type = 'expense' AND category != 'Transferencia'
-        GROUP BY description
+        WHERE category NOT IN ('Transferencia', 'Alimentación', 'Restaurantes', 'Ocio', 'Hostelería')
+          AND (
+            category IN ('Suministros', 'Vivienda', 'Nómina', 'Suscripciones', 'Seguros', 'Préstamos', 'Impuestos')
+            OR LOWER(description) LIKE '%recibo%'
+            OR LOWER(description) LIKE '%cuota%'
+            OR LOWER(description) LIKE '%seguro%'
+            OR LOWER(description) LIKE '%alquiler%'
+            OR LOWER(description) LIKE '%digi%'
+            OR LOWER(description) LIKE '%endesa%'
+            OR LOWER(description) LIKE '%vodafone%'
+            OR LOWER(description) LIKE '%movistar%'
+            OR LOWER(description) LIKE '%orange%'
+            OR LOWER(description) LIKE '%netflix%'
+            OR LOWER(description) LIKE '%spotify%'
+            OR LOWER(description) LIKE '%gimnasio%'
+          )
+          AND LOWER(description) NOT LIKE '%bizum recibido%'
+          AND LOWER(description) NOT LIKE '%bizum enviado%'
+          AND LOWER(description) NOT LIKE '%dia %'
+          AND LOWER(description) NOT LIKE '%lidl%'
+          AND LOWER(description) NOT LIKE '%mercadona%'
+          AND LOWER(description) NOT LIKE '%alcampo%'
+        GROUP BY description, type
         HAVING cnt >= 2;
         """)
         recurrent_rows = cursor.fetchall()
@@ -1413,31 +1485,37 @@ def get_monthly_cashflow_projection(year: int, month: int) -> dict:
                     "amount": amt,
                     "type": "income" if is_income else "expense",
                     "category": r[4],
-                    "is_real": True
+                    "is_real": True,
+                    "is_projected": False
                 })
         except Exception:
             pass
 
-    # Añadir recurrentes a los días correspondientes
+    # Añadir recurrentes SOLO a días futuros (para no duplicar días pasados)
     for rec in recurrent_rows:
         try:
             dom = min(max(int(rec[3] or 1), 1), days_in_month)
-            already_tracked = False
+            rec_type = rec[5] or "expense"
+            # Omitir nóminas registradas erróneamente como gasto en cuentas personales
+            if rec_type == "expense" and ("nomina" in (rec[0] or "").lower() or "nómina" in (rec[0] or "").lower()):
+                continue
+
+            # Si es el mes en curso y el día ya pasó o es hoy, no se proyecta porque ya está computado
             if is_current_month and dom <= today_day:
-                already_tracked = True # Ya computado en transacciones reales
+                continue
 
             daily_events[dom].append({
                 "title": rec[0],
                 "amount": float(rec[2]),
-                "type": "expense",
-                "category": rec[1] or "Recurrente",
-                "is_real": already_tracked,
-                "is_projected": not already_tracked
+                "type": rec_type,
+                "category": rec[1] or ("Ingreso Recurrente" if rec_type == "income" else "Gasto Recurrente"),
+                "is_real": False,
+                "is_projected": True
             })
         except Exception:
             pass
 
-    # Añadir eventos personalizados
+    # Añadir eventos personalizados programados
     for cev in custom_events:
         try:
             d = int(cev["expected_date"].split("-")[2])
@@ -1456,50 +1534,76 @@ def get_monthly_cashflow_projection(year: int, month: int) -> dict:
         except Exception:
             pass
 
-    # 5. Simular la curva de saldo día a día
-    # Retroceder desde el saldo actual para días pasados, o proyectar hacia adelante para futuros
-    # Para simplificar con precisión:
-    # Saldo día d = Saldo inicial de mes + sum(ingresos hasta d) - sum(gastos hasta d)
-    # Calculamos el saldo al inicio del mes:
-    past_month_income = sum(actual_income_by_day[d] for d in range(1, today_day + 1))
-    past_month_expense = sum(actual_expense_by_day[d] for d in range(1, today_day + 1))
-    month_start_balance = current_liquidity - past_month_income + past_month_expense if is_current_month else current_liquidity
+    # 5. Cálculo calibrado y exacto del saldo diario
+    # A día de hoy (today_day), el saldo debe ser exactamente current_liquidity.
+    daily_balances = {}
+    projected_inc_by_day = {d: 0.0 for d in range(1, days_in_month + 1)}
+    projected_exp_by_day = {d: 0.0 for d in range(1, days_in_month + 1)}
 
-    running_balance = month_start_balance
+    for d in range(1, days_in_month + 1):
+        for e in daily_events[d]:
+            if e.get("is_projected"):
+                if e["type"] == "income":
+                    projected_inc_by_day[d] += e["amount"]
+                else:
+                    projected_exp_by_day[d] += e["amount"]
+
+    if is_current_month and 1 <= today_day <= days_in_month:
+        daily_balances[today_day] = current_liquidity
+        # Calcular hacia atrás para días anteriores a hoy
+        for d in range(today_day - 1, 0, -1):
+            net_day_ahead = actual_income_by_day[d + 1] - actual_expense_by_day[d + 1]
+            daily_balances[d] = daily_balances[d + 1] - net_day_ahead
+
+        # Proyectar hacia adelante desde hoy
+        for d in range(today_day + 1, days_in_month + 1):
+            net_proj = projected_inc_by_day[d] - projected_exp_by_day[d]
+            daily_balances[d] = daily_balances[d - 1] + net_proj
+
+        month_start_balance = daily_balances.get(1, current_liquidity)
+        month_end_balance = daily_balances.get(days_in_month, current_liquidity)
+    else:
+        running = current_liquidity
+        for d in range(1, days_in_month + 1):
+            inc = actual_income_by_day[d] if today_day >= d else projected_inc_by_day[d]
+            exp = actual_expense_by_day[d] if today_day >= d else projected_exp_by_day[d]
+            running += (inc - exp)
+            daily_balances[d] = running
+        month_start_balance = current_liquidity
+        month_end_balance = running
+
     daily_projection = []
-    min_balance = running_balance
+    min_balance = daily_balances.get(1, current_liquidity)
     min_balance_day = 1
     total_expected_income = 0.0
     total_expected_expense = 0.0
 
     for d in range(1, days_in_month + 1):
-        # Eventos para este día
         evts = daily_events[d]
         if is_current_month and d <= today_day:
             day_inc = actual_income_by_day[d]
             day_exp = actual_expense_by_day[d]
         else:
-            # Días futuros: sumar eventos proyectados
-            day_inc = sum(e["amount"] for e in evts if e.get("is_projected") and e["type"] == "income")
-            day_exp = sum(e["amount"] for e in evts if e.get("is_projected") and e["type"] == "expense")
+            day_inc = projected_inc_by_day[d]
+            day_exp = projected_exp_by_day[d]
 
-        running_balance += (day_inc - day_exp)
+        bal = round(daily_balances.get(d, current_liquidity), 2)
         total_expected_income += day_inc
         total_expected_expense += day_exp
 
-        if running_balance < min_balance:
-            min_balance = running_balance
+        if bal < min_balance:
+            min_balance = bal
             min_balance_day = d
 
         daily_projection.append({
             "day": d,
             "date": f"{year:04d}-{month:02d}-{d:02d}",
-            "balance": round(running_balance, 2),
+            "balance": bal,
             "income": round(day_inc, 2),
             "expense": round(day_exp, 2),
             "events_count": len(evts),
             "events": evts,
-            "is_past": is_current_month and d <= today_day,
+            "is_past": is_current_month and d < today_day,
             "is_today": is_current_month and d == today_day
         })
 
@@ -1513,7 +1617,7 @@ def get_monthly_cashflow_projection(year: int, month: int) -> dict:
         "today_day": today_day if is_current_month else None,
         "current_liquidity": round(current_liquidity, 2),
         "month_start_balance": round(month_start_balance, 2),
-        "month_end_balance": round(running_balance, 2),
+        "month_end_balance": round(month_end_balance, 2),
         "net_cashflow": round(total_expected_income - total_expected_expense, 2),
         "total_income": round(total_expected_income, 2),
         "total_expense": round(total_expected_expense, 2),

@@ -118,90 +118,183 @@ function renderAccounts(accounts) {
   });
 }
 
-// Render Desglose de Gastos por Categoría con Rosco (Chart.js)
-function renderCategoryExpenses(categories) {
-  if (categories) window.cachedCategoryExpenses = categories;
-  const container = document.getElementById('category-expenses-container');
-  if (!container) return;
-  container.innerHTML = '';
+// Render Desglose de Gastos e Ingresos por Categoría (Doble Rosco Chart.js)
+function renderCategoryExpenses(expenseCategories, incomeCategories) {
+  if (expenseCategories) window.cachedCategoryExpenses = expenseCategories;
+  if (incomeCategories) window.cachedCategoryIncomes = incomeCategories;
 
-  if (!categories || categories.length === 0) {
-    if (window.categoryDonutChartInstance) {
-      window.categoryDonutChartInstance.destroy();
-      window.categoryDonutChartInstance = null;
-    }
-    container.innerHTML = `
-      <div class="flex flex-col items-center justify-center py-8 text-center text-xs text-on-surface-variant gap-2">
-        <span class="material-symbols-outlined text-3xl text-outline opacity-40">donut_large</span>
-        <span class="font-medium">Sin gastos registrados para categorizar</span>
-        <span class="text-[11px] opacity-70">Importa extractos o añade movimientos para ver el desglose</span>
-      </div>
-    `;
-    return;
-  }
+  const expenses = expenseCategories || window.cachedCategoryExpenses || [];
+  const incomes = incomeCategories || window.cachedCategoryIncomes || [];
 
-  const totalMonthExpense = categories.reduce((sum, c) => sum + c.total, 0) || 1;
-  const palette = ['#4edea3', '#38bdf8', '#d0bcff', '#f87171', '#fbbf24', '#80d5d4', '#a78bfa'];
+  // --- 1. GASTOS ---
+  const expContainer = document.getElementById('category-expenses-container');
+  const expBadge = document.getElementById('cuentas-total-expenses-badge');
+  const expCount = document.getElementById('cuentas-expenses-count');
 
-  // Actualizar Donut Chart
-  const canvas = document.getElementById('categoryExpensesDonutChart');
-  if (canvas && window.Chart) {
-    const ctx = canvas.getContext('2d');
-    if (window.categoryDonutChartInstance) {
-      window.categoryDonutChartInstance.destroy();
-      window.categoryDonutChartInstance = null;
-    }
+  const totalExpense = expenses.reduce((sum, c) => sum + c.total, 0) || 0;
+  if (expBadge) expBadge.innerText = `Gastos: €${fmt(totalExpense)}`;
+  if (expCount) expCount.innerText = `${expenses.length} cat.`;
 
-    window.categoryDonutChartInstance = new Chart(ctx, {
-      type: 'doughnut',
-      data: {
-        labels: categories.map(c => c.category),
-        datasets: [{
-          data: categories.map(c => c.total),
-          backgroundColor: palette.slice(0, categories.length),
-          borderColor: '#0f131c',
-          borderWidth: 2,
-          hoverOffset: 4
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: { duration: 250 },
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            backgroundColor: 'rgba(15, 19, 28, 0.95)',
-            borderColor: 'rgba(255, 255, 255, 0.1)',
-            borderWidth: 1,
-            callbacks: {
-              label: (ctx) => ` €${fmt(ctx.parsed)} (${((ctx.parsed / totalMonthExpense) * 100).toFixed(0)}%)`
-            }
-          }
-        },
-        cutout: '70%'
+  const expPalette = ['#f87171', '#fb923c', '#fbbf24', '#f43f5e', '#e879f9', '#c084fc', '#a855f7'];
+
+  if (expContainer) {
+    expContainer.innerHTML = '';
+    if (expenses.length === 0) {
+      if (window.categoryDonutChartInstance) {
+        window.categoryDonutChartInstance.destroy();
+        window.categoryDonutChartInstance = null;
       }
-    });
+      expContainer.innerHTML = `
+        <div class="flex flex-col items-center justify-center py-6 text-center text-[11px] text-on-surface-variant gap-1">
+          <span class="material-symbols-outlined text-xl text-outline opacity-40">donut_large</span>
+          <span>Sin gastos registrados</span>
+        </div>
+      `;
+    } else {
+      const expCanvas = document.getElementById('categoryExpensesDonutChart');
+      if (expCanvas && window.Chart) {
+        const ctx = expCanvas.getContext('2d');
+        if (window.categoryDonutChartInstance) {
+          window.categoryDonutChartInstance.destroy();
+          window.categoryDonutChartInstance = null;
+        }
+
+        window.categoryDonutChartInstance = new Chart(ctx, {
+          type: 'doughnut',
+          data: {
+            labels: expenses.map(c => c.category),
+            datasets: [{
+              data: expenses.map(c => c.total),
+              backgroundColor: expPalette.slice(0, expenses.length),
+              borderColor: '#0f131c',
+              borderWidth: 2,
+              hoverOffset: 3
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: { duration: 250 },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: 'rgba(15, 19, 28, 0.95)',
+                borderColor: 'rgba(255, 255, 255, 0.1)',
+                borderWidth: 1,
+                callbacks: {
+                  label: (ctx) => ` €${fmt(ctx.parsed)} (${totalExpense > 0 ? ((ctx.parsed / totalExpense) * 100).toFixed(0) : 0}%)`
+                }
+              }
+            },
+            cutout: '68%'
+          }
+        });
+      }
+
+      expenses.forEach((c, idx) => {
+        const pct = totalExpense > 0 ? ((c.total / totalExpense) * 100).toFixed(0) : 0;
+        const color = expPalette[idx % expPalette.length];
+        const row = document.createElement('div');
+        row.className = "flex items-center justify-between text-[11px] py-1 border-b border-outline-variant/20";
+        row.innerHTML = `
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="w-2 h-2 rounded-full shrink-0" style="background-color: ${color}"></span>
+            <span class="font-medium text-on-surface truncate">${escapeHtml(c.category)}</span>
+          </div>
+          <div class="flex items-center gap-1.5 font-mono shrink-0">
+            <span class="text-on-surface-variant text-[10px]">${pct}%</span>
+            <span class="font-semibold text-error text-[11px]">€${fmt(c.total)}</span>
+          </div>
+        `;
+        expContainer.appendChild(row);
+      });
+    }
   }
 
-  // Lista compacta con barra de color
-  categories.forEach((c, idx) => {
-    const pct = ((c.total / totalMonthExpense) * 100).toFixed(0);
-    const color = palette[idx % palette.length];
-    const row = document.createElement('div');
-    row.className = "flex items-center justify-between text-xs py-1 border-b border-outline-variant/30";
-    row.innerHTML = `
-      <div class="flex items-center gap-2 min-w-0">
-        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${color}"></span>
-        <span class="font-medium text-on-surface truncate">${escapeHtml(c.category)}</span>
-      </div>
-      <div class="flex items-center gap-2 font-mono shrink-0">
-        <span class="text-on-surface-variant text-[11px]">${pct}%</span>
-        <span class="font-semibold text-on-surface">€${fmt(c.total)}</span>
-      </div>
-    `;
-    container.appendChild(row);
-  });
+  // --- 2. INGRESOS ---
+  const incContainer = document.getElementById('category-income-container');
+  const incBadge = document.getElementById('cuentas-total-income-badge');
+  const incCount = document.getElementById('cuentas-income-count');
+
+  const totalIncome = incomes.reduce((sum, c) => sum + c.total, 0) || 0;
+  if (incBadge) incBadge.innerText = `Ingresos: €${fmt(totalIncome)}`;
+  if (incCount) incCount.innerText = `${incomes.length} cat.`;
+
+  const incPalette = ['#4edea3', '#38bdf8', '#34d399', '#2dd4bf', '#22d3ee', '#818cf8', '#a78bfa'];
+
+  if (incContainer) {
+    incContainer.innerHTML = '';
+    if (incomes.length === 0) {
+      if (window.categoryIncomeDonutChartInstance) {
+        window.categoryIncomeDonutChartInstance.destroy();
+        window.categoryIncomeDonutChartInstance = null;
+      }
+      incContainer.innerHTML = `
+        <div class="flex flex-col items-center justify-center py-6 text-center text-[11px] text-on-surface-variant gap-1">
+          <span class="material-symbols-outlined text-xl text-outline opacity-40">donut_large</span>
+          <span>Sin ingresos registrados</span>
+        </div>
+      `;
+    } else {
+      const incCanvas = document.getElementById('categoryIncomeDonutChart');
+      if (incCanvas && window.Chart) {
+        const ctx = incCanvas.getContext('2d');
+        if (window.categoryIncomeDonutChartInstance) {
+          window.categoryIncomeDonutChartInstance.destroy();
+          window.categoryIncomeDonutChartInstance = null;
+        }
+
+        window.categoryIncomeDonutChartInstance = new Chart(ctx, {
+          type: 'doughnut',
+          data: {
+            labels: incomes.map(c => c.category),
+            datasets: [{
+              data: incomes.map(c => c.total),
+              backgroundColor: incPalette.slice(0, incomes.length),
+              borderColor: '#0f131c',
+              borderWidth: 2,
+              hoverOffset: 3
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: { duration: 250 },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: 'rgba(15, 19, 28, 0.95)',
+                borderColor: 'rgba(255, 255, 255, 0.1)',
+                borderWidth: 1,
+                callbacks: {
+                  label: (ctx) => ` €${fmt(ctx.parsed)} (${totalIncome > 0 ? ((ctx.parsed / totalIncome) * 100).toFixed(0) : 0}%)`
+                }
+              }
+            },
+            cutout: '68%'
+          }
+        });
+      }
+
+      incomes.forEach((c, idx) => {
+        const pct = totalIncome > 0 ? ((c.total / totalIncome) * 100).toFixed(0) : 0;
+        const color = incPalette[idx % incPalette.length];
+        const row = document.createElement('div');
+        row.className = "flex items-center justify-between text-[11px] py-1 border-b border-outline-variant/20";
+        row.innerHTML = `
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="w-2 h-2 rounded-full shrink-0" style="background-color: ${color}"></span>
+            <span class="font-medium text-on-surface truncate">${escapeHtml(c.category)}</span>
+          </div>
+          <div class="flex items-center gap-1.5 font-mono shrink-0">
+            <span class="text-on-surface-variant text-[10px]">${pct}%</span>
+            <span class="font-semibold text-primary text-[11px]">€${fmt(c.total)}</span>
+          </div>
+        `;
+        incContainer.appendChild(row);
+      });
+    }
+  }
 }
 
 let txShowAll = false;
