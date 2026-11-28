@@ -313,12 +313,52 @@ window.changeVaultPassword = async function() {
 };
 
 let vaultCoreInitialized = false;
+let inactivityTimerId = null;
+let lastActivityAt = Date.now();
+const INACTIVITY_LOCK_MS = 5 * 60 * 1000; // 5 minutos
+
+function resetInactivityTimer() {
+  lastActivityAt = Date.now();
+  if (inactivityTimerId) clearTimeout(inactivityTimerId);
+  if (sessionStorage.getItem('aura_vault_unlocked') === '1') {
+    inactivityTimerId = setTimeout(() => {
+      if (sessionStorage.getItem('aura_vault_unlocked') === '1') {
+        window.lockVaultNow();
+      }
+    }, INACTIVITY_LOCK_MS);
+  }
+}
+
+function initInactivityAutoLock() {
+  let lastThrottle = 0;
+  const onActivity = () => {
+    const now = Date.now();
+    if (now - lastThrottle < 2000) return;
+    lastThrottle = now;
+    resetInactivityTimer();
+  };
+  ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'].forEach(evt => {
+    window.addEventListener(evt, onActivity, { passive: true });
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && sessionStorage.getItem('aura_vault_unlocked') === '1') {
+      if (Date.now() - lastActivityAt >= INACTIVITY_LOCK_MS) {
+        window.lockVaultNow();
+      } else {
+        resetInactivityTimer();
+      }
+    }
+  });
+  resetInactivityTimer();
+}
+
 async function startUnlockedVault() {
   setBootLoaderProgress(65, 'Sincronizando cuentas, cartera y gráficas...');
   if (!vaultCoreInitialized) {
     vaultCoreInitialized = true;
     initTabs();
     initShortcuts();
+    initInactivityAutoLock();
     initModals();
     initEditAccountModal();
     initTransferModal();

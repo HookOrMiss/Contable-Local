@@ -130,6 +130,12 @@ function initShortcuts() {
         }
       }
     }
+    if (e.altKey && (e.key === 'r' || e.key === 'R')) {
+      e.preventDefault();
+      if (typeof window.lockVaultNow === 'function') {
+        window.lockVaultNow();
+      }
+    }
     if (e.key === 'Escape') {
       const floatAudit = document.getElementById('modal-floating-audit');
       if (floatAudit && !floatAudit.classList.contains('hidden')) {
