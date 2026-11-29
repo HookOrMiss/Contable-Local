@@ -1,56 +1,55 @@
 ---
 title: Asistente IA Aura y Herramientas Chat
 aliases: [Chat IA, Asistente Contable, Herramientas Chat, Aura Finance]
-tags: [ia, chat, herramientas, prompts, contable-forense]
-date: 2026-11-24
+tags: [ia, chat, herramientas, prompts, generative-ui, katex]
+date: 2026-11-29
 ---
 
 # 🤖 Asistente IA Aura y Herramientas Chat
 
-Volver al [[00 - Índice General (MOC)|Índice General]] o consultar [[05 - Gastos Recurrentes y Benchmarks España]].
+Volver al [[00 - Índice General (MOC)|Índice General]] o consultar [[09 - Sincronización Bancaria Automática (Enable Banking PSD2)]].
 
 ---
 
 ## 🎙️ El Asistente Contable Forense Local
 
-El chat con IA de Aura Vault no es un bot genérico; está configurado como un **perito contable senior especializado en finanzas personales y fiscalidad española**. Se apoya en el modelo cuantizado `Aura Finance 8B` servido por Ollama en local.
+El chat con IA de Aura Vault actúa como un **perito contable senior especializado en finanzas personales y fiscalidad española**. Se ejecuta 100% en local mediante `aura-finance:8b` (basado en Qwen3 8B) sobre Ollama.
 
 ```mermaid
 flowchart TD
-    User["Usuario en el Chat"] --> Router["Selector de Intenciones & Contexto"]
-    Router --> Mode1["Peritaje Forense General"]
-    Router --> Mode2["Herramientas / Acciones Rápidas"]
-    Router --> Mode3["Auditoría de Recibo / Suministro"]
+    User["Usuario (Chat Central o Quick AI Alt+Q)"] --> Router["Auto-detección de Persona & Skills"]
+    Router --> Context["Contexto SQLite Real (Fecha actual, Saldos, Últimos 8 movs, Cashflow)"]
+    Router --> Knowledge["Base de Conocimiento Fiscal/Financiera (knowledge/*.md)"]
     
-    Mode1 --> DB[("Contexto SQLite (Saldos, Movimientos)")]
-    Mode2 --> Form["Secuencia Guiada de Creación"]
-    Mode3 --> Extractor["Parseo de Texto / OCR Factura"]
+    Context --> Service["OllamaService (keep_alive 30m, think=False)"]
+    Knowledge --> Service
     
-    DB --> LLM["Aura Finance 8B (Local)"]
-    Form --> LLM
-    Extractor --> LLM
-    
-    LLM --> Response["Respuesta Estructurada con Citas y Acciones"]
+    Service -->|SSE Streaming + AbortController| UI["Renderizado Rico (Markdown + Tablas + KaTeX + :::ui_component)"]
+    UI -->|Directiva :::tool_call| Tools["ToolService (Confirmación si >= 300 €)"]
 ```
 
 ---
 
-## 🛠️ Herramientas y Acciones Rápidas Guiadas
+## ⚡ Optimizaciones de Velocidad y Precisión
 
-> [!NOTE] Experiencia Guiada vs Movimientos Sueltos
-> Anteriormente, pulsar en las acciones rápidas del chat introducía prompts que a menudo eran interpretados como un nuevo gasto o movimiento genérico. Ahora las herramientas están organizadas en un flujo conversacional con propósito claro:
-> - **Auditar Salud Financiera:** Evalúa la regla del 50/30/20 sobre tus ingresos y gastos reales.
-> - **Planificar Estrategia de Inversión:** Pregunta por tu horizonte y perfil de riesgo para sugerir una asignación de activos que se traslada al [[06 - Simulador de Inversión DCA e Interés Compuesto|Simulador DCA]].
-> - **Test de Resistencia de Ahorro:** Simula qué ocurriría si tus ingresos cayeran a cero mañana y cuántos meses sobrevivirías con tu colchón de emergencia actual.
-> - **Optimizar Recibos Recurrentes:** Analiza tus contratos de luz, agua, gas y wifi comparándolos con los [[05 - Gastos Recurrentes y Benchmarks España|Benchmarks de España]].
+1. **Precarga en GPU al entrar (`Warmup`):**
+   - Al arrancar el servidor (`server.py`) y al desbloquear la bóveda (`POST /api/ai/warmup`), el modelo se carga en VRAM con `keep_alive: "30m"` para eliminar el retraso del primer mensaje.
+2. **Respuesta inmediata (`think=False` + filtro `<think>`):**
+   - Desactivado el razonamiento interno oculto (`"think": False`) y añadido un filtro de streaming (`_ThinkTagStreamFilter`) para que los tokens empiecen a mostrarse desde el primer segundo sin quedarse atascados.
+3. **Modo Compacto en Quick AI (`compact=True`):**
+   - Las consultas rápidas (`Alt+Q` y auditorías cortas) omiten los esquemas extensos de `:::ui_component` y `:::tool_call` y usan `num_ctx: 4096` / `num_predict: 768` para reducir latencia.
+4. **Anclaje Factual Real:**
+   - `get_financial_context_for_ai()` inyecta la **fecha actual exacta**, el patrimonio, las cuentas, la cartera, las metas, los **últimos 8 movimientos** y los **eventos de cashflow programados**.
 
 ---
 
-## 🔄 Continuidad de Contexto ("Hablar en Chat")
+## 🎨 Generative UI, Ecuaciones y Control del Usuario
 
-Al auditar cualquier sección (como una meta de ahorro o un gasto recurrente), el botón **"Hablar en Chat"** no vuelve a preguntar lo mismo desde cero:
-- Traslada el dictamen técnico previo como contexto inicial.
-- Permite hacer preguntas de seguimiento como: *"¿Cómo puedo renegociar esto?"* o *"Explícame cómo solicitar el Bono Social Eléctrico paso a paso"*.
+- **Componentes Interactivos (`:::ui_component`):** La IA puede renderizar tarjetas visuales dentro del chat (`bank_breakdown`, `interactive_simulator` con sliders en vivo, `strategy_card` y `flow_diagram`).
+- **Matemáticas Nativas:** Renderizado offline de fórmulas financieras con **KaTeX** (`$...$` y `$$...$$`).
+- **Chips de Envío Directo:** Al hacer clic en cualquier chip rápido sugerido, la pregunta se envía automáticamente sin tener que pulsar *Enviar*.
+- **Botón Cancelar Respuesta:** Mientras la IA está generando, el botón de envío cambia a **Detener (`#btn-chat-cancel`)** usando `AbortController` para abortar el stream en cualquier momento conservando el texto parcial.
+- **Refinado Inteligente de Movimientos:** El endpoint `/api/bank/ai-enrich` conecta la IA local tanto al importador manual `.xls` como al [[09 - Sincronización Bancaria Automática (Enable Banking PSD2)|popup de sincronización bancaria automática]] para limpiar nombres largos del banco y ajustar categorías.
 
 ---
 

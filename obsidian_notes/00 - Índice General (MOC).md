@@ -2,14 +2,14 @@
 title: Índice General - Aura Vault (Contable Local)
 aliases: [MOC, Home, Dashboard Documentación]
 tags: [moc, aura-vault, finanzas, arquitectura, resumen]
-date: 2026-11-24
+date: 2026-11-29
 status: completado
 ---
 
 # 🏦 Aura Vault • Sistema Contable y Financiero Personal Local
 
 > [!ABSTRACT] Resumen Ejecutivo
-> **Aura Vault** es una plataforma integral de gestión financiera personal, peritaje contable forense y simulación de inversiones, diseñada bajo una filosofía **100% privada, soberana y offline**. Los datos residen exclusivamente en local (SQLite) y las auditorías cognitivas se ejecutan mediante un modelo financiero local (Aura Finance / Ollama), sin enviar información bancaria ni confidencial a la nube.
+> **Aura Vault** es una aplicación de escritorio de gestión financiera personal, peritaje contable forense, sincronización bancaria PSD2 y simulación de inversiones, diseñada bajo una filosofía **100% privada, soberana y offline-first**. Todos los datos residen en local (SQLite WAL) protegidos por PIN, y las auditorías cognitivas se ejecutan en tu GPU mediante **Aura Finance 8B (Ollama)** sin enviar información confidencial a la nube.
 
 ```mermaid
 graph TD
@@ -23,8 +23,11 @@ graph TD
     MOC --> SIM["[[06 - Simulador de Inversión DCA e Interés Compuesto]]"]
     MOC --> CHAT["[[07 - Asistente IA Aura y Herramientas Chat]]"]
     MOC --> NOTIF["[[08 - Recordatorios y Automatizaciones]]"]
+    MOC --> BANK["[[09 - Sincronización Bancaria Automática (Enable Banking PSD2)]]"]
 
     ACC -.-> GOAL
+    BANK -.-> ACC
+    BANK -.-> CHAT
     REC -.-> GOAL
     INV -.-> SIM
     REC -.-> CHAT
@@ -36,20 +39,21 @@ graph TD
 
 | Nota / Módulo | Descripción Clave | Tecnologías & Enfoque |
 | :--- | :--- | :--- |
-| **[[01 - Arquitectura y Stack Tecnológico]]** | Visión del backend FastAPI/Python, frontend responsivo Tailwind/JS y motor Ollama local. | Python, SQLite, Tailwind, Chart.js, Ollama |
-| **[[02 - Cuentas Bancarias y Saldo Mínimo]]** | Gestión de cuentas, categoría por propósito, target de "Saldo Mínimo" y visualización en gráficas. | Alertas de saldo, evolución patrimonial |
+| **[[01 - Arquitectura y Stack Tecnológico]]** | Backend modular `aiohttp`, frontend ES Modules + Tailwind/KaTeX offline, pantalla completa PyWebView y seguridad por PIN. | Python, aiohttp, SQLite WAL, PyWebView, Ollama |
+| **[[02 - Cuentas Bancarias y Saldo Mínimo]]** | Gestión de cuentas, categoría por propósito, target de "Saldo Mínimo", gráficas violeta/menta y tabla adaptativa sin scroll. | Alertas de saldo, evolución patrimonial |
 | **[[03 - Metas Financieras y Test de Viabilidad IA]]** | Creación de objetivos con Test de Estrés financiero con IA y ajustes automáticos con 1 clic. | Auditoría de viabilidad, flujo de caja real |
 | **[[04 - Inversiones y Cartera de Activos]]** | Alta ágil y automatizada de activos, cotizaciones TradingView/Yahoo Finance y métricas de cartera. | Multi-activo, ETFs, acciones, renta fija |
 | **[[05 - Gastos Recurrentes y Benchmarks España]]** | Comparador de gastos frente a medias de España (INE, CNMC, MITMA, AEAS), estacionalidad y mini-chat. | Benchmarking oficial, peritaje de facturas |
-| **[[06 - Simulador de Inversión DCA e Interés Compuesto]]** | Simulador interactivo sin scroll, doble bloque (RV / RF), sliders sincronizados con inputs manuales y calibración IA. | Capitalización compuesta, IRPF España, 4% Rule |
-| **[[07 - Asistente IA Aura y Herramientas Chat]]** | Asistente forense y herramientas interactivas guiadas para consultas financieras profundas. | LLM local (Aura Finance 8B), prompts forenses |
-| **[[08 - Recordatorios y Automatizaciones]]** | Avisos quincenales (días 15 y fin de mes) para mantener la contabilidad siempre al día. | Tareas en segundo plano, alertas de salud |
+| **[[06 - Simulador de Inversión DCA e Interés Compuesto]]** | Simulador interactivo sin scroll, doble bloque (RV / RF), IRPF España, hipoteca, viajes y calibración IA. | Capitalización compuesta, IRPF España, 4% Rule |
+| **[[07 - Asistente IA Aura y Herramientas Chat]]** | Asistente forense en streaming, Generative UI (`:::ui_component`), KaTeX, warmup GPU, botón cancelar y chips de envío directo. | Aura Finance 8B, `think=false`, KaTeX |
+| **[[08 - Recordatorios y Automatizaciones]]** | Notificaciones nativas en Windows (`AuraVault.Desktop.App`), horas configurables y avisos de IA en segundo plano. | Windows Toast PS1, tareas en segundo plano |
+| **[[09 - Sincronización Bancaria Automática (Enable Banking PSD2)]]** | Conexión directa PSD2 de solo lectura, doble anti-duplicados (API + `.xls`), pulido IA local y popup de revisión al entrar. | Enable Banking, JWT RS256, `ai-enrich` |
 
 ---
 
 ## 🚀 Puntos Fuertes del Sistema
 
-> [!TIP] Soberanía y Privacidad Total
-> - **Cero fuga de datos:** Sin APIs de terceros para datos privados. Todo el procesamiento de extractos bancarios ocurre en tu máquina.
-> - **Datos Oficiales Contrastados:** Benchmarks contrastados con el INE, la CNMC, el MITMA y AEAS para saber con precisión milimétrica si estás pagando de más en luz, alquiler, agua, gas o telefonía.
-> - **IA con Criterio Cuantitativo:** La inteligencia artificial local actúa como un perito estricto, evaluando la viabilidad matemática de tus planes antes de dejártelos fijar.
+> [!TIP] Soberanía, Diseño y Privacidad Total
+> - **Cero fuga de datos:** Base de datos SQLite local protegida por contraseña/PIN (`PBKDF2-SHA256`), bloqueo rápido `Alt+W` y auto-bloqueo tras 5 minutos de inactividad.
+> - **App de Escritorio Completa:** Modo pantalla completa sin bordes (`fullscreen`), barra de carga continua `0% → 100%`, librerías locales offline (`/vendor/`) y foto de perfil almacenada en local.
+> - **IA con Criterio Cuantitativo y Rápida:** Precarga automática en VRAM al arrancar y desbloquear, respuestas sin bloque oculto `<think>` y contexto financiero real contrastado con tu fecha y últimos movimientos.
