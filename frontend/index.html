@@ -81,7 +81,7 @@
       <div id="boot-loader-status" style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#8e9099;margin-top:4px;">Inicializando bóveda soberana...</div>
     </div>
     <div style="width:220px;height:4px;border-radius:999px;background:#1d222e;overflow:hidden;">
-      <div id="boot-loader-bar" style="width:28%;height:100%;background:#4edea3;border-radius:999px;transition:width 0.35s ease;"></div>
+      <div id="boot-loader-bar" style="width:0%;height:100%;background:linear-gradient(90deg,#4edea3,#d0bcff);border-radius:999px;transition:width 0.35s cubic-bezier(0.22,1,0.36,1);"></div>
     </div>
   </div>
 
@@ -130,8 +130,8 @@
   <!-- ========================================== -->
   <!-- SIDEBAR LATERAL IZQUIERDO                  -->
   <!-- ========================================== -->
-  <aside class="w-64 bg-surface-container-low border-r border-outline-variant/60 flex flex-col justify-between p-4 flex-shrink-0 z-40">
-    <div class="flex flex-col gap-6">
+  <aside class="w-64 bg-surface-container-low border-r border-outline-variant/60 flex flex-col justify-between p-3.5 flex-shrink-0 z-40 overflow-y-auto">
+    <div class="flex flex-col gap-4">
       <!-- App Brand Logo -->
       <div class="flex items-center gap-3 px-2">
         <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-primary/20 to-secondary/15 border border-primary/35 flex items-center justify-center p-1.5 shadow-[0_0_15px_rgba(78,222,163,0.18)]">
@@ -200,7 +200,7 @@
     </div>
 
     <!-- Status Hardware & IA Local -->
-    <div class="flex flex-col gap-3">
+    <div class="flex flex-col gap-2">
       <!-- Tarjeta Hardware Telemetría -->
       <div class="bg-surface-container rounded-xl p-3 border border-outline-variant/60 flex flex-col gap-1.5 shadow-sm">
         <div class="flex items-center justify-between">
@@ -252,6 +252,15 @@
           <span class="material-symbols-outlined text-[18px]">lock</span>
         </button>
       </div>
+
+      <!-- Botón Salir de la App (Pantalla completa) -->
+      <button onclick="exitVaultApp()" id="btn-exit-vault-app" class="flex items-center justify-between px-3 py-2 rounded-xl bg-surface-container-low hover:bg-error/15 border border-outline-variant/40 hover:border-error/40 text-on-surface-variant hover:text-error text-xs transition-all group cursor-pointer" title="Cerrar completamente Aura Vault">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-[18px]">power_settings_new</span>
+          <span class="font-medium">Salir</span>
+        </div>
+        <span class="text-[10px] font-mono opacity-60 group-hover:opacity-100">Cerrar</span>
+      </button>
     </div>
   </aside>
 
@@ -386,8 +395,9 @@
 
         <!-- 4 KPI Metrics Grid -->
         <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 shrink-0">
-          <div class="p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between shadow-sm">
-            <div class="flex items-start justify-between">
+          <div class="relative overflow-hidden p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between shadow-sm">
+            <div class="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-primary/15 blur-2xl"></div>
+            <div class="relative z-10 flex items-start justify-between">
               <div class="flex flex-col gap-0.5">
                 <span class="text-[11px] font-mono uppercase tracking-wider text-on-surface-variant">Ingresos del Mes</span>
                 <span class="text-2xl font-semibold text-on-surface mt-0.5" id="dash-kpi-income">€0,00</span>
@@ -396,11 +406,12 @@
                 <span class="material-symbols-outlined text-[20px]">south_west</span>
               </div>
             </div>
-            <span class="text-[11px] text-on-surface-variant mt-2">Sin transferencias internas</span>
+            <span class="relative z-10 text-[11px] text-on-surface-variant mt-2">Sin transferencias internas</span>
           </div>
 
-          <div class="p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between shadow-sm">
-            <div class="flex items-start justify-between">
+          <div class="relative overflow-hidden p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between shadow-sm">
+            <div class="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-error/15 blur-2xl"></div>
+            <div class="relative z-10 flex items-start justify-between">
               <div class="flex flex-col gap-0.5">
                 <span class="text-[11px] font-mono uppercase tracking-wider text-on-surface-variant">Gastos del Mes</span>
                 <span class="text-2xl font-semibold text-on-surface mt-0.5" id="dash-kpi-expense">€0,00</span>
@@ -409,7 +420,7 @@
                 <span class="material-symbols-outlined text-[20px]">north_east</span>
               </div>
             </div>
-            <span class="text-[11px] text-on-surface-variant mt-2">Gastos reales de consumo</span>
+            <span class="relative z-10 text-[11px] text-on-surface-variant mt-2">Gastos reales de consumo</span>
           </div>
 
           <div class="p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/50 flex flex-col justify-between shadow-sm">

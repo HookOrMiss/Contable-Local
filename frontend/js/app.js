@@ -261,6 +261,7 @@ window.submitVaultUnlock = async function(e) {
         loader.style.display = 'flex';
         loader.style.opacity = '1';
       }
+      setBootLoaderProgress(0, 'Desbloqueando bóveda...');
       await startUnlockedVault();
       // Precargar modelo IA en GPU en segundo plano al entrar en la app
       fetch('/api/ai/warmup', { method: 'POST' }).catch(() => {});
@@ -355,7 +356,7 @@ function initInactivityAutoLock() {
 }
 
 async function startUnlockedVault() {
-  setBootLoaderProgress(65, 'Sincronizando cuentas, cartera y gráficas...');
+  setBootLoaderProgress(40, 'Inicializando módulos de la interfaz...');
   if (!vaultCoreInitialized) {
     vaultCoreInitialized = true;
     initTabs();
@@ -376,21 +377,38 @@ async function startUnlockedVault() {
     initGlobalSearch();
     initFileAttachment();
   }
+  setBootLoaderProgress(72, 'Sincronizando cuentas, cartera y gráficas...');
   await loadAllData();
   setBootLoaderProgress(100, 'Bóveda lista');
-  hideBootLoader();
+  setTimeout(hideBootLoader, 180);
 }
 
 async function runVaultInit() {
-  setBootLoaderProgress(35, 'Verificando seguridad de la bóveda...');
+  setBootLoaderProgress(0, 'Iniciando bóveda soberana...');
+  requestAnimationFrame(() => setBootLoaderProgress(20, 'Verificando seguridad de la bóveda...'));
   const isUnlocked = sessionStorage.getItem('aura_vault_unlocked') === '1';
   if (!isUnlocked) {
-    hideBootLoader();
-    showLockScreen();
+    setBootLoaderProgress(100, 'Bóveda protegida');
+    setTimeout(() => {
+      hideBootLoader();
+      showLockScreen();
+    }, 150);
     return;
   }
   await startUnlockedVault();
 }
+
+window.exitVaultApp = async function() {
+  const btn = document.getElementById('btn-exit-vault-app');
+  if (btn) {
+    btn.disabled = true;
+    btn.classList.add('opacity-60');
+  }
+  try {
+    await fetch('/api/system/exit', { method: 'POST' });
+  } catch (e) {}
+  try { window.close(); } catch (e) {}
+};
 
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', runVaultInit);
@@ -427,6 +445,10 @@ function switchTab(tabName) {
     if (el) {
       if (t === tabName) {
         el.classList.remove('hidden');
+        // Reiniciar transición fluida al cambiar de pantalla
+        el.style.animation = 'none';
+        void el.offsetWidth;
+        el.style.animation = '';
       } else {
         el.classList.add('hidden');
       }

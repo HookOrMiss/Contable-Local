@@ -171,7 +171,29 @@ async def handle_auth_change_password(request):
         return web.json_response({"success": False, "error": str(e)}, status=400)
 
 
+async def handle_system_exit(request):
+    """Cierra la ventana nativa (si aplica) y detiene el proceso local de Aura Vault."""
+    import threading
+    import os
+
+    def _shutdown():
+        try:
+            import webview
+            for w in list(getattr(webview, "windows", []) or []):
+                try:
+                    w.destroy()
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        os._exit(0)
+
+    threading.Timer(0.15, _shutdown).start()
+    return web.json_response({"success": True, "closing": True})
+
+
 def register_routes(app):
+    app.router.add_post("/api/system/exit", handle_system_exit)
     app.router.add_get("/api/auth/status", handle_auth_status)
     app.router.add_post("/api/auth/verify", handle_auth_verify)
     app.router.add_post("/api/auth/change-password", handle_auth_change_password)

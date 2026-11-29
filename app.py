@@ -63,7 +63,7 @@ def launch_pywebview():
         width=1440,
         height=920,
         min_size=(1024, 680),
-        maximized=True,
+        fullscreen=True,
         resizable=True,
         background_color="#0f131c"
     )
@@ -96,7 +96,7 @@ def launch_pyside():
     if os.path.exists(icon_path):
         qt_app.setWindowIcon(QIcon(icon_path))
     win = AuraDesktopWindow()
-    win.showMaximized()
+    win.showFullScreen()
     sys.exit(qt_app.exec())
 
 def launch_edge_app():
@@ -110,7 +110,7 @@ def launch_edge_app():
     for ep in edge_candidates:
         if os.path.exists(ep) or ep == "msedge":
             try:
-                proc = subprocess.Popen([ep, f"--app=http://{HOST}:{PORT}", "--start-maximized"])
+                proc = subprocess.Popen([ep, f"--app=http://{HOST}:{PORT}", "--start-fullscreen"])
                 proc.wait()
                 return True
             except Exception:
