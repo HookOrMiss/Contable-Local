@@ -391,8 +391,11 @@ async function startUnlockedVault() {
   }
   setBootLoaderProgress(72, 'Sincronizando cuentas, cartera y gráficas...');
   await loadAllData();
-  initBankSyncUI();
-  autoSyncBanksIfEnabled();
+  await initBankSyncUI();
+  await autoSyncBanksIfEnabled(setBootLoaderProgress, () => {
+    setBootLoaderProgress(100, 'Revisión bancaria lista');
+    hideBootLoader();
+  });
   setBootLoaderProgress(100, 'Bóveda lista');
   setTimeout(hideBootLoader, 180);
 }

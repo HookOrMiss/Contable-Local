@@ -503,13 +503,20 @@ window.commitBankSyncReview = async function() {
   }
 };
 
-export async function openBankSyncReviewModal(connectionId = null, isAutoOnLogin = false) {
+export async function openBankSyncReviewModal(connectionId = null, isAutoOnLogin = false, onModalReady = null) {
+  let timeoutId = null;
   try {
+    const controller = new AbortController();
+    if (isAutoOnLogin) {
+      timeoutId = setTimeout(() => controller.abort(), 12000);
+    }
     const res = await fetch('/api/banksync/preview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
       body: JSON.stringify(connectionId ? { connection_id: connectionId } : {})
     });
+    if (timeoutId) clearTimeout(timeoutId);
     const data = await res.json();
     if (!res.ok || !data.success) {
       if (!isAutoOnLogin) alert(data.error || 'Error consultando tus bancos.');
@@ -528,11 +535,13 @@ export async function openBankSyncReviewModal(connectionId = null, isAutoOnLogin
     pendingSyncData = data;
     renderBankSyncReviewModal();
     document.getElementById('modal-banksync-review')?.classList.remove('hidden');
+    if (typeof onModalReady === 'function') onModalReady();
 
     if ((data.items || []).length > 0) {
       await window.enrichBankSyncWithAI();
     }
   } catch (err) {
+    if (timeoutId) clearTimeout(timeoutId);
     if (!isAutoOnLogin) alert('Error consultando Enable Banking: ' + err.message);
   }
 }
@@ -553,11 +562,14 @@ window.syncAllBanksNow = async function(connectionId = null) {
   }
 };
 
-export async function autoSyncBanksIfEnabled() {
+export async function autoSyncBanksIfEnabled(onProgress = null, onModalReady = null) {
   const cfg = await loadBankSyncConfig();
   if (!cfg || !cfg.configured || !cfg.auto_sync) return;
   const conns = await loadBankConnections();
   const hasMapped = (conns || []).some(c => Object.keys(c.account_map || {}).length > 0);
   if (!hasMapped) return;
-  await openBankSyncReviewModal(null, true);
+  if (typeof onProgress === 'function') {
+    onProgress(88, 'Consultando movimientos bancarios (PSD2)...');
+  }
+  await openBankSyncReviewModal(null, true, onModalReady);
 }
