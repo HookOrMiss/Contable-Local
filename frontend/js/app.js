@@ -9,6 +9,11 @@ import {
   showToast 
 } from './modules/utils.js';
 
+import {
+  initBankSyncUI,
+  autoSyncBanksIfEnabled
+} from './modules/banksync.js';
+
 import { 
   getAccountCategoryBadge, 
   renderAccounts, 
@@ -386,6 +391,8 @@ async function startUnlockedVault() {
   }
   setBootLoaderProgress(72, 'Sincronizando cuentas, cartera y gráficas...');
   await loadAllData();
+  initBankSyncUI();
+  autoSyncBanksIfEnabled();
   setBootLoaderProgress(100, 'Bóveda lista');
   setTimeout(hideBootLoader, 180);
 }

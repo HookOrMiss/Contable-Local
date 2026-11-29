@@ -862,6 +862,10 @@
                   <span class="material-symbols-outlined text-[16px]">autorenew</span>
                   <span>Previsión & Recurrentes</span>
                 </button>
+                <button type="button" id="btn-cuentas-sync-banks" onclick="syncAllBanksNow()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary/15 hover:bg-secondary/25 border border-secondary/40 text-xs font-medium text-secondary transition-all cursor-pointer" title="Sincronizar saldos y movimientos vía Enable Banking (PSD2)">
+                  <span class="material-symbols-outlined text-[16px]">sync</span>
+                  <span>Sincronizar Bancos</span>
+                </button>
                 <button onclick="openImportBankModal()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary/15 hover:bg-primary/25 border border-primary/40 text-xs font-medium text-primary transition-all cursor-pointer" title="Importar extracto bancario CSV o Excel automáticamente">
                   <span class="material-symbols-outlined text-[16px]">upload_file</span>
                   <span>Importar Extracto</span>
@@ -3342,6 +3346,90 @@
                 </div>
               </details>
             </div>
+          </div>
+        </div>
+
+        <!-- Card 5: Sincronización Bancaria Automática (Enable Banking PSD2 Local) -->
+        <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col gap-3 shrink-0">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary shrink-0">
+                <span class="material-symbols-outlined text-[18px]">account_balance</span>
+              </div>
+              <div class="flex flex-col">
+                <h3 class="text-xs font-bold text-on-surface">Sincronización Bancaria Automática (Enable Banking PSD2)</h3>
+                <span class="text-[10px] font-mono text-on-surface-variant">Conexión directa de solo lectura • Claves locales en SQLite</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <label class="flex items-center gap-1.5 text-[10px] font-mono text-on-surface cursor-pointer select-none">
+                <input type="checkbox" id="eb-auto-sync" class="w-3.5 h-3.5 accent-primary rounded cursor-pointer"/>
+                <span>Auto-sync al entrar</span>
+              </label>
+              <span id="eb-config-status-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant/50">Pendiente Configurar</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2 border-t border-outline-variant/40">
+            <!-- Credenciales Locales -->
+            <div class="flex flex-col gap-2">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div class="flex flex-col gap-1">
+                  <label class="text-[10px] font-mono text-on-surface-variant uppercase">Application ID (UUID)</label>
+                  <input type="text" id="eb-app-id" placeholder="855f161c-..." class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-1.5 text-xs font-mono text-on-surface focus:outline-none focus:border-primary"/>
+                </div>
+                <div class="flex flex-col gap-1">
+                  <label class="text-[10px] font-mono text-on-surface-variant uppercase">Redirect URL</label>
+                  <input type="text" id="eb-redirect-url" value="https://localhost:5892/api/banksync/callback" class="bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-1.5 text-xs font-mono text-on-surface focus:outline-none focus:border-primary"/>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-2">
+                  <input type="file" id="eb-pem-file-input" accept=".pem,.key" class="hidden"/>
+                  <button type="button" onclick="document.getElementById('eb-pem-file-input').click()" class="px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface border border-outline-variant/60 text-xs font-medium flex items-center gap-1.5 cursor-pointer">
+                    <span class="material-symbols-outlined text-[15px] text-secondary">key</span>
+                    <span>Cargar clave .pem</span>
+                  </button>
+                  <span id="eb-pem-file-name" class="text-[10px] font-mono text-primary truncate max-w-[180px]"></span>
+                </div>
+                <button type="button" onclick="saveBankSyncConfig()" class="px-4 py-1.5 rounded-xl bg-primary text-on-primary hover:bg-primary/90 text-xs font-semibold cursor-pointer">
+                  Guardar Credenciales
+                </button>
+              </div>
+            </div>
+
+            <!-- Vincular Banco Español -->
+            <div class="flex flex-col gap-2">
+              <div class="flex items-center gap-2">
+                <select id="eb-bank-select" class="flex-1 bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-1.5 text-xs text-on-surface focus:outline-none focus:border-primary">
+                  <option value="">Pulsa "Cargar bancos ES" o escribe abajo...</option>
+                </select>
+                <button type="button" id="btn-eb-load-banks" onclick="loadSpanishBanksList()" class="px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface border border-outline-variant/60 text-xs font-medium cursor-pointer shrink-0">
+                  Cargar bancos ES
+                </button>
+              </div>
+              <div class="flex items-center gap-2">
+                <input type="text" id="eb-bank-custom" placeholder="O escribe nombre exacto (ej: BBVA, ING, Santander)..." class="flex-1 bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-1.5 text-xs text-on-surface focus:outline-none focus:border-primary"/>
+                <button type="button" onclick="startBankLinkFlow()" class="px-3.5 py-1.5 rounded-xl bg-secondary/20 hover:bg-secondary/30 text-secondary border border-secondary/40 text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0">
+                  <span class="material-symbols-outlined text-[15px]">link</span>
+                  <span>Vincular Banco</span>
+                </button>
+              </div>
+
+              <!-- Paso 2: Pegar URL de vuelta tras autorizar en el banco -->
+              <div id="eb-callback-step" class="hidden flex items-center gap-2 pt-1">
+                <input type="text" id="eb-callback-code-input" placeholder="Pega aquí la URL completa de redirección (o el code=)..." class="flex-1 bg-surface-container border border-primary/50 rounded-xl px-3 py-1.5 text-xs font-mono text-on-surface focus:outline-none focus:border-primary"/>
+                <button type="button" onclick="completeBankLinkFlow()" class="px-3 py-1.5 rounded-xl bg-primary text-on-primary hover:bg-primary/90 text-xs font-semibold cursor-pointer shrink-0">
+                  Finalizar
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Lista de Bancos Vinculados y Mapeo de Cuentas -->
+          <div id="eb-connections-list" class="flex flex-col gap-2 pt-2 border-t border-outline-variant/30">
+            <div class="text-[11px] font-mono text-on-surface-variant/70 italic">Cargando conexiones bancarias...</div>
           </div>
         </div>
       </section>

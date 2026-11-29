@@ -146,6 +146,20 @@ def init_db():
     );
     """)
 
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS bank_connections (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        bank_name TEXT NOT NULL,
+        country TEXT NOT NULL DEFAULT 'ES',
+        session_id TEXT NOT NULL UNIQUE,
+        valid_until TEXT,
+        accounts_json TEXT DEFAULT '[]',
+        account_map_json TEXT DEFAULT '{}',
+        last_sync_at TIMESTAMP,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+    """)
+
     # Columnas adicionales seguras
     try:
         cursor.execute("ALTER TABLE chat_sessions ADD COLUMN icon TEXT DEFAULT 'smart_toy';")
@@ -153,6 +167,18 @@ def init_db():
         pass
     try:
         cursor.execute("ALTER TABLE chat_sessions ADD COLUMN project TEXT DEFAULT 'General';")
+    except Exception:
+        pass
+    try:
+        cursor.execute("ALTER TABLE transactions ADD COLUMN external_tx_id TEXT;")
+    except Exception:
+        pass
+    try:
+        cursor.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_tx_external_account
+            ON transactions(account_id, external_tx_id)
+            WHERE external_tx_id IS NOT NULL;
+        """)
     except Exception:
         pass
 
