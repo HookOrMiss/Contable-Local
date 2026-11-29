@@ -60,6 +60,7 @@ from services.reminder_service import reminder_service
 from services.investment_simulation_service import investment_simulation_service, SIMULATION_PRESETS
 from services.simulation_hub_service import simulation_hub_service
 from services.tax_simulation_service import tax_simulation_service
+from services.ollama_service import detect_persona_from_query
 from routes.shared import ollama_svc, logger
 
 async def handle_chat_sessions(request):
@@ -234,11 +235,13 @@ async def handle_chat_stream(request):
             cursor.execute("UPDATE chat_sessions SET updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (session_id,))
             conn.commit()
 
-            # Obtener historial de la sesión para contexto de conversación
+            # Obtener únicamente los últimos 8 mensajes para mantener la ventana ágil en 8GB VRAM
             cursor.execute("""
-                SELECT role, content FROM chat_messages 
-                WHERE session_id = ? 
-                ORDER BY id ASC LIMIT 20;
+                SELECT role, content FROM (
+                    SELECT id, role, content FROM chat_messages
+                    WHERE session_id = ?
+                    ORDER BY id DESC LIMIT 8
+                ) ORDER BY id ASC;
             """, (session_id,))
             history = [{"role": r["role"], "content": r["content"]} for r in cursor.fetchall()]
         else:
@@ -246,9 +249,23 @@ async def handle_chat_stream(request):
     finally:
         conn.close()
 
-    # Contexto financiero actualizado de la base de datos y de la base de conocimiento
-    financial_context = get_financial_context_for_ai()
-    knowledge_context = knowledge_service.get_relevant_knowledge(user_message, active_skills=active_skills)
+    # Resolver rol efectivo y enrutar contexto financiero + skills específicas
+    resolved_persona = detect_persona_from_query(user_message) if persona == "auto" else persona
+    persona_skill_map = {
+        "contable": ["treasury_budget"],
+        "inversiones": ["math_finance", "fundamental_analysis"],
+        "fiscal": ["tax_spain"],
+        "trading": ["math_finance"],
+    }
+    if resolved_persona in persona_skill_map and len(active_skills) >= 4:
+        routed_skills = persona_skill_map[resolved_persona]
+    else:
+        routed_skills = active_skills
+
+    financial_context = get_financial_context_for_ai(persona=resolved_persona)
+    knowledge_context = knowledge_service.get_relevant_knowledge(
+        user_message, active_skills=routed_skills, max_chars=3500
+    )
 
     response = web.StreamResponse(
         status=200,
@@ -263,25 +280,38 @@ async def handle_chat_stream(request):
     await response.prepare(request)
 
     full_ai_response = []
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
+    token_queue: asyncio.Queue = asyncio.Queue()
+    _SENTINEL = object()
 
-    def generate_tokens():
-        return list(ollama_svc.chat_stream(
-            history,
-            persona=persona,
-            financial_context=financial_context,
-            knowledge_context=knowledge_context,
-            document_context=document_context
-        ))
+    def stream_producer():
+        try:
+            for tok in ollama_svc.chat_stream(
+                history,
+                persona=resolved_persona,
+                financial_context=financial_context,
+                knowledge_context=knowledge_context,
+                document_context=document_context,
+            ):
+                loop.call_soon_threadsafe(token_queue.put_nowait, ("token", tok))
+        except Exception as exc:
+            loop.call_soon_threadsafe(token_queue.put_nowait, ("error", str(exc)))
+        finally:
+            loop.call_soon_threadsafe(token_queue.put_nowait, ("done", _SENTINEL))
 
     try:
-        # Ejecutar en hilo para no bloquear el bucle de eventos async
-        tokens = await loop.run_in_executor(None, generate_tokens)
-        for token in tokens:
-            full_ai_response.append(token)
-            data_str = json.dumps({"token": token})
+        producer_future = loop.run_in_executor(None, stream_producer)
+        while True:
+            kind, payload_val = await token_queue.get()
+            if kind == "done":
+                break
+            if kind == "error":
+                raise RuntimeError(payload_val)
+            full_ai_response.append(payload_val)
+            data_str = json.dumps({"token": payload_val})
             await response.write(f"data: {data_str}\n\n".encode('utf-8'))
-        
+        await producer_future
+
         # Enviar evento de finalización
         await response.write(b"data: {\"done\": true}\n\n")
     except Exception as e:
@@ -381,20 +411,16 @@ async def handle_delete_chat_project(request):
 async def handle_detect_persona(request):
     """Detecta automáticamente el rol/persona de IA según el contenido del mensaje."""
     data = await request.json()
-    msg = data.get("message", "").lower()
-    
-    fiscal_words = ["irpf", "impuesto", "hacienda", "fiscal", "plusvalia", "ganancia", "perdida", "tributa", "traspaso"]
-    broker_words = ["inversion", "cartera", "rebalanceo", "bogle", "dca", "etf", "vwce", "sharpe", "acciones", "comprar", "vender"]
-    contable_words = ["gasto", "ahorro", "presupuesto", "recortar", "nomina", "sueldo", "factura", "tarjeta", "50/30/20"]
-
-    if any(w in msg for w in fiscal_words):
-        return web.json_response({"persona": "fiscal", "name": "Estratega Fiscal"})
-    elif any(w in msg for w in broker_words):
-        return web.json_response({"persona": "inversiones", "name": "Broker & Inversiones"})
-    elif any(w in msg for w in contable_words):
-        return web.json_response({"persona": "contable", "name": "Contable Personal"})
-    else:
-        return web.json_response({"persona": "general", "name": "General"})
+    msg = data.get("message", "")
+    detected = detect_persona_from_query(msg)
+    names = {
+        "fiscal": "Estratega Fiscal",
+        "inversiones": "Broker & Inversiones",
+        "contable": "Contable Personal",
+        "trading": "Tutor Trading & Estrategia",
+        "general": "General",
+    }
+    return web.json_response({"persona": detected, "name": names.get(detected, "General")})
 
 
 async def handle_get_tools(request):

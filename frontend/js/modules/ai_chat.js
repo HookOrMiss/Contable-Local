@@ -209,6 +209,7 @@ window.selectRole = function(roleKey) {
     'contable': { label: 'Contable Personal', icon: 'receipt_long', color: 'text-primary' },
     'inversiones': { label: 'Broker & Inversiones', icon: 'trending_up', color: 'text-sky-400' },
     'fiscal': { label: 'Estratega Fiscal IRPF', icon: 'gavel', color: 'text-amber-400' },
+    'trading': { label: 'Tutor Trading & Estrategia', icon: 'candlestick_chart', color: 'text-secondary' },
     'general': { label: 'General / Macro', icon: 'public', color: 'text-teal-400' }
   };
 

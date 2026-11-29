@@ -4,14 +4,20 @@ import unittest
 from datetime import date
 
 import database.db as db_module
-from services.ollama_service import OllamaService, strip_think_tags, _ThinkTagStreamFilter
+from services.ollama_service import (
+    OllamaService,
+    detect_persona_from_query,
+    query_wants_ui_widgets,
+    strip_think_tags,
+    _ThinkTagStreamFilter,
+)
 from services.tool_service import tool_service
 
 
 class TestAiPromptAndStreaming(unittest.TestCase):
     def test_build_system_prompt_compact_vs_full(self):
         svc = OllamaService()
-        full_prompt = svc.build_system_prompt(persona="contable", compact=False)
+        full_prompt = svc.build_system_prompt(persona="contable", compact=False, include_ui_widgets=True)
         compact_prompt = svc.build_system_prompt(persona="contable", compact=True)
         quick_default = svc.build_system_prompt(persona="quick_audit")
 
@@ -24,6 +30,23 @@ class TestAiPromptAndStreaming(unittest.TestCase):
         self.assertNotIn("### COMPONENTES VISUALES INTERACTIVOS", quick_default)
         self.assertNotIn("### HERRAMIENTAS Y FUNCIONES DISPONIBLES", quick_default)
         self.assertLess(len(compact_prompt), len(full_prompt))
+
+    def test_persona_routing_and_on_demand_ui_widgets(self):
+        svc = OllamaService()
+        self.assertEqual(detect_persona_from_query("Revisa mi stop loss y backtest del setup"), "trading")
+        self.assertEqual(detect_persona_from_query("Cómo tributa la plusvalia de mis ETFs en IRPF"), "fiscal")
+        self.assertEqual(detect_persona_from_query("Audita mi presupuesto y gastos de nomina"), "contable")
+
+        self.assertFalse(query_wants_ui_widgets("¿Cuál es mi liquidez?"))
+        self.assertTrue(query_wants_ui_widgets("Compara dos estrategias para repartir mi nómina"))
+
+        simple_prompt = svc.build_system_prompt(persona="contable", user_query="¿Cuál es mi liquidez?")
+        widget_prompt = svc.build_system_prompt(persona="contable", user_query="Compara estrategias de presupuesto")
+        self.assertNotIn("### COMPONENTES VISUALES INTERACTIVOS", simple_prompt)
+        self.assertIn("### COMPONENTES VISUALES INTERACTIVOS", widget_prompt)
+
+        trading_prompt = svc.build_system_prompt(persona="trading")
+        self.assertIn("Tutor Estricto de Estrategia", trading_prompt)
 
     def test_strip_think_tags_complete_and_streaming(self):
         raw = "<think>razonamiento interno\ncon varias líneas</think>\n\n## Análisis\nTodo correcto."

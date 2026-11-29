@@ -392,21 +392,29 @@ def get_transactions(limit=50):
     conn.close()
     return transactions
 
-def get_financial_context_for_ai():
+def get_financial_context_for_ai(persona: str = "general"):
     """
     Genera un prompt estructurado con los datos reales de la base de datos
-    para que la IA local tenga contexto exacto de la situación financiera.
+    segmentado por rol/persona para maximizar precisión y reducir tokens.
     """
     from datetime import date as _date
     today_iso = _date.today().isoformat()
+    p = (persona or "general").lower()
+
+    include_treasury_details = p in (
+        "general", "contable", "quick_dashboard", "quick_cuentas", "quick_recurrentes", "quick_calendario"
+    )
+    include_investments = p in (
+        "general", "inversiones", "fiscal", "trading", "quick_inversiones", "quick_dashboard"
+    )
 
     summary = get_net_worth_summary()
     accounts = get_accounts()
-    investments = get_investments()
-    goals = get_goals()
-    cat_expenses = get_expenses_by_category()
-    recent_txs = get_transactions(limit=8)
-    cashflow_events = get_cashflow_events()
+    investments = get_investments() if include_investments else []
+    goals = get_goals() if include_treasury_details or p == "fiscal" else []
+    cat_expenses = get_expenses_by_category() if include_treasury_details else []
+    recent_txs = get_transactions(limit=8) if include_treasury_details else []
+    cashflow_events = get_cashflow_events() if include_treasury_details else []
 
     ctx = [
         f"### CONTEXTO FINANCIERO PRIVADO DEL USUARIO (BASE DE DATOS LOCAL — Fecha actual: {today_iso}):",
@@ -416,20 +424,22 @@ def get_financial_context_for_ai():
         f"- Ingresos del mes: €{summary['monthly_income']:,.2f}",
         f"- Gastos del mes: €{summary['monthly_expense']:,.2f}",
         f"- Capacidad de Ahorro este mes: €{summary['monthly_savings']:,.2f} (Tasa de ahorro: {summary['savings_rate']}%)",
-        "\n#### Cuentas Bancarias y Depósitos:"
     ]
 
-    for acc in accounts:
-        tae_str = f" (TAE: {acc['interest_rate']}%)" if acc.get('interest_rate') else ""
-        meta_str = f" [Meta: €{acc['goal_amount']:,.2f}]" if acc.get('goal_amount') else ""
-        ctx.append(f"  * {acc['name']} ({acc['type']}): €{acc['balance']:,.2f}{tae_str}{meta_str}")
+    if accounts and (include_treasury_details or p == "trading"):
+        ctx.append("\n#### Cuentas Bancarias y Depósitos:")
+        for acc in accounts:
+            tae_str = f" (TAE: {acc['interest_rate']}%)" if acc.get('interest_rate') else ""
+            meta_str = f" [Meta: €{acc['goal_amount']:,.2f}]" if acc.get('goal_amount') else ""
+            ctx.append(f"  * {acc['name']} ({acc['type']}): €{acc['balance']:,.2f}{tae_str}{meta_str}")
 
-    ctx.append("\n#### Cartera de Inversiones Actual:")
-    if investments:
-        for inv in investments:
-            ctx.append(f"  * {inv['symbol']} ({inv['name']}): {inv['quantity']} uds @ €{inv['current_price']:,.2f} = €{inv['current_val']:,.2f} (Retorno: {inv['return_pct']:+.1f}%)")
-    else:
-        ctx.append("  * Sin posiciones activas actualmente.")
+    if include_investments:
+        ctx.append("\n#### Cartera de Inversiones Actual:")
+        if investments:
+            for inv in investments:
+                ctx.append(f"  * {inv['symbol']} ({inv['name']}): {inv['quantity']} uds @ €{inv['current_price']:,.2f} = €{inv['current_val']:,.2f} (Retorno: {inv['return_pct']:+.1f}%)")
+        else:
+            ctx.append("  * Sin posiciones activas actualmente.")
 
     if goals:
         ctx.append("\n#### Objetivos de Ahorro Activos:")

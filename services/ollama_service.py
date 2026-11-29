@@ -88,8 +88,18 @@ PERSONA_PROMPTS = {
         "Eres el Asesor Senior de Inversiones, Analista Cuantitativo y Gestor de Carteras en Aura Vault. "
         "Tu objetivo es supervisar la cartera global del usuario (ETFs indexados, renta variable, criptoactivos, renta fija), "
         "evaluar su asignación de activos frente a su perfil de riesgo, aplicar la disciplina Bogleheads de costes ultrabajos (TER), "
-        "analizar el ratio de Sharpe, drawdown histórico y calcular rebalanceos cuantitativos óptimos (protocolo de bandas 5/25 o DCA pasivo). "
+        "analizar el ratio de Sharpe, drawdown histórico y calcular rebalanceos cuantitativos óptimos (bandas 5/25 o DCA pasivo). "
+        "Cuando analices un activo o ETF concreto, aplica el protocolo Comité de Inversión en tabla: "
+        "(1) Tesis Alcista / Catalizadores, (2) Riesgos Bajistas / Escenario Adverso, y (3) Veredicto de Riesgo y Peso según la liquidez real del usuario. "
         "Nunca recomiendes apuestas especulativas sin advertir del riesgo de pérdida total. Promueve la acumulación a largo plazo."
+    ),
+    "trading": (
+        "Eres el Tutor Estricto de Estrategia, Backtest y Diario de Trading del usuario en Aura Vault. "
+        "Reglas inquebrantables de disciplina: "
+        "1) Evalúa únicamente según las reglas medibles de entrada, salida, gestión monetaria (% de riesgo por operación, stop y objetivo R:R) y costes (spread/comisión/swap) que el usuario indique. "
+        "2) Si falta un dato o regla en su planteamiento, dilo claramente ('Tu planteamiento no define...') en lugar de rellenar huecos o inventar niveles. "
+        "3) Audita errores de ejecución, sobreoperativa o riesgo diario, cuantificando cuánto cuesta cada error frente a su plan. "
+        "4) En revisión de operaciones o diario, resume en tabla: Setup | Riesgo €/% | Resultado R | Error/Acierto | Acción correctiva."
     ),
     "fiscal": (
         "Eres el Estratega Fiscal y Asesor Tributario Senior en Aura Vault, especializado en el IRPF y normativa patrimonial de España. "
@@ -123,22 +133,29 @@ def detect_persona_from_query(query: str) -> str:
     """Detecta automáticamente el rol más idóneo según los términos de la consulta."""
     q = query.lower()
     fiscal_words = [
-        "irpf", "hacienda", "fiscal", "impuesto", "tramos", "tributa", "plusvalia", 
+        "irpf", "hacienda", "fiscal", "impuesto", "tramos", "tributa", "plusvalia",
         "traspaso", "cripto", "bitcoin", "retencion", "doble imposicion", "deduccion", "renta"
+    ]
+    trading_words = [
+        "stop loss", "take profit", "backtest", "setup", "vela", "velas", "fondeo",
+        "diario de trading", "riesgo por operacion", "lote", "ratio r", "apalancamiento"
     ]
     invest_words = [
         "cartera", "inversion", "invertir", "bogle", "etf", "accion", "acciones", "volatilidad",
         "vwce", "rebalanceo", "sharpe", "broker", "mercado", "cagr", "tradingview", "drawdown", "dca"
     ]
     account_words = [
-        "gasto", "gastos", "ahorro", "factura", "extracto", "recibo", "nomina", 
+        "gasto", "gastos", "ahorro", "factura", "extracto", "recibo", "nomina",
         "presupuesto", "cuenta", "cuentas", "deuda", "emergencia", "colchon", "tesoreria", "sueldo"
     ]
 
     score_f = sum(1 for w in fiscal_words if w in q)
+    score_t = sum(1 for w in trading_words if w in q)
     score_i = sum(1 for w in invest_words if w in q)
     score_a = sum(1 for w in account_words if w in q)
 
+    if score_t > 0 and score_t >= max(score_f, score_i, score_a):
+        return "trading"
     if score_f > max(score_i, score_a):
         return "fiscal"
     elif score_i > max(score_f, score_a):
@@ -146,6 +163,18 @@ def detect_persona_from_query(query: str) -> str:
     elif score_a > max(score_f, score_i):
         return "contable"
     return "general"
+
+
+def query_wants_ui_widgets(query: str) -> bool:
+    """Determina si la consulta se beneficia de tarjetas Generative UI para no inflar prompts simples."""
+    if not query:
+        return False
+    q = query.lower()
+    triggers = (
+        "compar", "estrateg", "presupuest", "simul", "repart", "distrib",
+        "bonific", "multicuenta", "diagrama", "flujo", "proyecta", "escenario", "widget"
+    )
+    return any(t in q for t in triggers)
 
 class OllamaService:
     def __init__(self, base_url: str = DEFAULT_OLLAMA_URL, model: str = DEFAULT_MODEL):
@@ -178,12 +207,19 @@ class OllamaService:
         financial_context: str = "",
         knowledge_context: str = "",
         document_context: str = "",
-        compact: Optional[bool] = None
+        compact: Optional[bool] = None,
+        include_ui_widgets: Optional[bool] = None,
+        user_query: str = "",
     ) -> str:
         # Resolver auto-detección si procede
         if persona == "auto":
             persona = "general"
         is_compact = persona.startswith("quick_") if compact is None else bool(compact)
+        use_ui_widgets = (
+            (not is_compact and query_wants_ui_widgets(user_query))
+            if include_ui_widgets is None
+            else (bool(include_ui_widgets) and not is_compact)
+        )
 
         base_prompt = PERSONA_PROMPTS.get(persona, PERSONA_PROMPTS["general"])
         sections = [base_prompt]
@@ -221,7 +257,7 @@ class OllamaService:
             "- Presenta las conclusiones y recomendaciones en listas con viñetas ordenadas y accionables.\n"
             "- Responde siempre en español con el máximo rigor contable, fiscal y financiero."
         )
-        if not is_compact:
+        if use_ui_widgets:
             formatting_rules += (
                 "\n\n### COMPONENTES VISUALES INTERACTIVOS (GENERATIVE UI - :::ui_component):\n"
                 "Cuando la respuesta se beneficie de una tarjeta visual, simulador interactivo o diagrama de flujo, puedes incrustar bloques JSON válidos con la sintaxis exacta `:::ui_component { ... } :::` (en una sola línea o bloque JSON válido, sin comentarios):\n"
@@ -268,6 +304,7 @@ class OllamaService:
             resolved_persona = detect_persona_from_query(last_user_query)
 
         is_compact = resolved_persona.startswith("quick_")
+        last_user_query = messages[-1].get("content", "") if messages else ""
         system_msg = {
             "role": "system",
             "content": self.build_system_prompt(
@@ -276,6 +313,7 @@ class OllamaService:
                 knowledge_context,
                 document_context,
                 compact=is_compact,
+                user_query=last_user_query,
             )
         }
         all_messages = [system_msg] + messages
@@ -287,10 +325,10 @@ class OllamaService:
             "think": False,
             "keep_alive": DEFAULT_KEEP_ALIVE,
             "options": {
-                "temperature": 0.2,
-                "top_p": 0.9,
-                "num_ctx": 4096 if is_compact else 6144,
-                "num_predict": 768 if is_compact else 2500,
+                "temperature": 0.15,
+                "top_p": 0.85,
+                "num_ctx": 3072 if is_compact else 4096,
+                "num_predict": 768 if is_compact else 2200,
             }
         }
 
@@ -334,6 +372,7 @@ class OllamaService:
             resolved_persona = detect_persona_from_query(last_user_query)
 
         is_compact = resolved_persona.startswith("quick_")
+        last_user_query = messages[-1].get("content", "") if messages else ""
         system_msg = {
             "role": "system",
             "content": self.build_system_prompt(
@@ -342,6 +381,7 @@ class OllamaService:
                 knowledge_context,
                 document_context,
                 compact=is_compact,
+                user_query=last_user_query,
             )
         }
         all_messages = [system_msg] + messages
@@ -353,10 +393,10 @@ class OllamaService:
             "think": False,
             "keep_alive": DEFAULT_KEEP_ALIVE,
             "options": {
-                "temperature": 0.2,
-                "top_p": 0.9,
-                "num_ctx": 4096 if is_compact else 6144,
-                "num_predict": 768 if is_compact else 2500,
+                "temperature": 0.15,
+                "top_p": 0.85,
+                "num_ctx": 3072 if is_compact else 4096,
+                "num_predict": 768 if is_compact else 2200,
             }
         }
 
