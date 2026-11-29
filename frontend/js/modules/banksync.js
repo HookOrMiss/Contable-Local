@@ -1,10 +1,11 @@
 // =========================================================================
-// MÓDULO: Sincronización Bancaria Automática (Enable Banking PSD2 Local)
+// MÓDULO: Sincronización Bancaria Automática (Enable Banking PSD2 + IA)
 // =========================================================================
 
-import { escapeHtml } from "./utils.js";
+import { fmt, escapeHtml } from "./utils.js";
 
 let bankSyncInitialized = false;
+let pendingSyncData = null;
 
 export async function initBankSyncUI() {
   if (!bankSyncInitialized) {
@@ -180,7 +181,7 @@ window.completeBankLinkFlow = async function() {
 
 export async function loadBankConnections() {
   const container = document.getElementById('eb-connections-list');
-  if (!container) return;
+  if (!container) return [];
   try {
     const res = await fetch('/api/banksync/connections');
     const data = await res.json();
@@ -188,7 +189,7 @@ export async function loadBankConnections() {
 
     if (conns.length === 0) {
       container.innerHTML = `<div class="text-[11px] font-mono text-on-surface-variant/70 italic py-2">Sin bancos vinculados todavía.</div>`;
-      return;
+      return conns;
     }
 
     const localAccounts = window.allAccounts || [];
@@ -205,7 +206,7 @@ export async function loadBankConnections() {
       (c.accounts || []).forEach(acc => {
         const mappedId = c.account_map?.[acc.uid] || '';
         const optionsHtml = ['<option value="">— No sincronizar —</option>']
-          .concat(localAccounts.map(la => `<option value="${la.id}" ${String(la.id) === String(mappedId) ? 'selected' : ''}>${escapeHtml(la.name)} (€${la.balance})</option>`))
+          .concat(localAccounts.map(la => `<option value="${la.id}" ${String(la.id) === String(mappedId) ? 'selected' : ''}>${escapeHtml(la.name)} (€${fmt(la.balance)})</option>`))
           .join('');
         mapRowsHtml += `
           <div class="flex items-center justify-between gap-2 text-xs">
@@ -213,7 +214,7 @@ export async function loadBankConnections() {
               <span class="font-medium text-on-surface truncate">${escapeHtml(acc.name || acc.iban)}</span>
               <span class="text-[10px] font-mono text-on-surface-variant truncate">${escapeHtml(acc.iban || acc.uid)}</span>
             </div>
-            <select data-eb-conn="${c.id}" data-eb-uid="${escapeHtml(acc.uid)}" class="eb-map-select bg-surface-container-low border border-outline-variant/60 rounded-lg px-2 py-1 text-[11px] text-on-surface focus:outline-none focus:border-primary max-w-[200px]">
+            <select data-eb-conn="${c.id}" data-eb-uid="${escapeHtml(acc.uid)}" class="eb-map-select bg-surface-container-low border border-outline-variant/60 rounded-lg px-2 py-1 text-[11px] text-on-surface focus:outline-none focus:border-primary max-w-[220px]">
               ${optionsHtml}
             </select>
           </div>
@@ -231,7 +232,7 @@ export async function loadBankConnections() {
             <span class="text-[10px] font-mono text-on-surface-variant">Últ. sync: ${escapeHtml(lastSyncStr)}</span>
             <button type="button" onclick="syncAllBanksNow(${c.id})" class="px-2.5 py-1 rounded-lg bg-primary/15 hover:bg-primary/25 text-primary border border-primary/30 text-[11px] font-semibold flex items-center gap-1 cursor-pointer">
               <span class="material-symbols-outlined text-[14px]">sync</span>
-              <span>Sincronizar</span>
+              <span>Revisar y Sincronizar</span>
             </button>
             <button type="button" onclick="deleteBankConnection(${c.id})" class="p-1 rounded-lg text-on-surface-variant hover:text-error hover:bg-error/10 cursor-pointer" title="Desvincular banco">
               <span class="material-symbols-outlined text-[15px]">delete</span>
@@ -251,8 +252,10 @@ export async function loadBankConnections() {
       `;
       container.appendChild(card);
     });
+    return conns;
   } catch (e) {
     console.warn("Error cargando conexiones bancarias:", e);
+    return [];
   }
 }
 
@@ -290,6 +293,250 @@ window.deleteBankConnection = async function(connId) {
   }
 };
 
+// =========================================================================
+// POPUP DE REVISIÓN BANCARIA (PREVIEW + DEDUPLICACIÓN .XLS + PULIDO IA)
+// =========================================================================
+
+window.closeBankSyncReviewModal = function() {
+  document.getElementById('modal-banksync-review')?.classList.add('hidden');
+};
+
+function renderBankSyncReviewModal() {
+  if (!pendingSyncData) return;
+
+  const summaryGrid = document.getElementById('banksync-review-accounts-summary');
+  const tbody = document.getElementById('banksync-review-tbody');
+  const statsEl = document.getElementById('banksync-review-stats');
+  const selectAllEl = document.getElementById('banksync-select-all');
+
+  if (summaryGrid) {
+    summaryGrid.innerHTML = '';
+    const updates = pendingSyncData.account_updates || [];
+    if (updates.length === 0) {
+      summaryGrid.innerHTML = `<div class="col-span-full text-xs text-on-surface-variant italic">No hay cuentas vinculadas configuradas todavía.</div>`;
+    } else {
+      updates.forEach((u, uIdx) => {
+        const hasNewBal = u.new_balance !== null && u.new_balance !== undefined;
+        const diff = hasNewBal ? (u.new_balance - u.old_balance) : 0;
+        const card = document.createElement('div');
+        card.className = "p-3 rounded-2xl bg-surface-container/70 border border-outline-variant/50 flex flex-col gap-1";
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-on-surface truncate">${escapeHtml(u.account_name)}</span>
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-secondary/15 text-secondary">${escapeHtml(u.bank_name)}</span>
+          </div>
+          <div class="flex items-baseline justify-between text-[11px] font-mono pt-1">
+            <span class="text-on-surface-variant">€${fmt(u.old_balance)} → <strong class="text-secondary">€${hasNewBal ? fmt(u.new_balance) : fmt(u.old_balance)}</strong></span>
+            <span class="${diff >= 0 ? 'text-primary' : 'text-error'}">${diff >= 0 ? '+' : ''}€${fmt(diff)}</span>
+          </div>
+          <div class="flex items-center justify-between text-[10px] font-mono text-on-surface-variant pt-0.5">
+            <span>+${u.new_count} nuevos${u.dup_count ? ` • ${u.dup_count} posibles dup. (.xls)` : ''}</span>
+            <label class="flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" ${u.apply_balance !== false ? 'checked' : ''} onchange="toggleBankSyncAccountBalance(${uIdx}, this.checked)" class="w-3 h-3 accent-primary"/>
+              <span>Actualizar saldo</span>
+            </label>
+          </div>
+        `;
+        summaryGrid.appendChild(card);
+      });
+    }
+  }
+
+  const items = pendingSyncData.items || [];
+  const localAccounts = window.allAccounts || [];
+
+  if (tbody) {
+    tbody.innerHTML = '';
+    if (items.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-xs text-on-surface-variant">No hay movimientos nuevos por importar. Puedes actualizar los saldos confirmando abajo.</td></tr>`;
+    } else {
+      items.forEach((it, idx) => {
+        const isInc = it.type === 'income';
+        const accOpts = localAccounts.map(la =>
+          `<option value="${la.id}" ${Number(la.id) === Number(it.account_id) ? 'selected' : ''}>${escapeHtml(la.name)}</option>`
+        ).join('');
+        const dupBadge = it.is_possible_duplicate
+          ? `<span class="inline-block ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-mono bg-amber-500/20 text-amber-300 border border-amber-400/40">Posible duplicado (.xls)</span>`
+          : '';
+        const origHtml = it.original_description && it.original_description !== it.description
+          ? `<div class="text-[10px] font-mono text-on-surface-variant/70 truncate" title="${escapeHtml(it.original_description)}">Banco: ${escapeHtml(it.original_description)}</div>`
+          : '';
+
+        const tr = document.createElement('tr');
+        tr.className = `hover:bg-surface-container-high/40 transition-colors ${it.is_possible_duplicate ? 'bg-amber-500/5' : ''}`;
+        tr.innerHTML = `
+          <td class="py-2 px-3 text-center">
+            <input type="checkbox" ${it.selected !== false ? 'checked' : ''} onchange="updateBankSyncItem(${idx}, 'selected', this.checked)" class="w-3.5 h-3.5 accent-primary rounded cursor-pointer"/>
+          </td>
+          <td class="py-2 px-2">
+            <select onchange="updateBankSyncItem(${idx}, 'account_id', parseInt(this.value, 10))" class="w-full bg-surface-container border border-outline-variant/50 rounded-lg px-2 py-1 text-[11px] text-secondary font-medium focus:outline-none focus:border-primary">
+              ${accOpts}
+            </select>
+          </td>
+          <td class="py-2 px-2 font-mono text-[11px] text-on-surface-variant whitespace-nowrap">${escapeHtml(it.date)}</td>
+          <td class="py-2 px-2 min-w-[200px]">
+            <input type="text" value="${escapeHtml(it.description)}" onchange="updateBankSyncItem(${idx}, 'description', this.value)" class="w-full bg-surface-container/60 border border-outline-variant/40 rounded-lg px-2 py-1 text-xs text-on-surface focus:outline-none focus:border-primary"/>
+            ${dupBadge}${origHtml}
+          </td>
+          <td class="py-2 px-2">
+            <input type="text" value="${escapeHtml(it.category || 'General')}" onchange="updateBankSyncItem(${idx}, 'category', this.value)" class="w-full bg-surface-container/60 border border-outline-variant/40 rounded-lg px-2 py-1 text-[11px] text-on-surface focus:outline-none focus:border-primary"/>
+          </td>
+          <td class="py-2 px-3 text-right font-mono font-semibold whitespace-nowrap ${isInc ? 'text-primary' : 'text-error'}">
+            ${isInc ? '+' : '-'}€${fmt(it.amount)}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+  }
+
+  const selectedCount = items.filter(x => x.selected !== false).length;
+  if (selectAllEl) {
+    selectAllEl.checked = items.length > 0 && selectedCount === items.length;
+  }
+  if (statsEl) {
+    const exactInfo = pendingSyncData.skipped_exact ? ` • ${pendingSyncData.skipped_exact} ya sincronizados omitidos` : '';
+    statsEl.innerText = `${selectedCount} de ${items.length} seleccionados${exactInfo}`;
+  }
+  const commitBtn = document.getElementById('btn-banksync-commit');
+  if (commitBtn) {
+    commitBtn.querySelector('span:last-child').innerText = `Confirmar e Importar (${selectedCount})`;
+  }
+}
+
+window.toggleBankSyncAccountBalance = function(uIdx, checked) {
+  if (pendingSyncData?.account_updates?.[uIdx]) {
+    pendingSyncData.account_updates[uIdx].apply_balance = checked;
+  }
+};
+
+window.updateBankSyncItem = function(idx, field, val) {
+  if (!pendingSyncData?.items?.[idx]) return;
+  pendingSyncData.items[idx][field] = val;
+  if (field === 'selected') renderBankSyncReviewModal();
+};
+
+window.toggleAllBankSyncRows = function(checked) {
+  if (!pendingSyncData?.items) return;
+  pendingSyncData.items.forEach(it => { it.selected = checked; });
+  renderBankSyncReviewModal();
+};
+
+window.enrichBankSyncWithAI = async function() {
+  if (!pendingSyncData?.items?.length) return;
+  const pill = document.getElementById('banksync-ai-status-pill');
+  const btn = document.getElementById('btn-banksync-repolish');
+  if (pill) {
+    pill.innerHTML = `<span class="material-symbols-outlined text-[13px] animate-spin">sync</span><span>Puliendo con Aura 8B...</span>`;
+  }
+  if (btn) btn.disabled = true;
+
+  try {
+    const res = await fetch('/api/bank/ai-enrich', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: pendingSyncData.items })
+    });
+    const data = await res.json();
+    if (data.success && Array.isArray(data.items)) {
+      pendingSyncData.items = data.items.map((enriched, i) => ({
+        ...pendingSyncData.items[i],
+        ...enriched,
+        selected: pendingSyncData.items[i]?.selected ?? true,
+        account_id: pendingSyncData.items[i]?.account_id,
+        account_name: pendingSyncData.items[i]?.account_name,
+        original_description: pendingSyncData.items[i]?.original_description || pendingSyncData.items[i]?.description,
+        is_possible_duplicate: pendingSyncData.items[i]?.is_possible_duplicate || false,
+      }));
+      renderBankSyncReviewModal();
+      if (pill) {
+        pill.className = "text-[10px] font-mono px-2.5 py-1 rounded-full bg-primary/15 text-primary border border-primary/30 flex items-center gap-1.5";
+        pill.innerHTML = `<span class="material-symbols-outlined text-[13px]">check_circle</span><span>Pulido por Aura 8B</span>`;
+      }
+    } else if (pill) {
+      pill.innerHTML = `<span class="material-symbols-outlined text-[13px]">warning</span><span>IA sin cambios</span>`;
+    }
+  } catch (err) {
+    if (pill) {
+      pill.innerHTML = `<span class="material-symbols-outlined text-[13px]">error</span><span>IA offline (sin pulir)</span>`;
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
+window.commitBankSyncReview = async function() {
+  if (!pendingSyncData) return;
+  const btn = document.getElementById('btn-banksync-commit');
+  if (btn) btn.disabled = true;
+
+  try {
+    const res = await fetch('/api/banksync/commit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: pendingSyncData.items || [],
+        account_updates: pendingSyncData.account_updates || []
+      })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      alert(data.error || 'Error guardando la sincronización.');
+      return;
+    }
+    window.closeBankSyncReviewModal();
+    pendingSyncData = null;
+    if (typeof window.loadAllData === 'function') {
+      await window.loadAllData();
+    }
+    await loadBankConnections();
+    if (typeof window.showToast === 'function') {
+      window.showToast(
+        `Importados ${data.inserted || 0} movimientos y ${data.updated_balances || 0} saldos actualizados.`,
+        'success'
+      );
+    }
+  } catch (err) {
+    alert('Error confirmando sincronización: ' + err.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
+export async function openBankSyncReviewModal(connectionId = null, isAutoOnLogin = false) {
+  try {
+    const res = await fetch('/api/banksync/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(connectionId ? { connection_id: connectionId } : {})
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      if (!isAutoOnLogin) alert(data.error || 'Error consultando tus bancos.');
+      return;
+    }
+    if (isAutoOnLogin && !data.has_changes) {
+      return;
+    }
+    if (!isAutoOnLogin && !data.has_changes) {
+      if (typeof window.showToast === 'function') {
+        window.showToast('Tus cuentas y movimientos ya están al día.', 'success');
+      }
+      return;
+    }
+
+    pendingSyncData = data;
+    renderBankSyncReviewModal();
+    document.getElementById('modal-banksync-review')?.classList.remove('hidden');
+
+    if ((data.items || []).length > 0) {
+      await window.enrichBankSyncWithAI();
+    }
+  } catch (err) {
+    if (!isAutoOnLogin) alert('Error consultando Enable Banking: ' + err.message);
+  }
+}
+
 window.syncAllBanksNow = async function(connectionId = null) {
   const btn = document.getElementById('btn-cuentas-sync-banks');
   if (btn) {
@@ -297,28 +544,7 @@ window.syncAllBanksNow = async function(connectionId = null) {
     btn.classList.add('opacity-60');
   }
   try {
-    const res = await fetch('/api/banksync/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(connectionId ? { connection_id: connectionId } : {})
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      alert(data.error || 'Error sincronizando bancos.');
-      return;
-    }
-    if (typeof window.loadAllData === 'function') {
-      await window.loadAllData();
-    }
-    await loadBankConnections();
-    if (typeof window.showToast === 'function') {
-      window.showToast(
-        `Sync bancaria: ${data.inserted || 0} nuevos movimientos, ${data.updated_balances || 0} saldos actualizados.`,
-        'success'
-      );
-    }
-  } catch (err) {
-    alert('Error sincronizando: ' + err.message);
+    await openBankSyncReviewModal(connectionId, false);
   } finally {
     if (btn) {
       btn.disabled = false;
@@ -329,21 +555,9 @@ window.syncAllBanksNow = async function(connectionId = null) {
 
 export async function autoSyncBanksIfEnabled() {
   const cfg = await loadBankSyncConfig();
-  if (cfg && cfg.configured && cfg.auto_sync) {
-    try {
-      const res = await fetch('/api/banksync/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({})
-      });
-      const data = await res.json();
-      if (data.success && (data.inserted > 0 || data.updated_balances > 0)) {
-        if (typeof window.loadAllData === 'function') {
-          await window.loadAllData();
-        }
-      }
-    } catch (e) {
-      console.debug('Auto-sync bancaria omitida:', e);
-    }
-  }
+  if (!cfg || !cfg.configured || !cfg.auto_sync) return;
+  const conns = await loadBankConnections();
+  const hasMapped = (conns || []).some(c => Object.keys(c.account_map || {}).length > 0);
+  if (!hasMapped) return;
+  await openBankSyncReviewModal(null, true);
 }

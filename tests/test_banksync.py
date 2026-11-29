@@ -122,6 +122,78 @@ class TestEnableBankingService(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_preview_and_commit_detects_manual_xls_duplicates(self):
+        conn = db_module.get_connection()
+        try:
+            conn.execute(
+                "INSERT INTO accounts (name, type, balance) VALUES (?, ?, ?)",
+                ("Cuenta Nómina", "checking", 500.0),
+            )
+            local_acc_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            # Movimiento previo importado manualmente (.xls) sin external_tx_id
+            conn.execute(
+                "INSERT INTO transactions (account_id, type, amount, category, description, date) VALUES (?, ?, ?, ?, ?, ?)",
+                (local_acc_id, "expense", 34.20, "Supermercados", "Mercadona", "2026-11-28"),
+            )
+            conn.execute(
+                """
+                INSERT INTO bank_connections (bank_name, country, session_id, accounts_json, account_map_json)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    "ING",
+                    "ES",
+                    "sess-002",
+                    json.dumps([{"uid": "eb-acc-2", "iban": "ES9999", "name": "ING"}]),
+                    json.dumps({"eb-acc-2": local_acc_id}),
+                ),
+            )
+            conn_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            conn.commit()
+        finally:
+            conn.close()
+
+        def fake_api(method, path, payload=None):
+            if path.endswith("/balances"):
+                return {"balances": [{"balance_type": "CLBD", "balance_amount": {"amount": "487.50"}}]}
+            if "/transactions" in path:
+                return {
+                    "transactions": [
+                        {
+                            "entry_reference": "ext-dup-1",
+                            "booking_date": "2026-11-28",
+                            "credit_debit_indicator": "DBIT",
+                            "transaction_amount": {"amount": "34.20"},
+                            "creditor": {"name": "MERCADONA SA"},
+                        },
+                        {
+                            "entry_reference": "ext-new-2",
+                            "booking_date": "2026-11-29",
+                            "credit_debit_indicator": "DBIT",
+                            "transaction_amount": {"amount": "12.50"},
+                            "creditor": {"name": "Cafeteria Central"},
+                        },
+                    ]
+                }
+            return {}
+
+        with patch.object(self.svc, "_api_request", side_effect=fake_api):
+            prev = self.svc.preview_sync(conn_id)
+
+        self.assertTrue(prev["has_changes"])
+        self.assertEqual(prev["possible_duplicates"], 1)
+        self.assertEqual(len(prev["items"]), 2)
+        dup_item = next(x for x in prev["items"] if x["external_tx_id"] == "ext-dup-1")
+        new_item = next(x for x in prev["items"] if x["external_tx_id"] == "ext-new-2")
+        self.assertTrue(dup_item["is_possible_duplicate"])
+        self.assertFalse(dup_item["selected"])
+        self.assertFalse(new_item["is_possible_duplicate"])
+        self.assertTrue(new_item["selected"])
+
+        commit_res = self.svc.commit_sync(prev["items"], prev["account_updates"])
+        self.assertEqual(commit_res["inserted"], 1)
+        self.assertEqual(commit_res["updated_balances"], 1)
+
 
 class TestBankSyncApiRoutes(AioHTTPTestCase):
     def setUp(self):

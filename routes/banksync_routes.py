@@ -151,6 +151,44 @@ async def handle_sync_banks(request):
         return web.json_response({"success": False, "error": str(e)}, status=500)
 
 
+async def handle_preview_sync(request):
+    try:
+        data = {}
+        if request.can_read_body:
+            try:
+                data = await request.json()
+            except Exception:
+                data = {}
+        conn_id = data.get("connection_id")
+        loop = asyncio.get_running_loop()
+        res = await loop.run_in_executor(
+            None,
+            lambda: enable_banking_service.preview_sync(int(conn_id) if conn_id else None),
+        )
+        return web.json_response(res)
+    except EnableBankingError as e:
+        return web.json_response({"success": False, "error": str(e)}, status=400)
+    except Exception as e:
+        logger.error(f"Error previsualizando sync bancaria: {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+
+async def handle_commit_sync(request):
+    try:
+        data = await request.json()
+        items = data.get("items") or []
+        account_updates = data.get("account_updates") or []
+        loop = asyncio.get_running_loop()
+        res = await loop.run_in_executor(
+            None,
+            lambda: enable_banking_service.commit_sync(items, account_updates),
+        )
+        return web.json_response(res)
+    except Exception as e:
+        logger.error(f"Error confirmando sync bancaria: {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+
 def register_routes(app):
     app.router.add_get("/api/banksync/config", handle_get_banksync_config)
     app.router.add_post("/api/banksync/config", handle_save_banksync_config)
@@ -162,3 +200,5 @@ def register_routes(app):
     app.router.add_post("/api/banksync/connections/{id}/map", handle_map_connection)
     app.router.add_delete("/api/banksync/connections/{id}", handle_delete_connection)
     app.router.add_post("/api/banksync/sync", handle_sync_banks)
+    app.router.add_post("/api/banksync/preview", handle_preview_sync)
+    app.router.add_post("/api/banksync/commit", handle_commit_sync)

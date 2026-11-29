@@ -469,5 +469,215 @@ class EnableBankingService:
             "details": results,
         }
 
+    def preview_sync(self, connection_id: Optional[int] = None) -> Dict[str, Any]:
+        """Descarga saldos y movimientos sin guardar todavía, filtrando duplicados exactos y posibles duplicados de .xls."""
+        conns = self.list_connections()
+        if connection_id is not None:
+            conns = [c for c in conns if c["id"] == int(connection_id)]
+
+        items: List[Dict[str, Any]] = []
+        account_updates: List[Dict[str, Any]] = []
+        skipped_exact = 0
+        possible_duplicates = 0
+
+        conn = get_connection()
+        try:
+            cur = conn.cursor()
+            for bc in conns:
+                account_map: Dict[str, int] = bc.get("account_map") or {}
+                if not account_map:
+                    continue
+
+                date_from = (datetime.now(timezone.utc) - timedelta(days=90)).date().isoformat()
+                if bc.get("last_sync_at"):
+                    try:
+                        last_dt = datetime.fromisoformat(str(bc["last_sync_at"]).replace("Z", "+00:00"))
+                        date_from = (last_dt - timedelta(days=3)).date().isoformat()
+                    except Exception:
+                        pass
+
+                for remote_uid, local_acc_id in account_map.items():
+                    local_acc_id = int(local_acc_id)
+                    acc_row = cur.execute(
+                        "SELECT id, name, balance FROM accounts WHERE id = ?;",
+                        (local_acc_id,),
+                    ).fetchone()
+                    if not acc_row:
+                        continue
+
+                    old_balance = float(acc_row["balance"])
+                    acc_name = acc_row["name"]
+
+                    bal_data = self._api_request("GET", f"/accounts/{urllib.parse.quote(remote_uid)}/balances")
+                    new_balance = self._extract_balance_amount(bal_data)
+
+                    # Cargar IDs externos y huellas manuales (.xls) existentes para deduplicación
+                    existing_ext = {
+                        r[0]
+                        for r in cur.execute(
+                            "SELECT external_tx_id FROM transactions WHERE account_id = ? AND external_tx_id IS NOT NULL;",
+                            (local_acc_id,),
+                        ).fetchall()
+                    }
+                    manual_rows = cur.execute(
+                        "SELECT date, type, amount FROM transactions WHERE account_id = ? AND external_tx_id IS NULL;",
+                        (local_acc_id,),
+                    ).fetchall()
+                    manual_signatures = [
+                        (str(r["date"])[:10], str(r["type"]), float(r["amount"]))
+                        for r in manual_rows
+                    ]
+
+                    new_count = 0
+                    dup_count = 0
+                    continuation_key: Optional[str] = None
+                    while True:
+                        qs = f"date_from={urllib.parse.quote(date_from)}"
+                        if continuation_key:
+                            qs += f"&continuation_key={urllib.parse.quote(continuation_key)}"
+                        tx_resp = self._api_request(
+                            "GET",
+                            f"/accounts/{urllib.parse.quote(remote_uid)}/transactions?{qs}",
+                        )
+                        for raw_tx in tx_resp.get("transactions") or []:
+                            parsed = self._parse_eb_transaction(raw_tx)
+                            if parsed["amount"] <= 0:
+                                continue
+
+                            # Barrera 1: ya sincronizado anteriormente vía Enable Banking
+                            if parsed["external_tx_id"] in existing_ext:
+                                skipped_exact += 1
+                                continue
+
+                            # Barrera 2: posible coincidencia con movimiento importado manualmente / .xls
+                            is_possible_dup = any(
+                                m_date == parsed["date"]
+                                and m_type == parsed["type"]
+                                and abs(m_amt - parsed["amount"]) < 0.01
+                                for (m_date, m_type, m_amt) in manual_signatures
+                            )
+                            if is_possible_dup:
+                                possible_duplicates += 1
+                                dup_count += 1
+                            else:
+                                new_count += 1
+
+                            items.append({
+                                "connection_id": bc["id"],
+                                "bank_name": bc["bank_name"],
+                                "remote_uid": remote_uid,
+                                "account_id": local_acc_id,
+                                "account_name": acc_name,
+                                "external_tx_id": parsed["external_tx_id"],
+                                "date": parsed["date"],
+                                "type": parsed["type"],
+                                "amount": parsed["amount"],
+                                "category": parsed["category"],
+                                "description": parsed["description"],
+                                "original_description": parsed["description"],
+                                "is_possible_duplicate": is_possible_dup,
+                                "selected": not is_possible_dup,
+                            })
+
+                        continuation_key = tx_resp.get("continuation_key")
+                        if not continuation_key:
+                            break
+
+                    account_updates.append({
+                        "connection_id": bc["id"],
+                        "bank_name": bc["bank_name"],
+                        "remote_uid": remote_uid,
+                        "account_id": local_acc_id,
+                        "account_name": acc_name,
+                        "old_balance": round(old_balance, 2),
+                        "new_balance": round(new_balance, 2) if new_balance is not None else None,
+                        "apply_balance": True,
+                        "new_count": new_count,
+                        "dup_count": dup_count,
+                    })
+        finally:
+            conn.close()
+
+        has_balance_change = any(
+            u["new_balance"] is not None and abs(u["new_balance"] - u["old_balance"]) >= 0.01
+            for u in account_updates
+        )
+        return {
+            "success": True,
+            "items": items,
+            "account_updates": account_updates,
+            "skipped_exact": skipped_exact,
+            "possible_duplicates": possible_duplicates,
+            "has_changes": bool(items or has_balance_change),
+        }
+
+    def commit_sync(
+        self,
+        items: List[Dict[str, Any]],
+        account_updates: Optional[List[Dict[str, Any]]] = None,
+    ) -> Dict[str, Any]:
+        """Guarda los movimientos revisados y actualiza los saldos de cada cuenta."""
+        inserted = 0
+        skipped = 0
+        updated_balances = 0
+        touched_conns = set()
+
+        conn = get_connection()
+        try:
+            cur = conn.cursor()
+            for it in items or []:
+                if it.get("selected") is False:
+                    continue
+                acc_id = int(it["account_id"])
+                amount = round(float(it["amount"]), 2)
+                if amount <= 0:
+                    continue
+                tx_type = it.get("type") if it.get("type") in ("income", "expense") else "expense"
+                category = (it.get("category") or "General").strip() or "General"
+                description = (it.get("description") or "Movimiento bancario").strip()[:120]
+                tx_date = (it.get("date") or datetime.now(timezone.utc).date().isoformat())[:10]
+                ext_id = it.get("external_tx_id")
+
+                cur.execute(
+                    """
+                    INSERT OR IGNORE INTO transactions
+                        (account_id, type, amount, category, description, date, external_tx_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?);
+                    """,
+                    (acc_id, tx_type, amount, category, description, tx_date, ext_id),
+                )
+                if cur.rowcount > 0:
+                    inserted += 1
+                else:
+                    skipped += 1
+                if it.get("connection_id"):
+                    touched_conns.add(int(it["connection_id"]))
+
+            for upd in account_updates or []:
+                if upd.get("connection_id"):
+                    touched_conns.add(int(upd["connection_id"]))
+                if upd.get("apply_balance", True) and upd.get("new_balance") is not None:
+                    cur.execute(
+                        "UPDATE accounts SET balance = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?;",
+                        (round(float(upd["new_balance"]), 2), int(upd["account_id"])),
+                    )
+                    updated_balances += 1
+
+            for cid in touched_conns:
+                cur.execute(
+                    "UPDATE bank_connections SET last_sync_at = CURRENT_TIMESTAMP WHERE id = ?;",
+                    (cid,),
+                )
+            conn.commit()
+        finally:
+            conn.close()
+
+        return {
+            "success": True,
+            "inserted": inserted,
+            "skipped_duplicates": skipped,
+            "updated_balances": updated_balances,
+        }
+
 
 enable_banking_service = EnableBankingService()
