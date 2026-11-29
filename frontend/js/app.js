@@ -274,6 +274,7 @@ window.submitVaultUnlock = async function(e) {
         loader.style.opacity = '1';
       }
       setBootLoaderProgress(0, 'Desbloqueando bóveda...');
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       await startUnlockedVault();
       // Precargar modelo IA en GPU en segundo plano al entrar en la app
       fetch('/api/ai/warmup', { method: 'POST' }).catch(() => {});
@@ -368,7 +369,8 @@ function initInactivityAutoLock() {
 }
 
 async function startUnlockedVault() {
-  setBootLoaderProgress(40, 'Inicializando módulos de la interfaz...');
+  setBootLoaderProgress(18, 'Inicializando módulos de la interfaz...');
+  await new Promise(r => setTimeout(r, 60));
   if (!vaultCoreInitialized) {
     vaultCoreInitialized = true;
     initTabs();
@@ -389,15 +391,17 @@ async function startUnlockedVault() {
     initGlobalSearch();
     initFileAttachment();
   }
-  setBootLoaderProgress(72, 'Sincronizando cuentas, cartera y gráficas...');
+  setBootLoaderProgress(42, 'Sincronizando cuentas, cartera y gráficas...');
+  await new Promise(r => requestAnimationFrame(r));
   await loadAllData();
+  setBootLoaderProgress(74, 'Comprobando conexiones bancarias...');
   await initBankSyncUI();
   await autoSyncBanksIfEnabled(setBootLoaderProgress, () => {
     setBootLoaderProgress(100, 'Revisión bancaria lista');
     hideBootLoader();
   });
   setBootLoaderProgress(100, 'Bóveda lista');
-  setTimeout(hideBootLoader, 180);
+  setTimeout(hideBootLoader, 240);
 }
 
 async function runVaultInit() {
