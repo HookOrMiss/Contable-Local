@@ -3108,7 +3108,7 @@
       <!-- ========================================== -->
       <!-- TAB 5: AJUSTES & GESTIÓN DE BÓVEDA         -->
       <!-- ========================================== -->
-      <section id="tab-ajustes" class="tab-content flex-1 h-full min-h-0 overflow-hidden flex flex-col gap-3.5 hidden">
+      <section id="tab-ajustes" class="tab-content flex-1 h-full min-h-0 overflow-y-auto flex flex-col gap-4 pr-1 hidden">
         <!-- Cabecera compacta con indicadores de estado -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between bg-surface-container-low px-4 py-3 rounded-2xl border border-outline-variant/60 gap-2 shrink-0 shadow-sm">
           <div class="flex flex-col">
@@ -3121,10 +3121,10 @@
           </div>
         </div>
 
-        <!-- Grid 2x2 simétrico ajustado al viewport -->
-        <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 lg:grid-rows-2 gap-3.5 overflow-hidden">
+        <!-- Grid 2x2 compacto ajustado al contenido -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
           <!-- Card 1 (Arriba-Izquierda): Motor de Inteligencia Artificial -->
-          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-2.5 overflow-hidden h-full min-h-0">
+          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col gap-3">
             <div class="flex items-center justify-between shrink-0">
               <div class="flex items-center gap-2.5">
                 <div class="w-8 h-8 rounded-xl bg-secondary/15 border border-secondary/30 flex items-center justify-center text-secondary shrink-0">
@@ -3165,7 +3165,7 @@
           </div>
 
           <!-- Card 2 (Arriba-Derecha): Parámetros Patrimoniales -->
-          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-2 overflow-hidden h-full min-h-0">
+          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col gap-3">
             <div class="flex items-center gap-2.5 shrink-0">
               <div class="w-8 h-8 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary shrink-0">
                 <span class="material-symbols-outlined text-[18px]">tune</span>
@@ -3176,7 +3176,7 @@
               </div>
             </div>
 
-            <form id="form-vault-settings" class="flex-1 flex flex-col justify-between gap-2 pt-2 border-t border-outline-variant/40">
+            <form id="form-vault-settings" class="flex flex-col gap-2.5 pt-2 border-t border-outline-variant/40">
               <div class="grid grid-cols-2 gap-2.5">
                 <div class="flex flex-col gap-1">
                   <label class="text-[10px] font-mono text-on-surface-variant uppercase">Titular / Nombre</label>
@@ -3225,7 +3225,7 @@
           </div>
 
           <!-- Card 3 (Abajo-Izquierda): Notificaciones & Recordatorios Programados -->
-          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-2 overflow-hidden h-full min-h-0">
+          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col gap-3">
             <div class="flex items-center justify-between shrink-0">
               <div class="flex items-center gap-2.5">
                 <div class="w-8 h-8 rounded-xl bg-secondary/15 border border-secondary/30 flex items-center justify-center text-secondary shrink-0">
@@ -3242,7 +3242,7 @@
               </label>
             </div>
 
-            <div class="flex flex-col gap-2 pt-2 border-t border-outline-variant/40 flex-1 justify-between">
+            <div class="flex flex-col gap-2.5 pt-2 border-t border-outline-variant/40">
               <div class="flex items-center justify-between bg-surface-container/60 px-2.5 py-1.5 rounded-xl border border-outline-variant/30">
                 <span class="text-[11px] text-on-surface-variant">Recordatorios programados (Día 15 y Fin de mes)</span>
                 <input type="checkbox" id="toggle-scheduled-reminders" checked onchange="saveNotificationSettings()" class="w-3.5 h-3.5 accent-secondary rounded cursor-pointer"/>
@@ -3278,7 +3278,7 @@
           </div>
 
           <!-- Card 4 (Abajo-Derecha): Copias de Seguridad & Zona de Mantenimiento -->
-          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-2 overflow-hidden h-full min-h-0">
+          <div class="bg-surface-container-low border border-outline-variant/50 rounded-2xl p-4 shadow-sm flex flex-col gap-3">
             <div class="flex items-center justify-between shrink-0">
               <div class="flex items-center gap-2.5">
                 <div class="w-8 h-8 rounded-xl bg-tertiary/15 border border-tertiary/30 flex items-center justify-center text-tertiary shrink-0">
@@ -3296,7 +3296,7 @@
             </div>
 
             <!-- Lista compacta con scroll interno de copias .db -->
-            <div class="flex-1 min-h-0 p-2 rounded-xl bg-surface-container/50 border border-outline-variant/30 flex flex-col gap-1 overflow-hidden" id="system-backups-container">
+            <div class="p-2 rounded-xl bg-surface-container/50 border border-outline-variant/30 flex flex-col gap-1 max-h-36 overflow-hidden" id="system-backups-container">
               <span class="text-[10px] font-mono font-bold text-on-surface-variant flex items-center gap-1 shrink-0">
                 <span class="material-symbols-outlined text-[13px] text-primary">verified</span>
                 <span>Últimas copias .db en disco:</span>
