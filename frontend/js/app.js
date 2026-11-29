@@ -195,11 +195,69 @@ window.switchSupplyModalTab = switchSupplyModalTab;
 window.openInvestmentSimulatorModal = openInvestmentSimulatorModal;
 window.closeInvestmentSimulatorModal = closeInvestmentSimulatorModal;
 
-function setBootLoaderProgress(pct, text) {
+let bootDisplayedPct = 0;
+let bootTargetPct = 0;
+let bootAnimRaf = null;
+let bootCompleteResolvers = [];
+
+function startBootProgressLoop() {
+  if (bootAnimRaf) return;
+  let lastTs = performance.now();
+  const step = (now) => {
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+    lastTs = now;
+    const diff = bootTargetPct - bootDisplayedPct;
+    if (diff > 0.05) {
+      // Velocidad continua proporcional + mínimo constante para que nunca frene en seco entre etapas
+      const speed = Math.max(42, diff * 4.2);
+      bootDisplayedPct = Math.min(bootTargetPct, bootDisplayedPct + speed * dt);
+    } else {
+      bootDisplayedPct = bootTargetPct;
+    }
+    const bar = document.getElementById('boot-loader-bar');
+    if (bar) bar.style.width = `${bootDisplayedPct.toFixed(2)}%`;
+
+    if (bootTargetPct >= 100 && bootDisplayedPct >= 99.8) {
+      bootDisplayedPct = 100;
+      if (bar) bar.style.width = '100%';
+      bootAnimRaf = null;
+      const resolvers = bootCompleteResolvers.splice(0);
+      resolvers.forEach(r => r());
+      return;
+    }
+    bootAnimRaf = requestAnimationFrame(step);
+  };
+  bootAnimRaf = requestAnimationFrame(step);
+}
+
+function resetBootLoaderProgress(text) {
+  if (bootAnimRaf) {
+    cancelAnimationFrame(bootAnimRaf);
+    bootAnimRaf = null;
+  }
+  bootDisplayedPct = 0;
+  bootTargetPct = 0;
+  bootCompleteResolvers = [];
   const bar = document.getElementById('boot-loader-bar');
   const status = document.getElementById('boot-loader-status');
-  if (bar) bar.style.width = `${pct}%`;
+  if (bar) bar.style.width = '0%';
   if (status && text) status.innerText = text;
+}
+
+function setBootLoaderProgress(pct, text) {
+  const status = document.getElementById('boot-loader-status');
+  if (status && text) status.innerText = text;
+  bootTargetPct = Math.max(bootTargetPct, Math.min(100, Number(pct) || 0));
+  startBootProgressLoop();
+}
+
+function waitForBootProgressComplete() {
+  if (bootTargetPct >= 100 && bootDisplayedPct >= 99.8) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    bootCompleteResolvers.push(resolve);
+  });
 }
 
 function hideBootLoader() {
@@ -262,19 +320,12 @@ window.submitVaultUnlock = async function(e) {
       if (errEl) errEl.classList.add('hidden');
       document.getElementById('vault-lock-screen')?.classList.add('hidden');
       const loader = document.getElementById('vault-boot-loader');
-      const barEl = document.getElementById('boot-loader-bar');
-      if (barEl) {
-        barEl.style.transition = 'none';
-        barEl.style.width = '0%';
-        void barEl.offsetWidth;
-        barEl.style.transition = 'width 0.35s cubic-bezier(0.22,1,0.36,1)';
-      }
       if (loader) {
         loader.style.display = 'flex';
         loader.style.opacity = '1';
       }
-      setBootLoaderProgress(0, 'Desbloqueando bóveda...');
-      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      resetBootLoaderProgress('Desbloqueando bóveda...');
+      await new Promise(r => requestAnimationFrame(r));
       await startUnlockedVault();
       // Precargar modelo IA en GPU en segundo plano al entrar en la app
       fetch('/api/ai/warmup', { method: 'POST' }).catch(() => {});
@@ -369,8 +420,7 @@ function initInactivityAutoLock() {
 }
 
 async function startUnlockedVault() {
-  setBootLoaderProgress(18, 'Inicializando módulos de la interfaz...');
-  await new Promise(r => setTimeout(r, 60));
+  setBootLoaderProgress(25, 'Inicializando módulos de la interfaz...');
   if (!vaultCoreInitialized) {
     vaultCoreInitialized = true;
     initTabs();
@@ -391,29 +441,35 @@ async function startUnlockedVault() {
     initGlobalSearch();
     initFileAttachment();
   }
-  setBootLoaderProgress(42, 'Sincronizando cuentas, cartera y gráficas...');
-  await new Promise(r => requestAnimationFrame(r));
+  setBootLoaderProgress(55, 'Sincronizando cuentas, cartera y gráficas...');
   await loadAllData();
-  setBootLoaderProgress(74, 'Comprobando conexiones bancarias...');
+  setBootLoaderProgress(78, 'Comprobando conexiones bancarias...');
   await initBankSyncUI();
-  await autoSyncBanksIfEnabled(setBootLoaderProgress, () => {
+  let bankModalOpened = false;
+  await autoSyncBanksIfEnabled(setBootLoaderProgress, async () => {
+    bankModalOpened = true;
     setBootLoaderProgress(100, 'Revisión bancaria lista');
+    await waitForBootProgressComplete();
     hideBootLoader();
   });
-  setBootLoaderProgress(100, 'Bóveda lista');
-  setTimeout(hideBootLoader, 240);
+  if (!bankModalOpened) {
+    setBootLoaderProgress(100, 'Bóveda lista');
+    await waitForBootProgressComplete();
+    setTimeout(hideBootLoader, 90);
+  }
 }
 
 async function runVaultInit() {
-  setBootLoaderProgress(0, 'Iniciando bóveda soberana...');
-  requestAnimationFrame(() => setBootLoaderProgress(20, 'Verificando seguridad de la bóveda...'));
+  resetBootLoaderProgress('Iniciando bóveda soberana...');
+  setBootLoaderProgress(20, 'Verificando seguridad de la bóveda...');
   const isUnlocked = sessionStorage.getItem('aura_vault_unlocked') === '1';
   if (!isUnlocked) {
     setBootLoaderProgress(100, 'Bóveda protegida');
+    await waitForBootProgressComplete();
     setTimeout(() => {
       hideBootLoader();
       showLockScreen();
-    }, 150);
+    }, 80);
     return;
   }
   await startUnlockedVault();
