@@ -60,6 +60,7 @@ from services.reminder_service import reminder_service
 from services.investment_simulation_service import investment_simulation_service, SIMULATION_PRESETS
 from services.simulation_hub_service import simulation_hub_service
 from services.tax_simulation_service import tax_simulation_service
+from services.portfolio_analytics_service import portfolio_analytics_service
 from routes.shared import ollama_svc, logger
 
 async def handle_get_investments(request):
@@ -761,8 +762,19 @@ INSTRUCCIONES DE AUDITORÍA:
 
 
 
+async def handle_get_portfolio_analytics(request):
+    """Devuelve métricas cuantitativas de cartera estilo Ghostfolio (TWR, XIRR, Yield, HHI, Sharpe)."""
+    try:
+        analytics = portfolio_analytics_service.compute_portfolio_analytics()
+        return web.json_response(analytics)
+    except Exception as e:
+        logger.error(f"Error calculando analytics de cartera: {e}")
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+
 def register_routes(app):
     app.router.add_get("/api/investments", handle_get_investments)
+    app.router.add_get("/api/investments/analytics", handle_get_portfolio_analytics)
     app.router.add_get("/api/investments/catalog", handle_get_investments_catalog)
     app.router.add_post("/api/investments", handle_create_investment)
     app.router.add_delete("/api/investments/{id}", handle_delete_investment)

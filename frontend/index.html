@@ -611,9 +611,9 @@
               <span class="text-[10px] font-mono text-secondary" id="inv-total-return">+0.0% retorno</span>
             </div>
             <div class="p-3 rounded-xl bg-surface-container-low border border-outline-variant/40 flex flex-col justify-between">
-              <span class="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant">Ratio de Sharpe</span>
-              <span class="text-xl font-bold text-on-surface mt-0.5">1.48</span>
-              <span class="text-[10px] text-primary">Óptimo riesgo/retorno</span>
+              <span class="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant">Ratio de Sharpe (Est.)</span>
+              <span class="text-xl font-bold text-on-surface mt-0.5" id="inv-sharpe-value">--</span>
+              <span class="text-[10px] text-primary" id="inv-sharpe-sub">Calculando riesgo/retorno...</span>
             </div>
             <div class="p-3 rounded-xl bg-surface-container-low border border-outline-variant/40 flex flex-col justify-between">
               <span class="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant">Holdings Activos</span>
@@ -622,6 +622,40 @@
                 <span class="material-symbols-outlined text-[13px]">add_circle</span>
                 <span>+ Añadir activo</span>
               </button>
+            </div>
+          </div>
+
+          <!-- Panel Cuantitativo Avanzado (Ghostfolio) -->
+          <div id="inv-quant-panel" class="p-3 rounded-xl bg-surface-container-low border border-outline-variant/40 flex flex-col gap-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-on-surface flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[15px] text-secondary">query_stats</span>
+                Analítica Cuantitativa de Cartera (Ghostfolio)
+              </span>
+              <span class="text-[9px] font-mono text-on-surface-variant" id="inv-quant-vol">Volatilidad est.: --</span>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+              <div class="p-2.5 rounded-lg bg-surface-container border border-outline-variant/30">
+                <div class="text-[9px] font-mono uppercase text-on-surface-variant">Retorno TWR / XIRR</div>
+                <div class="text-sm font-bold font-mono text-on-surface mt-0.5" id="inv-quant-twr">0.0%</div>
+                <div class="text-[10px] font-mono text-on-surface-variant" id="inv-quant-xirr">XIRR: --</div>
+              </div>
+              <div class="p-2.5 rounded-lg bg-surface-container border border-outline-variant/30">
+                <div class="text-[9px] font-mono uppercase text-on-surface-variant">Dividendo Anual Est.</div>
+                <div class="text-sm font-bold font-mono text-secondary mt-0.5" id="inv-quant-dividend">€0,00</div>
+                <div class="text-[10px] font-mono text-on-surface-variant" id="inv-quant-yield">Yield: 0.0% · YoC: 0.0%</div>
+              </div>
+              <div class="p-2.5 rounded-lg bg-surface-container border border-outline-variant/30">
+                <div class="text-[9px] font-mono uppercase text-on-surface-variant">Concentración (HHI)</div>
+                <div class="text-sm font-bold font-mono text-on-surface mt-0.5" id="inv-quant-hhi">0</div>
+                <div class="text-[10px] font-mono text-on-surface-variant truncate" id="inv-quant-top">Sin posiciones</div>
+              </div>
+              <div class="p-2.5 rounded-lg bg-surface-container border border-outline-variant/30">
+                <div class="text-[9px] font-mono uppercase text-on-surface-variant">Distribución Activos</div>
+                <div class="flex flex-wrap gap-1 mt-1 text-[9px] font-mono" id="inv-quant-allocation">
+                  <span class="text-on-surface-variant">--</span>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1782,6 +1816,10 @@
               <span class="material-symbols-outlined text-[15px]">balance</span>
               <span>Planificador IRPF</span>
             </button>
+            <button id="sim-subtab-btn-fire" onclick="switchSimSubTab('fire')" class="px-3.5 py-1.5 rounded-xl text-xs font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all flex items-center gap-2 cursor-pointer">
+              <span class="material-symbols-outlined text-[15px]">local_fire_department</span>
+              <span>Libertad FIRE</span>
+            </button>
           </div>
         </div>
 
@@ -2643,6 +2681,132 @@
             </div>
           </div>
 
+        </div>
+
+        <!-- ============================================================== -->
+        <!-- SUB-VISTA 6: CALCULADORA FIRE (MAYBE FINANCE)                  -->
+        <!-- ============================================================== -->
+        <div id="sim-subview-fire" class="flex-1 min-h-0 flex gap-3 overflow-hidden hidden">
+          <!-- COLUMNA IZQUIERDA: PARÁMETROS FIRE + KPIs + GRÁFICA -->
+          <div class="w-[380px] xl:w-[430px] 2xl:w-[470px] shrink-0 flex flex-col gap-2.5 h-full overflow-hidden">
+            <div class="bg-surface-container-low p-3.5 rounded-2xl border border-outline-variant/60 shadow-sm flex flex-col gap-2.5 overflow-y-auto shrink-0 max-h-[52%]">
+              <div class="flex items-center justify-between pb-1.5 border-b border-outline-variant/40">
+                <span class="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[16px] text-amber-400">local_fire_department</span>
+                  Parámetros de Independencia (FIRE)
+                </span>
+                <button type="button" onclick="loadFireDefaults(true)" class="text-[10px] font-mono px-2 py-0.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors cursor-pointer" title="Rellenar con tu patrimonio y gastos reales">
+                  Usar datos reales
+                </button>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <div class="flex flex-col gap-0.5">
+                  <label class="text-[10px] font-mono text-on-surface-variant">Patrimonio Actual (€)</label>
+                  <input type="number" id="sim-fire-nw" value="2500" step="500" oninput="updateFireSimulation()" class="w-full bg-surface-container text-xs px-2.5 py-1.5 rounded-xl border border-outline-variant/60 text-on-surface font-mono focus:outline-none focus:border-primary">
+                </div>
+                <div class="flex flex-col gap-0.5">
+                  <label class="text-[10px] font-mono text-on-surface-variant">Edad Actual (años)</label>
+                  <input type="number" id="sim-fire-age" value="28" min="18" max="80" oninput="updateFireSimulation()" class="w-full bg-surface-container text-xs px-2.5 py-1.5 rounded-xl border border-outline-variant/60 text-on-surface font-mono focus:outline-none focus:border-primary">
+                </div>
+                <div class="flex flex-col gap-0.5">
+                  <label class="text-[10px] font-mono text-on-surface-variant">Gasto Mensual (€)</label>
+                  <input type="number" id="sim-fire-expenses" value="1200" step="50" min="100" oninput="updateFireSimulation()" class="w-full bg-surface-container text-xs px-2.5 py-1.5 rounded-xl border border-outline-variant/60 text-on-surface font-mono focus:outline-none focus:border-primary">
+                </div>
+                <div class="flex flex-col gap-0.5">
+                  <label class="text-[10px] font-mono text-on-surface-variant">Ahorro Mensual (€)</label>
+                  <input type="number" id="sim-fire-savings" value="600" step="50" min="0" oninput="updateFireSimulation()" class="w-full bg-surface-container text-xs px-2.5 py-1.5 rounded-xl border border-outline-variant/60 text-on-surface font-mono focus:outline-none focus:border-primary">
+                </div>
+                <div class="flex flex-col gap-0.5">
+                  <label class="text-[10px] font-mono text-on-surface-variant">Rentabilidad Anual (%)</label>
+                  <input type="number" id="sim-fire-return" value="7.0" step="0.5" min="0" max="20" oninput="updateFireSimulation()" class="w-full bg-surface-container text-xs px-2.5 py-1.5 rounded-xl border border-outline-variant/60 text-on-surface font-mono focus:outline-none focus:border-primary">
+                </div>
+                <div class="flex flex-col gap-0.5">
+                  <label class="text-[10px] font-mono text-on-surface-variant">Inflación (%) / SWR (%)</label>
+                  <div class="flex gap-1">
+                    <input type="number" id="sim-fire-inflation" value="2.5" step="0.5" min="0" max="10" oninput="updateFireSimulation()" class="w-1/2 bg-surface-container text-xs px-2 py-1.5 rounded-xl border border-outline-variant/60 text-on-surface font-mono focus:outline-none focus:border-primary" title="Inflación anual">
+                    <input type="number" id="sim-fire-swr" value="4.0" step="0.25" min="2" max="8" oninput="updateFireSimulation()" class="w-1/2 bg-surface-container text-xs px-2 py-1.5 rounded-xl border border-outline-variant/60 text-on-surface font-mono focus:outline-none focus:border-primary" title="Safe Withdrawal Rate (Regla 4%)">
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 pt-0.5">
+                <select id="sim-fire-mode" onchange="updateFireSimulation()" class="flex-1 bg-surface-container text-xs px-2.5 py-1.5 rounded-xl border border-outline-variant/60 text-on-surface focus:outline-none focus:border-primary">
+                  <option value="lean">Lean FIRE (80% gastos)</option>
+                  <option value="regular" selected>Regular FIRE (100% gastos / 25x)</option>
+                  <option value="fat">Fat FIRE (150% gastos)</option>
+                </select>
+                <span id="sim-fire-savings-rate" class="text-[10px] font-mono px-2 py-1 rounded-lg bg-secondary/15 text-secondary border border-secondary/30 shrink-0">Tasa ahorro: 0%</span>
+              </div>
+            </div>
+
+            <!-- TARJETA INFERIOR: KPIs + GRÁFICA TRAYECTORIA -->
+            <div class="flex-1 min-h-0 bg-surface-container-low p-3 rounded-2xl border border-outline-variant/60 shadow-sm flex flex-col justify-between overflow-hidden">
+              <div class="grid grid-cols-3 gap-2 shrink-0">
+                <div class="p-2 rounded-xl bg-surface-container border border-outline-variant/40 flex flex-col justify-between">
+                  <span class="text-[9px] font-mono text-on-surface-variant uppercase">Número FIRE</span>
+                  <span id="sim-fire-kpi-number" class="text-sm font-bold text-amber-400 font-mono mt-0.5">€0</span>
+                  <span id="sim-fire-kpi-progress" class="text-[9px] font-mono text-on-surface-variant">0% completado</span>
+                </div>
+                <div class="p-2 rounded-xl bg-surface-container border border-outline-variant/40 flex flex-col justify-between">
+                  <span class="text-[9px] font-mono text-on-surface-variant uppercase">Tiempo / Edad</span>
+                  <span id="sim-fire-kpi-years" class="text-sm font-bold text-primary font-mono mt-0.5">-- años</span>
+                  <span id="sim-fire-kpi-age" class="text-[9px] font-mono text-on-surface-variant">Edad: --</span>
+                </div>
+                <div class="p-2 rounded-xl bg-surface-container border border-outline-variant/40 flex flex-col justify-between">
+                  <span class="text-[9px] font-mono text-on-surface-variant uppercase">Coast FIRE</span>
+                  <span id="sim-fire-kpi-coast" class="text-sm font-bold text-secondary font-mono mt-0.5">€0</span>
+                  <span id="sim-fire-kpi-coast-status" class="text-[9px] font-mono text-on-surface-variant truncate">Para jubilarse a los 65</span>
+                </div>
+              </div>
+
+              <div class="w-full flex-1 min-h-[110px] relative mt-1.5">
+                <canvas id="sim-fire-chart"></canvas>
+              </div>
+              <div id="sim-fire-sensitivity" class="grid grid-cols-4 gap-1.5 pt-1.5 border-t border-outline-variant/30 shrink-0 text-[9px] font-mono"></div>
+            </div>
+          </div>
+
+          <!-- COLUMNA DERECHA: PERITAJE FIRE CON IA LOCAL -->
+          <div class="flex-1 min-w-0 bg-surface-container-low p-3.5 rounded-2xl border border-outline-variant/60 shadow-sm flex flex-col justify-between overflow-hidden h-full">
+            <div class="flex items-center justify-between pb-2 border-b border-outline-variant/40 shrink-0">
+              <div class="flex items-center gap-2">
+                <div class="w-6 h-6 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center">
+                  <span class="material-symbols-outlined text-[15px]">local_fire_department</span>
+                </div>
+                <div>
+                  <h3 class="text-xs font-bold text-on-surface leading-tight flex items-center gap-1.5">
+                    Aura-Finance 8B • Estratega FIRE
+                    <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 font-medium">Regla 4%</span>
+                  </h3>
+                  <p class="text-[10px] text-on-surface-variant leading-none">Auditoría de independencia financiera, Coast FIRE y secuencia de retornos</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="triggerSimAiAudit('fire')" class="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border border-amber-500/40 text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm">
+                  <span class="material-symbols-outlined text-[15px]">bolt</span>
+                  <span>Analizar</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="sim-ai-chat-messages-fire" class="flex-1 min-h-0 overflow-y-auto space-y-3 p-1.5 my-2"></div>
+
+            <div class="pt-2 border-t border-outline-variant/40 shrink-0 space-y-2">
+              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar text-[11px]">
+                <span class="text-[10px] font-mono text-on-surface-variant shrink-0">Sugerencias:</span>
+                <button onclick="sendSimChatMessage('fire', '¿Es seguro usar un SWR del 4% en España con inflación del 2.5%?')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Seguridad SWR 4%</button>
+                <button onclick="sendSimChatMessage('fire', '¿Qué impacto tiene subir mi ahorro mensual en 200€?')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Subir ahorro +200€</button>
+                <button onclick="sendSimChatMessage('fire', '¿Cómo funciona Coast FIRE en mi caso actual?')" class="px-2 py-0.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface text-[10px] whitespace-nowrap transition-colors cursor-pointer">Explicar Coast FIRE</button>
+              </div>
+              <form onsubmit="event.preventDefault(); sendSimChatMessage('fire')" class="flex items-end gap-1.5">
+                <textarea id="sim-ai-chat-input-fire" rows="1" placeholder="Pregunta sobre tu ruta FIRE, Coast FIRE, impuestos al retirar..." oninput="this.style.height='auto'; this.style.height=Math.min(this.scrollHeight, 120)+'px'" onkeydown="if(event.key==='Enter' && !event.shiftKey){ event.preventDefault(); sendSimChatMessage('fire'); }" class="flex-1 min-w-0 bg-surface-container text-xs px-3 py-2 rounded-xl border border-outline-variant/60 text-on-surface focus:outline-none focus:border-amber-400 transition-all resize-none max-h-[120px] overflow-y-auto leading-relaxed my-auto"></textarea>
+                <button type="submit" class="p-2 bg-amber-500 text-slate-950 rounded-xl hover:opacity-90 transition-opacity shrink-0 cursor-pointer shadow-sm mb-0.5">
+                  <span class="material-symbols-outlined text-[16px]">send</span>
+                </button>
+              </form>
+            </div>
+          </div>
         </div>
 
       </section>

@@ -31,6 +31,8 @@ class SimulationHubService:
             res = self._audit_invest(params, user_prompt)
         elif sim_type == "irpf":
             res = self._audit_irpf(params, user_prompt)
+        elif sim_type == "fire":
+            res = self._audit_fire(params, user_prompt)
         else:
             return {
                 "success": False,
@@ -377,5 +379,48 @@ INSTRUCCIONES:
             "success": True,
             "analysis": ans
         }
+
+    def _audit_fire(self, p: Dict[str, Any], user_prompt: Optional[str]) -> Dict[str, Any]:
+        nw = float(p.get("current_net_worth", 0))
+        age = int(p.get("current_age", 28))
+        exp = float(p.get("monthly_expenses", 1200))
+        sav = float(p.get("monthly_savings", 500))
+        ret = float(p.get("expected_return", 7.0))
+        inf = float(p.get("inflation_rate", 2.5))
+        swr = float(p.get("swr", 4.0))
+        fire_num = float(p.get("fire_number", 360000))
+        years_to_fire = p.get("years_to_fire")
+
+        prompt = f"""
+Actúa como un Planificador Patrimonial Senior especializado en Independencia Financiera (FIRE) en España.
+Analiza el escenario FIRE actual del usuario:
+
+DATOS FIRE:
+- Patrimonio Neto Actual: €{nw:,.2f} (Edad: {age} años)
+- Gasto Mensual Objetivo: €{exp:,.2f}/mes (€{exp*12:,.2f}/año)
+- Ahorro Mensual Invertido: €{sav:,.2f}/mes
+- Rentabilidad Nominal: {ret:.1f}% | Inflación: {inf:.1f}% | SWR (Tasa Retiro): {swr:.1f}%
+- Número FIRE Objetivo: €{fire_num:,.2f}
+- Años estimados hasta FIRE: {years_to_fire if years_to_fire is not None else 'No alcanzable en 70 años'}
+
+CONSULTA DEL USUARIO:
+"{user_prompt or 'Evalúa la viabilidad de este plan FIRE, el riesgo de secuencia de retornos con este SWR en España y qué palanca (ahorro, gasto o rentabilidad) acelera más el objetivo.'}"
+
+INSTRUCCIONES:
+1. Responde de forma concisa y accionable con cifras reales.
+2. Si propones ajustar ahorro mensual o SWR, incluye al final:
+```sim_proposal
+{{
+  "title": "Plan de Aceleración FIRE",
+  "explanation": "Ajuste sugerido...",
+  "changes": {{
+    "monthly_savings": {round(sav * 1.15, 2)},
+    "swr": {swr}
+  }}
+}}
+```
+"""
+        ans = ollama_svc.generate(prompt, temperature=0.2)
+        return {"success": True, "analysis": ans}
 
 simulation_hub_service = SimulationHubService()

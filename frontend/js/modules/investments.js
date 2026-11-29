@@ -7,12 +7,85 @@ import { fmt, escapeHtml, formatCompactDate, renderEnhancedMarkdown, showToast }
 let currentDetailAsset = null;
 let currentDcaAsset = null;
 
+async function loadPortfolioAnalytics() {
+  try {
+    const res = await fetch('/api/investments/analytics');
+    const data = await res.json();
+    if (!data.success) return;
+
+    const sharpeEl = document.getElementById('inv-sharpe-value');
+    const sharpeSub = document.getElementById('inv-sharpe-sub');
+    const volEl = document.getElementById('inv-quant-vol');
+    const twrEl = document.getElementById('inv-quant-twr');
+    const xirrEl = document.getElementById('inv-quant-xirr');
+    const divEl = document.getElementById('inv-quant-dividend');
+    const yieldEl = document.getElementById('inv-quant-yield');
+    const hhiEl = document.getElementById('inv-quant-hhi');
+    const topEl = document.getElementById('inv-quant-top');
+    const allocEl = document.getElementById('inv-quant-allocation');
+
+    if (!data.has_positions) {
+      if (sharpeEl) sharpeEl.innerText = '--';
+      if (sharpeSub) sharpeSub.innerText = 'Sin posiciones activas';
+      if (volEl) volEl.innerText = 'Volatilidad est.: --';
+      if (twrEl) twrEl.innerText = '0.0%';
+      if (xirrEl) xirrEl.innerText = 'XIRR: --';
+      if (divEl) divEl.innerText = '€0,00';
+      if (yieldEl) yieldEl.innerText = 'Yield: 0.0% · YoC: 0.0%';
+      if (hhiEl) hhiEl.innerText = '0';
+      if (topEl) topEl.innerText = 'Sin posiciones';
+      if (allocEl) allocEl.innerHTML = '<span class="text-on-surface-variant">--</span>';
+      return;
+    }
+
+    if (sharpeEl) sharpeEl.innerText = data.estimated_sharpe !== null ? data.estimated_sharpe.toFixed(2) : '--';
+    if (sharpeSub) {
+      const s = data.estimated_sharpe ?? 0;
+      sharpeSub.innerText = s >= 1.0 ? 'Óptimo riesgo/retorno' : (s >= 0.3 ? 'Moderado riesgo/retorno' : 'Retorno bajo vs riesgo');
+    }
+    if (volEl) volEl.innerText = `Volatilidad est.: ${data.estimated_volatility_pct}%`;
+
+    const twrSign = data.twr_pct >= 0 ? '+' : '';
+    if (twrEl) {
+      twrEl.innerText = `${twrSign}${data.twr_pct.toFixed(2)}%`;
+      twrEl.className = `text-sm font-bold font-mono mt-0.5 ${data.twr_pct >= 0 ? 'text-primary' : 'text-error'}`;
+    }
+    if (xirrEl) {
+      xirrEl.innerText = data.xirr_pct !== null
+        ? `XIRR: ${data.xirr_pct >= 0 ? '+' : ''}${data.xirr_pct.toFixed(2)}%`
+        : 'XIRR: sin flujos fechados';
+    }
+
+    if (divEl) divEl.innerText = `€${fmt(data.annual_dividend_eur)}/año`;
+    if (yieldEl) yieldEl.innerText = `Yield: ${data.portfolio_yield_pct}% · YoC: ${data.yield_on_cost_pct}%`;
+
+    if (hhiEl) hhiEl.innerText = `${Math.round(data.hhi_index)} (${data.diversification_label})`;
+    if (topEl) {
+      topEl.innerText = data.top_holding
+        ? `Top: ${data.top_holding.symbol} (${data.top_holding.weight_pct}%)`
+        : 'Sin posiciones';
+    }
+
+    if (allocEl && Array.isArray(data.by_asset_type)) {
+      allocEl.innerHTML = data.by_asset_type.map(item => `
+        <span class="px-1.5 py-0.5 rounded bg-surface-container-high border border-outline-variant/40 text-on-surface">
+          ${escapeHtml(item.asset_type.toUpperCase())} ${item.weight_pct}%
+        </span>
+      `).join('');
+    }
+  } catch (e) {
+    console.warn('Error cargando analítica cuantitativa de cartera:', e);
+  }
+}
+
 function renderInvestments(summary, investments) {
   document.getElementById('inv-total-value').innerText = `€${fmt(summary.invested_value)}`;
   document.getElementById('inv-total-cost').innerText = `Coste: €${fmt(summary.invested_cost)}`;
   document.getElementById('inv-total-profit').innerText = `+€${fmt(summary.unrealized_profit)}`;
   document.getElementById('inv-total-return').innerText = `+${summary.profit_pct}% retorno`;
   document.getElementById('inv-assets-count').innerText = `${investments.length}`;
+
+  loadPortfolioAnalytics();
 
   const badgeCount = document.getElementById('inv-badge-count');
   if (badgeCount) badgeCount.innerText = `${investments.length} posiciones`;

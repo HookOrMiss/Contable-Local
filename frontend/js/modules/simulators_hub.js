@@ -42,6 +42,12 @@ export const simChatMessages = {
       role: 'assistant',
       text: '👋 **Asesor Fiscal IRPF & Deducción por Alquiler IA (Aura-Finance 8B)** activo.\n\nCalculo tu cuota de IRPF estatal y autonómica, las retenciones esperadas en nómina y si tienes derecho a la **deducción autonómica por alquiler de vivienda habitual**.\n\nPregúntame cualquier duda sobre tramos, límites de edad, optimización con planes de pensiones o deducciones familiares.'
     }
+  ],
+  fire: [
+    {
+      role: 'assistant',
+      text: '🔥 **Estratega de Independencia Financiera (FIRE)** activo.\n\nCalcula tu **Número FIRE** (regla del 4% / 25x tus gastos anuales), tu **Coast FIRE** y los años exactos hasta la libertad financiera ajustados a inflación.\n\nPulsa **"Usar datos reales"** para cargar tu patrimonio y ahorro medio desde Aura Vault.'
+    }
   ]
 };
 
@@ -53,7 +59,7 @@ export function switchSimSubTab(tab) {
   currentSimSubTab = tab;
 
   // Actualizar botones de selector
-  ['housing', 'car', 'travel', 'invest', 'irpf'].forEach(t => {
+  ['housing', 'car', 'travel', 'invest', 'irpf', 'fire'].forEach(t => {
     const btn = document.getElementById(`sim-subtab-btn-${t}`);
     const view = document.getElementById(`sim-subview-${t}`);
     if (btn) {
@@ -75,6 +81,10 @@ export function switchSimSubTab(tab) {
   else if (tab === 'travel') updateTravelSimulation();
   else if (tab === 'invest') updateInvestHubSimulation();
   else if (tab === 'irpf') updateIrpfSimulation();
+  else if (tab === 'fire') {
+    if (!fireDefaultsLoaded) loadFireDefaults(false);
+    else updateFireSimulation();
+  }
 }
 
 // =========================================================================
@@ -923,6 +933,158 @@ function renderSimChart(canvasId, chartData, chartType = 'line') {
 }
 
 // =========================================================================
+// 3B. CALCULADORA FIRE (MAYBE FINANCE)
+// =========================================================================
+let fireDefaultsLoaded = false;
+let fireLastResult = null;
+let fireChartInstance = null;
+
+export async function loadFireDefaults(notify = false) {
+  try {
+    const res = await fetch('/api/simulations/fire/defaults');
+    const data = await res.json();
+    if (data.success && data.defaults) {
+      const d = data.defaults;
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      setVal('sim-fire-nw', d.current_net_worth);
+      setVal('sim-fire-age', d.current_age);
+      setVal('sim-fire-expenses', d.monthly_expenses);
+      setVal('sim-fire-savings', d.monthly_savings);
+      setVal('sim-fire-return', d.expected_return);
+      setVal('sim-fire-inflation', d.inflation_rate);
+      setVal('sim-fire-swr', d.swr);
+      fireDefaultsLoaded = true;
+      if (notify) showToast('🔥 Datos reales de patrimonio y gasto cargados.', 'success');
+    }
+  } catch (e) {
+    console.warn('No se pudieron cargar defaults FIRE:', e);
+  }
+  updateFireSimulation();
+}
+
+export async function updateFireSimulation() {
+  const payload = {
+    current_net_worth: parseFloat(document.getElementById('sim-fire-nw')?.value) || 0,
+    current_age: parseInt(document.getElementById('sim-fire-age')?.value, 10) || 28,
+    monthly_expenses: parseFloat(document.getElementById('sim-fire-expenses')?.value) || 1200,
+    monthly_savings: parseFloat(document.getElementById('sim-fire-savings')?.value) || 0,
+    expected_return: parseFloat(document.getElementById('sim-fire-return')?.value) || 7.0,
+    inflation_rate: parseFloat(document.getElementById('sim-fire-inflation')?.value) || 2.5,
+    swr: parseFloat(document.getElementById('sim-fire-swr')?.value) || 4.0,
+    fire_mode: document.getElementById('sim-fire-mode')?.value || 'regular'
+  };
+
+  try {
+    const res = await fetch('/api/simulations/fire/calculate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!data.success) return;
+    fireLastResult = data;
+
+    const kpiNum = document.getElementById('sim-fire-kpi-number');
+    const kpiProg = document.getElementById('sim-fire-kpi-progress');
+    const kpiYears = document.getElementById('sim-fire-kpi-years');
+    const kpiAge = document.getElementById('sim-fire-kpi-age');
+    const kpiCoast = document.getElementById('sim-fire-kpi-coast');
+    const kpiCoastSub = document.getElementById('sim-fire-kpi-coast-status');
+    const savRateBadge = document.getElementById('sim-fire-savings-rate');
+
+    if (kpiNum) kpiNum.innerText = `€${fmt(data.fire_number)}`;
+    if (kpiProg) kpiProg.innerText = `${data.progress_pct}% completado`;
+    if (kpiYears) kpiYears.innerText = data.years_to_fire !== null ? `${data.years_to_fire} años` : '> 70 años';
+    if (kpiAge) kpiAge.innerText = data.fire_age !== null ? `Edad: ${data.fire_age} años` : 'Sube ahorro mensual';
+    if (kpiCoast) kpiCoast.innerText = `€${fmt(data.coast_fire_number)}`;
+    if (kpiCoastSub) kpiCoastSub.innerText = data.coast_reached ? '✅ Coast FIRE alcanzado' : 'Meta para los 65 años';
+    if (savRateBadge) savRateBadge.innerText = `Tasa ahorro: ${data.savings_rate_pct}%`;
+
+    const sensEl = document.getElementById('sim-fire-sensitivity');
+    if (sensEl && Array.isArray(data.sensitivity)) {
+      sensEl.innerHTML = data.sensitivity.map(s => `
+        <div class="p-1.5 rounded-lg bg-surface-container border border-outline-variant/40 text-center">
+          <div class="text-on-surface-variant truncate">${escapeHtml(s.label)}</div>
+          <div class="font-bold text-on-surface mt-0.5">${s.years !== null ? `${s.years}a (${s.age})` : '>70a'}</div>
+        </div>
+      `).join('');
+    }
+
+    renderFireChart(data.trajectory || []);
+  } catch (e) {
+    console.error('Error calculando FIRE:', e);
+  }
+}
+
+function renderFireChart(trajectory) {
+  const canvas = document.getElementById('sim-fire-chart');
+  if (!canvas || typeof Chart === 'undefined') return;
+  if (fireChartInstance) fireChartInstance.destroy();
+
+  const labels = trajectory.map(p => `${p.age}a`);
+  const nwData = trajectory.map(p => p.net_worth);
+  const fireTarget = trajectory.map(p => p.fire_number);
+  const contribData = trajectory.map(p => p.contributions_only);
+
+  fireChartInstance = new Chart(canvas.getContext('2d'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Patrimonio Real Proyectado',
+          data: nwData,
+          borderColor: '#f59e0b',
+          backgroundColor: 'rgba(245, 158, 11, 0.14)',
+          fill: true,
+          tension: 0.3,
+          borderWidth: 2,
+          pointRadius: 0
+        },
+        {
+          label: 'Número FIRE',
+          data: fireTarget,
+          borderColor: '#10b981',
+          borderDash: [5, 5],
+          borderWidth: 1.5,
+          pointRadius: 0,
+          fill: false
+        },
+        {
+          label: 'Solo Aportaciones',
+          data: contribData,
+          borderColor: '#64748b',
+          borderWidth: 1,
+          pointRadius: 0,
+          fill: false
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: '#94a3b8', font: { size: 9 } } },
+        tooltip: {
+          callbacks: { label: (ctx) => ` ${ctx.dataset.label}: €${fmt(ctx.parsed.y)}` }
+        }
+      },
+      scales: {
+        x: { grid: { color: 'rgba(148,163,184,0.08)' }, ticks: { color: '#64748b', font: { size: 9, family: 'monospace' } } },
+        y: {
+          grid: { color: 'rgba(148,163,184,0.08)' },
+          ticks: {
+            color: '#64748b',
+            font: { size: 9, family: 'monospace' },
+            callback: (v) => `€${v >= 1000 ? Math.round(v / 1000) + 'k' : v}`
+          }
+        }
+      }
+    }
+  });
+}
+
+// =========================================================================
 // 4. CHAT CONVERSACIONAL IA & PROPUESTAS DE CALIBRACIÓN
 // =========================================================================
 
@@ -1064,6 +1226,11 @@ export function applySimProposal(simType, msgIdx) {
     if (c.rate_a) document.getElementById('sim-invest-rate-a').value = c.rate_a;
     if (c.years) document.getElementById('sim-invest-years').value = c.years;
     updateInvestHubSimulation();
+  } else if (simType === 'fire') {
+    if (c.monthly_savings !== undefined) document.getElementById('sim-fire-savings').value = c.monthly_savings;
+    if (c.monthly_expenses !== undefined) document.getElementById('sim-fire-expenses').value = c.monthly_expenses;
+    if (c.swr !== undefined) document.getElementById('sim-fire-swr').value = c.swr;
+    updateFireSimulation();
   }
 
   msg.proposal.applied = true;
@@ -1150,6 +1317,18 @@ export async function sendSimChatMessage(simType, promptText = null) {
       rent_deduction_amount: irpfLastResult?.rent_deduction?.amount || 0,
       tax_return_label: irpfLastResult?.tax_return?.label || '',
       tax_return_amount: irpfLastResult?.tax_return?.amount || 0
+    };
+  } else if (simType === 'fire') {
+    params = {
+      current_net_worth: document.getElementById('sim-fire-nw')?.value || 0,
+      current_age: document.getElementById('sim-fire-age')?.value || 28,
+      monthly_expenses: document.getElementById('sim-fire-expenses')?.value || 1200,
+      monthly_savings: document.getElementById('sim-fire-savings')?.value || 500,
+      expected_return: document.getElementById('sim-fire-return')?.value || 7.0,
+      inflation_rate: document.getElementById('sim-fire-inflation')?.value || 2.5,
+      swr: document.getElementById('sim-fire-swr')?.value || 4.0,
+      fire_number: fireLastResult?.fire_number || 360000,
+      years_to_fire: fireLastResult?.years_to_fire ?? null
     };
   }
 
@@ -1560,3 +1739,5 @@ window.exportSimulationReportPDF = exportSimulationReportPDF;
 window.triggerSimPdfDirectDownload = triggerSimPdfDirectDownload;
 window.closeSimPdfPreviewModal = closeSimPdfPreviewModal;
 window.updateIrpfSimulation = updateIrpfSimulation;
+window.loadFireDefaults = loadFireDefaults;
+window.updateFireSimulation = updateFireSimulation;

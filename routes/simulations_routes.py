@@ -60,6 +60,7 @@ from services.reminder_service import reminder_service
 from services.investment_simulation_service import investment_simulation_service, SIMULATION_PRESETS
 from services.simulation_hub_service import simulation_hub_service
 from services.tax_simulation_service import tax_simulation_service
+from services.fire_simulation_service import fire_simulation_service
 from routes.shared import ollama_svc, logger
 
 async def handle_get_simulation_presets(request):
@@ -223,6 +224,17 @@ async def handle_calculate_irpf(request):
     return web.json_response(result)
 
 
+async def handle_get_fire_defaults(request):
+    """Devuelve valores iniciales reales para la calculadora FIRE."""
+    return web.json_response({"success": True, "defaults": fire_simulation_service.get_defaults()})
+
+
+async def handle_calculate_fire(request):
+    """Calcula la trayectoria FIRE, Coast FIRE y sensibilidad."""
+    data = await request.json()
+    result = fire_simulation_service.calculate_fire(data)
+    return web.json_response(result)
+
 
 def register_routes(app):
     app.router.add_get("/api/simulations/presets", handle_get_simulation_presets)
@@ -233,3 +245,5 @@ def register_routes(app):
     app.router.add_get("/api/simulations/download-pdf/{filename}", handle_download_simulation_pdf)
     app.router.add_get("/api/reports/serve/{filename}", handle_serve_report)
     app.router.add_post("/api/simulations/irpf/calculate", handle_calculate_irpf)
+    app.router.add_get("/api/simulations/fire/defaults", handle_get_fire_defaults)
+    app.router.add_post("/api/simulations/fire/calculate", handle_calculate_fire)
