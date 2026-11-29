@@ -777,7 +777,10 @@ function filterAccountTransactions(typeFilter) {
     return;
   }
 
-  const MAX_VISIBLE = 3;
+  const wrapperEl = tbody.closest('.overflow-y-auto');
+  const wrapperH = wrapperEl ? wrapperEl.clientHeight : 0;
+  const fitRows = wrapperH > 32 ? Math.floor((wrapperH - 30) / 31) : 5;
+  const MAX_VISIBLE = Math.max(4, Math.min(8, fitRows));
   const visible = filtered.slice(0, MAX_VISIBLE);
 
   if (footerCount) {

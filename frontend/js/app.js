@@ -257,6 +257,13 @@ window.submitVaultUnlock = async function(e) {
       if (errEl) errEl.classList.add('hidden');
       document.getElementById('vault-lock-screen')?.classList.add('hidden');
       const loader = document.getElementById('vault-boot-loader');
+      const barEl = document.getElementById('boot-loader-bar');
+      if (barEl) {
+        barEl.style.transition = 'none';
+        barEl.style.width = '0%';
+        void barEl.offsetWidth;
+        barEl.style.transition = 'width 0.35s cubic-bezier(0.22,1,0.36,1)';
+      }
       if (loader) {
         loader.style.display = 'flex';
         loader.style.opacity = '1';
