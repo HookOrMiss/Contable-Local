@@ -862,6 +862,10 @@
                   <span class="material-symbols-outlined text-[16px]">autorenew</span>
                   <span>Previsión & Recurrentes</span>
                 </button>
+                <button type="button" id="btn-cuentas-rules" onclick="openRulesModal()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest border border-outline-variant/60 text-xs font-medium text-on-surface transition-all cursor-pointer" title="Gestionar reglas automáticas de categorización">
+                  <span class="material-symbols-outlined text-[16px] text-primary">rule</span>
+                  <span>Reglas Auto</span>
+                </button>
                 <button type="button" id="btn-cuentas-sync-banks" onclick="syncAllBanksNow()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary/15 hover:bg-secondary/25 border border-secondary/40 text-xs font-medium text-secondary transition-all cursor-pointer" title="Sincronizar saldos y movimientos vía Enable Banking (PSD2)">
                   <span class="material-symbols-outlined text-[16px]">sync</span>
                   <span>Sincronizar Bancos</span>
@@ -4464,6 +4468,92 @@
           Guardar Cambios
         </button>
       </form>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- MODAL: REGLAS AUTOMÁTICAS DE CATEGORÍAS    -->
+  <!-- ========================================== -->
+  <div id="modal-categorization-rules" class="fixed inset-0 bg-surface-container-lowest/85 backdrop-blur-md z-[230] flex items-center justify-center p-4 hidden">
+    <div class="bg-surface-container-low border border-outline-variant/60 rounded-3xl w-full max-w-3xl p-6 shadow-2xl flex flex-col gap-4 max-h-[88vh] overflow-hidden">
+      <div class="flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-primary/15 border border-primary/35 flex items-center justify-center text-primary">
+            <span class="material-symbols-outlined text-[20px]">rule</span>
+          </div>
+          <div class="flex flex-col">
+            <h3 class="text-base font-bold text-on-surface">Reglas Automáticas de Categorización</h3>
+            <span class="text-xs text-on-surface-variant">Se aplican antes que la IA (0 ms) en extractos .xls y sincronización bancaria PSD2</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="rules-count-badge" class="text-[10px] font-mono px-2.5 py-1 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant/50">0 regla(s)</span>
+          <button type="button" onclick="closeRulesModal()" class="p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container cursor-pointer">
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Formulario Nueva Regla -->
+      <form id="form-create-rule" onsubmit="createRuleFromModal(event)" class="p-3.5 rounded-2xl bg-surface-container/60 border border-outline-variant/40 flex flex-col gap-2.5 shrink-0">
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+          <div class="flex flex-col gap-1 sm:col-span-2">
+            <label class="text-[10px] font-mono uppercase text-on-surface-variant">Si el concepto...</label>
+            <div class="flex gap-1.5">
+              <select id="rule-input-match" class="bg-surface-container-low border border-outline-variant/60 rounded-xl px-2 py-1.5 text-xs text-on-surface focus:outline-none focus:border-primary">
+                <option value="contains">Contiene</option>
+                <option value="starts_with">Empieza por</option>
+                <option value="exact">Es exactamente</option>
+              </select>
+              <input type="text" id="rule-input-pattern" required placeholder="Ej: netflix, mercadona, endesa..." class="flex-1 min-w-0 bg-surface-container-low border border-outline-variant/60 rounded-xl px-3 py-1.5 text-xs text-on-surface focus:outline-none focus:border-primary"/>
+            </div>
+          </div>
+          <div class="flex flex-col gap-1">
+            <label class="text-[10px] font-mono uppercase text-on-surface-variant">Tipo</label>
+            <select id="rule-input-type" class="bg-surface-container-low border border-outline-variant/60 rounded-xl px-2.5 py-1.5 text-xs text-on-surface focus:outline-none focus:border-primary">
+              <option value="any">Cualquiera</option>
+              <option value="expense">Solo Gastos</option>
+              <option value="income">Solo Ingresos</option>
+            </select>
+          </div>
+          <div class="flex flex-col gap-1">
+            <label class="text-[10px] font-mono uppercase text-on-surface-variant">Categoría destino</label>
+            <select id="rule-input-category" class="bg-surface-container-low border border-outline-variant/60 rounded-xl px-2.5 py-1.5 text-xs text-on-surface focus:outline-none focus:border-primary">
+              <option value="Alimentación">Alimentación</option>
+              <option value="Vivienda">Vivienda</option>
+              <option value="Suministros">Suministros</option>
+              <option value="Transporte">Transporte</option>
+              <option value="Restauración / Ocio">Restauración / Ocio</option>
+              <option value="Suscripciones">Suscripciones</option>
+              <option value="Salud / Farmacia">Salud / Farmacia</option>
+              <option value="Nómina">Nómina</option>
+              <option value="Ingresos Varios">Ingresos Varios</option>
+              <option value="Inversión">Inversión</option>
+              <option value="General">General</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2 flex-1 min-w-[220px]">
+            <input type="text" id="rule-input-clean" placeholder="Nombre limpio opcional (ej: Netflix)" class="flex-1 bg-surface-container-low border border-outline-variant/60 rounded-xl px-3 py-1.5 text-xs text-on-surface focus:outline-none focus:border-primary"/>
+            <input type="number" id="rule-input-priority" value="10" min="1" max="100" title="Prioridad (mayor = se evalúa antes)" class="w-16 bg-surface-container-low border border-outline-variant/60 rounded-xl px-2 py-1.5 text-xs font-mono text-on-surface focus:outline-none focus:border-primary"/>
+            <label class="flex items-center gap-1.5 text-[11px] text-on-surface-variant cursor-pointer select-none whitespace-nowrap">
+              <input type="checkbox" id="rule-input-recurrent" class="w-3.5 h-3.5 accent-secondary rounded cursor-pointer"/>
+              <span>Recurrente</span>
+            </label>
+          </div>
+          <button type="submit" class="px-4 py-1.5 rounded-xl bg-primary text-on-primary hover:bg-primary/90 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0">
+            <span class="material-symbols-outlined text-[16px]">add</span>
+            <span>Añadir Regla</span>
+          </button>
+        </div>
+      </form>
+
+      <!-- Lista de Reglas -->
+      <div id="rules-list-container" class="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2 pr-1">
+        <div class="text-xs text-on-surface-variant italic py-4 text-center">Cargando reglas...</div>
+      </div>
     </div>
   </div>
 

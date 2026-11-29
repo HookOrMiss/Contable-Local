@@ -164,6 +164,7 @@ function renderImportPreview(data) {
     const amountColor = isInc ? 'text-primary' : 'text-error';
     const sign = isInc ? '+' : '-';
     const dupBadge = it.is_duplicate ? '<span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-400/20 text-amber-400 border border-amber-400/30 ml-1 font-semibold">Duplicado?</span>' : '';
+    const ruleBadge = it.rule_matched ? '<span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-primary/15 text-primary border border-primary/30 ml-1 font-semibold">Regla</span>' : '';
     const recBadge = it.is_recurring ? '<span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-secondary/15 text-secondary border border-secondary/30 ml-1 font-semibold">Recurrente</span>' : '';
     const warnBadge = it.duplicate_warning ? '<span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-400/25 text-amber-300 border border-amber-400/40 ml-1 font-semibold">Cobro Doble?</span>' : '';
     
@@ -182,9 +183,11 @@ function renderImportPreview(data) {
           <div class="flex flex-col gap-0.5">
             <div class="flex items-center gap-1 flex-wrap">
               <span class="font-semibold text-xs text-on-surface leading-tight">${escapeHtml(it.description)}</span>
+              ${ruleBadge}
               ${recBadge}
               ${dupBadge}
               ${warnBadge}
+              <button type="button" onclick="quickCreateRuleFromTx('${escapeHtml(it.original_description || it.description).replace(/'/g, "\\'")}', '${escapeHtml(it.category).replace(/'/g, "\\'")}', '${escapeHtml(it.description).replace(/'/g, "\\'")}', '${escapeHtml(it.type)}')" class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-surface-container-high hover:bg-primary/20 text-on-surface-variant hover:text-primary border border-outline-variant/40 ml-1 cursor-pointer" title="Crear regla automática desde este movimiento">+ Regla</button>
             </div>
             ${hasOriginal ? `<div class="text-[10px] text-on-surface-variant font-mono truncate max-w-[320px]" title="${escapeHtml(it.original_description)}">${escapeHtml(it.original_description)}</div>` : ''}
           </div>

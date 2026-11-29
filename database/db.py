@@ -160,6 +160,21 @@ def init_db():
     );
     """)
 
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS categorization_rules (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        pattern TEXT NOT NULL,
+        match_type TEXT NOT NULL DEFAULT 'contains', -- 'contains', 'starts_with', 'exact'
+        tx_type TEXT NOT NULL DEFAULT 'any', -- 'any', 'expense', 'income'
+        category TEXT NOT NULL,
+        clean_description TEXT DEFAULT '',
+        mark_recurrent INTEGER DEFAULT 0,
+        priority INTEGER DEFAULT 10,
+        is_active INTEGER DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+    """)
+
     # Columnas adicionales seguras
     try:
         cursor.execute("ALTER TABLE chat_sessions ADD COLUMN icon TEXT DEFAULT 'smart_toy';")
@@ -1829,6 +1844,124 @@ def get_monthly_cashflow_projection(year: int, month: int) -> dict:
         "low_balance_warning": low_balance_warning,
         "daily_projection": daily_projection
     }
+
+def get_categorization_rules(active_only: bool = False) -> list:
+    """Devuelve las reglas automáticas de categorización ordenadas por prioridad."""
+    conn = get_connection()
+    try:
+        q = "SELECT id, pattern, match_type, tx_type, category, clean_description, mark_recurrent, priority, is_active, created_at FROM categorization_rules"
+        if active_only:
+            q += " WHERE is_active = 1"
+        q += " ORDER BY priority DESC, id ASC;"
+        rows = conn.execute(q).fetchall()
+        return [
+            {
+                "id": r["id"],
+                "pattern": r["pattern"],
+                "match_type": r["match_type"],
+                "tx_type": r["tx_type"],
+                "category": r["category"],
+                "clean_description": r["clean_description"] or "",
+                "mark_recurrent": bool(r["mark_recurrent"]),
+                "priority": int(r["priority"] or 10),
+                "is_active": bool(r["is_active"]),
+                "created_at": r["created_at"],
+            }
+            for r in rows
+        ]
+    finally:
+        conn.close()
+
+
+def create_categorization_rule(data: dict) -> dict:
+    """Crea una regla automática de categorización."""
+    pattern = (data.get("pattern") or "").strip()
+    category = (data.get("category") or "General").strip() or "General"
+    if not pattern:
+        raise ValueError("El patrón de búsqueda es obligatorio.")
+
+    match_type = (data.get("match_type") or "contains").strip().lower()
+    if match_type not in ("contains", "starts_with", "exact"):
+        match_type = "contains"
+
+    tx_type = (data.get("tx_type") or "any").strip().lower()
+    if tx_type not in ("any", "expense", "income"):
+        tx_type = "any"
+
+    clean_desc = (data.get("clean_description") or "").strip()
+    mark_rec = 1 if data.get("mark_recurrent") else 0
+    priority = int(data.get("priority") or 10)
+    is_active = 1 if data.get("is_active", True) else 0
+
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO categorization_rules
+                (pattern, match_type, tx_type, category, clean_description, mark_recurrent, priority, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+            """,
+            (pattern, match_type, tx_type, category, clean_desc, mark_rec, priority, is_active),
+        )
+        new_id = cur.lastrowid
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {
+        "id": new_id,
+        "pattern": pattern,
+        "match_type": match_type,
+        "tx_type": tx_type,
+        "category": category,
+        "clean_description": clean_desc,
+        "mark_recurrent": bool(mark_rec),
+        "priority": priority,
+        "is_active": bool(is_active),
+    }
+
+
+def update_categorization_rule(rule_id: int, data: dict) -> bool:
+    """Actualiza campos de una regla de categorización."""
+    allowed = {
+        "pattern": lambda v: str(v).strip(),
+        "match_type": lambda v: str(v).strip().lower() if str(v).strip().lower() in ("contains", "starts_with", "exact") else "contains",
+        "tx_type": lambda v: str(v).strip().lower() if str(v).strip().lower() in ("any", "expense", "income") else "any",
+        "category": lambda v: str(v).strip() or "General",
+        "clean_description": lambda v: str(v).strip(),
+        "mark_recurrent": lambda v: 1 if v else 0,
+        "priority": lambda v: int(v),
+        "is_active": lambda v: 1 if v else 0,
+    }
+    sets = []
+    vals = []
+    for k, fn in allowed.items():
+        if k in data:
+            sets.append(f"{k} = ?")
+            vals.append(fn(data[k]))
+    if not sets:
+        return False
+    vals.append(int(rule_id))
+    conn = get_connection()
+    try:
+        conn.execute(f"UPDATE categorization_rules SET {', '.join(sets)} WHERE id = ?;", vals)
+        conn.commit()
+    finally:
+        conn.close()
+    return True
+
+
+def delete_categorization_rule(rule_id: int) -> bool:
+    """Elimina una regla automática de categorización."""
+    conn = get_connection()
+    try:
+        conn.execute("DELETE FROM categorization_rules WHERE id = ?;", (int(rule_id),))
+        conn.commit()
+    finally:
+        conn.close()
+    return True
+
 
 if __name__ == "__main__":
     init_db()

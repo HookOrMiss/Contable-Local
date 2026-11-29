@@ -56,6 +56,32 @@ CATEGORY_RULES = [
     }
 ]
 
+def apply_user_categorization_rules(description: str, tx_type: str = "expense") -> Optional[Dict[str, Any]]:
+    """Evalúa las reglas deterministas del usuario antes de la heurística o la IA."""
+    from database.db import get_categorization_rules
+
+    desc_l = (description or "").strip().lower()
+    if not desc_l:
+        return None
+
+    for rule in get_categorization_rules(active_only=True):
+        r_type = rule.get("tx_type", "any")
+        if r_type != "any" and r_type != tx_type:
+            continue
+        pat = (rule.get("pattern") or "").strip().lower()
+        if not pat:
+            continue
+        mtype = rule.get("match_type", "contains")
+        matched = (
+            (mtype == "exact" and desc_l == pat)
+            or (mtype == "starts_with" and desc_l.startswith(pat))
+            or (mtype == "contains" and pat in desc_l)
+        )
+        if matched:
+            return rule
+    return None
+
+
 def auto_detect_category(description: str, tx_type: str) -> str:
     """Clasifica el gasto o ingreso según el comercio o concepto bancario."""
     d = description.lower()
@@ -583,10 +609,22 @@ class BankImportService:
             amt = item["amount"]
             tx_type = "income" if amt > 0 else "expense"
             abs_amount = round(abs(amt), 2)
-            category = auto_detect_category(item["description"], tx_type)
+            raw_desc = item["description"]
 
-            canon_item_k = BankImportService.extract_canonical_merchant_key(item["description"])
-            sig_exact = (item["date"], abs_amount, item["description"][:30].lower())
+            user_rule = apply_user_categorization_rules(raw_desc, tx_type)
+            if user_rule:
+                category = user_rule["category"]
+                final_desc = user_rule["clean_description"] or raw_desc
+                rule_matched = True
+                rule_rec = bool(user_rule.get("mark_recurrent"))
+            else:
+                category = auto_detect_category(raw_desc, tx_type)
+                final_desc = raw_desc
+                rule_matched = False
+                rule_rec = False
+
+            canon_item_k = BankImportService.extract_canonical_merchant_key(raw_desc)
+            sig_exact = (item["date"], abs_amount, raw_desc[:30].lower())
             sig_canon = (item["date"], abs_amount, canon_item_k)
             sig_amount_type = (item["date"], abs_amount, tx_type)
 
@@ -594,8 +632,8 @@ class BankImportService:
             is_duplicate = (sig_exact in existing_signatures or sig_canon in existing_signatures or sig_amount_type in existing_signatures)
 
             # Detección heurística inicial de recurrencia
-            desc_l = item["description"].lower()
-            is_recurring = any(kw in desc_l for kw in ["alquiler", "hipoteca", "comunidad", "nomina", "nómina", "sueldo", "endesa", "iberdrola", "naturgy", "netflix", "spotify", "gimnasio", "basic-fit", "fibra", "vodafone", "movistar", "orange"])
+            desc_l = raw_desc.lower()
+            is_recurring = rule_rec or any(kw in desc_l for kw in ["alquiler", "hipoteca", "comunidad", "nomina", "nómina", "sueldo", "endesa", "iberdrola", "naturgy", "netflix", "spotify", "gimnasio", "basic-fit", "fibra", "vodafone", "movistar", "orange"])
 
             if tx_type == "income":
                 total_income += abs_amount
@@ -605,13 +643,14 @@ class BankImportService:
             analyzed_items.append({
                 "id": idx,
                 "date": item["date"],
-                "description": item["description"],
-                "original_description": item["description"],
+                "description": final_desc,
+                "original_description": raw_desc,
                 "amount": abs_amount,
                 "type": tx_type,
                 "category": category,
                 "is_duplicate": is_duplicate,
                 "is_recurring": is_recurring,
+                "rule_matched": rule_matched,
                 "ai_enriched": False,
                 "selected": not is_duplicate
             })
@@ -829,8 +868,21 @@ class BankImportService:
         # FASE 1: EXTRACCIÓN LÉXICA Y DEDUPLICACIÓN DE COMERCIOS
         # En 100 movimientos, 80 son compras repetidas (ej. 15 compras Dia, 4 Endesa, 3 Alquiler)
         merchants_dict: Dict[str, Dict[str, Any]] = {}
+        rule_resolved_count = 0
         for it in items:
             raw_desc = it.get("original_description") or it.get("description", "")
+            user_rule = apply_user_categorization_rules(raw_desc, it.get("type", "expense"))
+            if user_rule:
+                it["category"] = user_rule["category"]
+                if user_rule.get("clean_description"):
+                    it["description"] = user_rule["clean_description"]
+                if user_rule.get("mark_recurrent"):
+                    it["is_recurring"] = True
+                it["rule_matched"] = True
+                it["ai_enriched"] = False
+                rule_resolved_count += 1
+                continue
+
             canon_key = BankImportService.extract_canonical_merchant_key(raw_desc)
             it["canonical_key"] = canon_key
 
@@ -847,7 +899,16 @@ class BankImportService:
                 merchants_dict[canon_key]["amounts"].append(float(it.get("amount", 0.0)))
 
         unique_merchants = list(merchants_dict.values())
-        logger.info(f"Deduplicación semántica: {len(items)} transacciones reducidas a {len(unique_merchants)} comercios únicos")
+        logger.info(
+            f"Deduplicación semántica: {len(items)} movs -> {rule_resolved_count} resueltos por reglas, {len(unique_merchants)} comercios únicos para IA"
+        )
+        if not unique_merchants:
+            return {
+                "success": True,
+                "items": items,
+                "summary": f"{rule_resolved_count} movimiento(s) clasificados instantáneamente por tus reglas automáticas.",
+                "recurrent_count": sum(1 for x in items if x.get("is_recurring")),
+            }
 
         # FASE 2: BATCH PROMPTING A LA IA (1 ÚNICA LLAMADA PARA TODOS LOS COMERCIOS ÚNICOS)
         # Obtener ajustes de conexión a Ollama

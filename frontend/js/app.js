@@ -14,6 +14,8 @@ import {
   autoSyncBanksIfEnabled
 } from './modules/banksync.js';
 
+import './modules/rules.js';
+
 import { 
   getAccountCategoryBadge, 
   renderAccounts, 

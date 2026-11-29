@@ -358,6 +358,9 @@ function renderBankSyncReviewModal() {
         const dupBadge = it.is_possible_duplicate
           ? `<span class="inline-block ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-mono bg-amber-500/20 text-amber-300 border border-amber-400/40">Posible duplicado (.xls)</span>`
           : '';
+        const ruleBadge = it.rule_matched
+          ? `<span class="inline-block ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-mono bg-primary/15 text-primary border border-primary/30">Regla</span>`
+          : '';
         const origHtml = it.original_description && it.original_description !== it.description
           ? `<div class="text-[10px] font-mono text-on-surface-variant/70 truncate" title="${escapeHtml(it.original_description)}">Banco: ${escapeHtml(it.original_description)}</div>`
           : '';
@@ -375,8 +378,11 @@ function renderBankSyncReviewModal() {
           </td>
           <td class="py-2 px-2 font-mono text-[11px] text-on-surface-variant whitespace-nowrap">${escapeHtml(it.date)}</td>
           <td class="py-2 px-2 min-w-[200px]">
-            <input type="text" value="${escapeHtml(it.description)}" onchange="updateBankSyncItem(${idx}, 'description', this.value)" class="w-full bg-surface-container/60 border border-outline-variant/40 rounded-lg px-2 py-1 text-xs text-on-surface focus:outline-none focus:border-primary"/>
-            ${dupBadge}${origHtml}
+            <div class="flex items-center gap-1">
+              <input type="text" value="${escapeHtml(it.description)}" onchange="updateBankSyncItem(${idx}, 'description', this.value)" class="flex-1 bg-surface-container/60 border border-outline-variant/40 rounded-lg px-2 py-1 text-xs text-on-surface focus:outline-none focus:border-primary"/>
+              <button type="button" onclick="quickCreateRuleFromTx('${escapeHtml(it.original_description || it.description).replace(/'/g, "\\'")}', '${escapeHtml(it.category || 'General').replace(/'/g, "\\'")}', '${escapeHtml(it.description).replace(/'/g, "\\'")}', '${escapeHtml(it.type)}')" class="px-1.5 py-1 rounded-lg bg-surface-container-high hover:bg-primary/20 text-[10px] font-mono text-on-surface-variant hover:text-primary border border-outline-variant/40 cursor-pointer shrink-0" title="Crear regla automática">+ Regla</button>
+            </div>
+            ${ruleBadge}${dupBadge}${origHtml}
           </td>
           <td class="py-2 px-2">
             <input type="text" value="${escapeHtml(it.category || 'General')}" onchange="updateBankSyncItem(${idx}, 'category', this.value)" class="w-full bg-surface-container/60 border border-outline-variant/40 rounded-lg px-2 py-1 text-[11px] text-on-surface focus:outline-none focus:border-primary"/>

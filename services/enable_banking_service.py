@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 import jwt
 
 from database.db import get_all_settings, get_connection, set_setting
-from services.bank_import_service import auto_detect_category
+from services.bank_import_service import apply_user_categorization_rules, auto_detect_category
 
 logger = logging.getLogger(__name__)
 
@@ -338,7 +338,15 @@ class EnableBankingService:
             or tx.get("internal_transaction_id")
             or f"{tx_date}_{tx_type}_{amount:.2f}_{description[:40]}"
         )
-        category = auto_detect_category(description, tx_type)
+        user_rule = apply_user_categorization_rules(description, tx_type)
+        if user_rule:
+            category = user_rule["category"]
+            clean_desc = user_rule.get("clean_description") or description
+            rule_matched = True
+        else:
+            category = auto_detect_category(description, tx_type)
+            clean_desc = description
+            rule_matched = False
 
         return {
             "external_tx_id": str(ext_id),
@@ -346,7 +354,9 @@ class EnableBankingService:
             "type": tx_type,
             "amount": round(amount, 2),
             "category": category,
-            "description": description,
+            "description": clean_desc,
+            "original_description": description,
+            "rule_matched": rule_matched,
         }
 
     def sync_connection(self, conn_id: int) -> Dict[str, Any]:
@@ -574,7 +584,8 @@ class EnableBankingService:
                                 "amount": parsed["amount"],
                                 "category": parsed["category"],
                                 "description": parsed["description"],
-                                "original_description": parsed["description"],
+                                "original_description": parsed.get("original_description", parsed["description"]),
+                                "rule_matched": parsed.get("rule_matched", False),
                                 "is_possible_duplicate": is_possible_dup,
                                 "selected": not is_possible_dup,
                             })

@@ -24,6 +24,10 @@ from database.db import (
     set_setting,
     export_database_json,
     import_database_json,
+    get_categorization_rules,
+    create_categorization_rule,
+    update_categorization_rule,
+    delete_categorization_rule,
     get_goals,
     get_goal_by_id,
     create_goal,
@@ -435,7 +439,48 @@ async def handle_ai_enrich_statement(request):
 
 
 
+async def handle_get_rules(request):
+    try:
+        return web.json_response({"rules": get_categorization_rules(active_only=False)})
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
+
+async def handle_create_rule(request):
+    try:
+        data = await request.json()
+        rule = create_categorization_rule(data)
+        return web.json_response({"success": True, "rule": rule})
+    except ValueError as e:
+        return web.json_response({"success": False, "error": str(e)}, status=400)
+    except Exception as e:
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+
+async def handle_update_rule(request):
+    try:
+        rule_id = int(request.match_info["id"])
+        data = await request.json()
+        update_categorization_rule(rule_id, data)
+        return web.json_response({"success": True})
+    except Exception as e:
+        return web.json_response({"success": False, "error": str(e)}, status=400)
+
+
+async def handle_delete_rule(request):
+    try:
+        rule_id = int(request.match_info["id"])
+        delete_categorization_rule(rule_id)
+        return web.json_response({"success": True})
+    except Exception as e:
+        return web.json_response({"success": False, "error": str(e)}, status=400)
+
+
 def register_routes(app):
+    app.router.add_get("/api/rules", handle_get_rules)
+    app.router.add_post("/api/rules", handle_create_rule)
+    app.router.add_patch("/api/rules/{id}", handle_update_rule)
+    app.router.add_delete("/api/rules/{id}", handle_delete_rule)
     app.router.add_get("/api/summary", handle_summary)
     app.router.add_get("/api/accounts", handle_get_accounts)
     app.router.add_post("/api/accounts", handle_create_account)
