@@ -210,7 +210,7 @@ async def handle_download_simulation_pdf(request):
         return web.json_response({"error": str(e)}, status=500)
 
 async def handle_serve_report(request):
-    report_id = request.match_info.get("id")
+    report_id = request.match_info.get("id") or request.match_info.get("filename")
     html = _sim_reports_cache.get(report_id)
     if not html:
         return web.Response(text="<h2>Informe pericial no encontrado o expirado.</h2>", content_type="text/html", status=404)
@@ -243,7 +243,8 @@ def register_routes(app):
     app.router.add_post("/api/simulations/hub-ai", handle_simulation_hub_ai)
     app.router.add_post("/api/simulations/export-pdf", handle_export_simulation_pdf)
     app.router.add_get("/api/simulations/download-pdf/{filename}", handle_download_simulation_pdf)
-    app.router.add_get("/api/reports/serve/{filename}", handle_serve_report)
+    app.router.add_get("/report/{id}", handle_serve_report)
+    app.router.add_get("/api/reports/serve/{id}", handle_serve_report)
     app.router.add_post("/api/simulations/irpf/calculate", handle_calculate_irpf)
     app.router.add_get("/api/simulations/fire/defaults", handle_get_fire_defaults)
     app.router.add_post("/api/simulations/fire/calculate", handle_calculate_fire)

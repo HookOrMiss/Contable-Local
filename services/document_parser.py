@@ -59,7 +59,9 @@ class DocumentParserService:
                 "filename": filename,
                 "pages": num_pages,
                 "total_chars": len(full_text),
+                "chars_extracted": len(full_text),
                 "preview": preview,
+                "text": full_text,
                 "extracted_content": full_text
             }
         except Exception as e:

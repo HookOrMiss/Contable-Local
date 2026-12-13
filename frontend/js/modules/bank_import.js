@@ -3,6 +3,10 @@
 // =========================================================================
 import { fmt, escapeHtml, formatCompactDate, renderEnhancedMarkdown, showToast } from './utils.js';
 
+if (typeof window.pendingBankImportData === 'undefined') {
+  window.pendingBankImportData = null;
+}
+
 function initBankImportModal() {
   const fileInput = document.getElementById('bank-import-file-input');
   if (!fileInput) return;
@@ -28,7 +32,7 @@ function initBankImportModal() {
       const res = await resp.json();
 
       if (res.success && res.items && res.items.length > 0) {
-        pendingBankImportData = res;
+        window.pendingBankImportData = res;
         if (stepUpload) stepUpload.classList.add('hidden');
         if (stepPreview) stepPreview.classList.remove('hidden');
         renderImportPreview(res);
@@ -211,7 +215,7 @@ function renderImportPreview(data) {
 }
 
 window.runAiBankEnrichment = async function() {
-  if (!pendingBankImportData || !pendingBankImportData.items || pendingBankImportData.items.length === 0) return;
+  if (!window.pendingBankImportData || !window.pendingBankImportData.items || window.pendingBankImportData.items.length === 0) return;
 
   const btn = document.getElementById('btn-bank-ai-enrich');
   if (btn) {
@@ -223,18 +227,18 @@ window.runAiBankEnrichment = async function() {
     const resp = await fetch('/api/bank/ai-enrich', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items: pendingBankImportData.items })
+      body: JSON.stringify({ items: window.pendingBankImportData.items })
     });
     const res = await resp.json();
     if (res.success && res.items) {
-      pendingBankImportData.items = res.items;
+      window.pendingBankImportData.items = res.items;
       if (res.recurrent_count !== undefined) {
-        pendingBankImportData.recurrent_detected = res.recurrent_count;
+        window.pendingBankImportData.recurrent_detected = res.recurrent_count;
       }
       if (res.summary) {
-        pendingBankImportData.ai_summary = res.summary;
+        window.pendingBankImportData.ai_summary = res.summary;
       }
-      renderImportPreview(pendingBankImportData);
+      renderImportPreview(window.pendingBankImportData);
     } else {
       alert(res.error || 'No se pudo completar el análisis con la IA local.');
     }
@@ -249,15 +253,15 @@ window.runAiBankEnrichment = async function() {
 };
 
 window.updateImportRowSelection = function(idx, isChecked) {
-  if (pendingBankImportData && pendingBankImportData.items[idx]) {
-    pendingBankImportData.items[idx].selected = isChecked;
+  if (window.pendingBankImportData && window.pendingBankImportData.items[idx]) {
+    window.pendingBankImportData.items[idx].selected = isChecked;
     updateConfirmButtonText();
   }
 };
 
 window.updateImportRowCategory = function(idx, newCategory) {
-  if (!pendingBankImportData || !pendingBankImportData.items || !pendingBankImportData.items[idx]) return;
-  const targetItem = pendingBankImportData.items[idx];
+  if (!window.pendingBankImportData || !window.pendingBankImportData.items || !window.pendingBankImportData.items[idx]) return;
+  const targetItem = window.pendingBankImportData.items[idx];
   targetItem.category = newCategory;
 
   const normalize = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -265,7 +269,7 @@ window.updateImportRowCategory = function(idx, newCategory) {
   const origNorm = normalize(targetItem.original_description);
 
   let matchCount = 0;
-  pendingBankImportData.items.forEach((item, i) => {
+  window.pendingBankImportData.items.forEach((item, i) => {
     if (i === idx) return;
     const itDesc = normalize(item.description);
     const itOrig = normalize(item.original_description);
@@ -284,14 +288,14 @@ window.updateImportRowCategory = function(idx, newCategory) {
   });
 
   if (matchCount > 0) {
-    renderImportPreview(pendingBankImportData);
+    renderImportPreview(window.pendingBankImportData);
     showImportToast(`Categoría "${newCategory}" sincronizada en ${matchCount + 1} movimientos recurrentes.`);
   }
 };
 
 window.handleImportCheckAll = function(isChecked) {
-  if (!pendingBankImportData || !pendingBankImportData.items) return;
-  pendingBankImportData.items.forEach((it, idx) => {
+  if (!window.pendingBankImportData || !window.pendingBankImportData.items) return;
+  window.pendingBankImportData.items.forEach((it, idx) => {
     it.selected = isChecked;
     const chk = document.querySelector(`input[data-index="${idx}"]`);
     if (chk) chk.checked = isChecked;
@@ -308,8 +312,8 @@ window.toggleSelectAllImportTxs = function() {
 };
 
 function updateConfirmButtonText() {
-  if (!pendingBankImportData || !pendingBankImportData.items) return;
-  const selectedCount = pendingBankImportData.items.filter(i => i.selected).length;
+  if (!window.pendingBankImportData || !window.pendingBankImportData.items) return;
+  const selectedCount = window.pendingBankImportData.items.filter(i => i.selected).length;
   const btnText = document.getElementById('btn-confirm-import-text');
   if (btnText) {
     btnText.innerText = selectedCount > 0 ? `Importar ${selectedCount} Movimientos` : 'Selecciona al menos 1';
@@ -324,23 +328,23 @@ function updateConfirmButtonText() {
 }
 
 window.commitBankImportAction = async function() {
-  if (!pendingBankImportData || !pendingBankImportData.items) return;
-  const selectedItems = pendingBankImportData.items.filter(i => i.selected);
+  if (!window.pendingBankImportData || !window.pendingBankImportData.items) return;
+  const selectedItems = window.pendingBankImportData.items.filter(i => i.selected);
   if (selectedItems.length === 0) return;
 
-  const accountId = pendingBankImportData.target_account_id;
+  const accountId = window.pendingBankImportData.target_account_id;
   const btn = document.getElementById('btn-confirm-bank-import');
   if (btn) btn.innerHTML = `<span class="material-symbols-outlined text-[18px] animate-spin">sync</span><span>Guardando...</span>`;
 
   const chkSyncBal = document.getElementById('chk-sync-detected-balance');
-  const shouldSyncBalance = chkSyncBal && chkSyncBal.checked && pendingBankImportData.detected_balance != null;
+  const shouldSyncBalance = chkSyncBal && chkSyncBal.checked && window.pendingBankImportData.detected_balance != null;
 
   const payload = {
     account_id: accountId,
     items: selectedItems
   };
   if (shouldSyncBalance) {
-    payload.set_balance = pendingBankImportData.detected_balance;
+    payload.set_balance = window.pendingBankImportData.detected_balance;
   }
 
   try {
@@ -352,7 +356,7 @@ window.commitBankImportAction = async function() {
     const res = await resp.json();
 
     if (res.success) {
-      const detectedBal = pendingBankImportData ? pendingBankImportData.detected_balance : null;
+      const detectedBal = window.pendingBankImportData ? window.pendingBankImportData.detected_balance : null;
       closeImportBankModal();
       const balMsg = (shouldSyncBalance && detectedBal != null)
         ? ` y se ha ajustado el saldo de la cuenta a €${fmt(detectedBal)}` 

@@ -64,7 +64,9 @@ class EnableBankingService:
             set_setting("eb_auto_sync", "1" if auto_sync else "0")
         return self.get_config()
 
-    def build_jwt(self) -> str:
+    _clock_offset_sec: int = 0
+
+    def build_jwt(self, skew_sec: int = 90) -> str:
         cfg = self.get_config(include_secret=True)
         app_id = cfg["app_id"]
         private_key = cfg.get("private_key_pem", "")
@@ -72,16 +74,17 @@ class EnableBankingService:
             raise EnableBankingError(
                 "Configura primero tu Application ID y tu clave privada (.pem) en Ajustes."
             )
-        now_ts = int(datetime.now(timezone.utc).timestamp())
+        local_ts = int(datetime.now(timezone.utc).timestamp())
+        now_ts = local_ts + self._clock_offset_sec - skew_sec
         payload = {
             "iss": "enablebanking.com",
             "aud": "api.enablebanking.com",
             "iat": now_ts,
-            "exp": now_ts + 3600,
+            "exp": now_ts + 3500,
         }
         return jwt.encode(payload, private_key, algorithm="RS256", headers={"kid": app_id})
 
-    def _api_request(self, method: str, path: str, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    def _api_request(self, method: str, path: str, payload: Optional[Dict[str, Any]] = None, _retried_clock: bool = False) -> Dict[str, Any]:
         token = self.build_jwt()
         url = f"{ENABLE_BANKING_API}{path}"
         headers = {
@@ -101,6 +104,19 @@ class EnableBankingService:
                 body = e.read().decode("utf-8", errors="ignore")
             except Exception:
                 pass
+            if e.code == 401 and not _retried_clock and "future" in body.lower():
+                date_hdr = e.headers.get("Date") if e.headers else None
+                if date_hdr:
+                    try:
+                        from email.utils import parsedate_to_datetime
+                        srv_ts = int(parsedate_to_datetime(date_hdr).timestamp())
+                        self._clock_offset_sec = srv_ts - int(datetime.now(timezone.utc).timestamp())
+                    except Exception:
+                        self._clock_offset_sec -= 300
+                else:
+                    self._clock_offset_sec -= 300
+                logger.warning(f"Ajustando desfase de reloj Enable Banking ({self._clock_offset_sec}s) y reintentando...")
+                return self._api_request(method, path, payload, _retried_clock=True)
             raise EnableBankingError(f"Enable Banking HTTP {e.code}: {body or e.reason}") from e
         except Exception as e:
             raise EnableBankingError(f"Error de red con Enable Banking: {e}") from e

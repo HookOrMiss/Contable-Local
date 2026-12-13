@@ -1333,7 +1333,7 @@ export async function sendSimChatMessage(simType, promptText = null) {
   }
 
   try {
-    const res = await fetch('/api/simulations/ai-audit', {
+    const res = await fetch('/api/simulations/hub-ai', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1342,6 +1342,9 @@ export async function sendSimChatMessage(simType, promptText = null) {
         user_prompt: text
       })
     });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
     const data = await res.json();
     const typingIndicator = document.getElementById(`sim-typing-indicator-${simType}`);
     if (typingIndicator) typingIndicator.remove();
@@ -1649,7 +1652,7 @@ export async function exportSimulationReportPDF(simType = currentSimSubTab) {
   `;
 
   try {
-    const res = await fetch('/api/simulations/export-pdf-report', {
+    const res = await fetch('/api/simulations/export-pdf', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1657,6 +1660,9 @@ export async function exportSimulationReportPDF(simType = currentSimSubTab) {
         title: titlesMap[simType] || 'Informe_Financiero'
       })
     });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
     const data = await res.json();
     
     // Configurar y abrir el modal de previsualización

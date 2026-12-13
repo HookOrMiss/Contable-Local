@@ -460,9 +460,11 @@ async function handleSupplyFileUpload(event) {
       body: formData
     });
     const data = await res.json();
+    const extractedText = data.text || data.extracted_content || '';
+    const charsExtracted = data.chars_extracted ?? data.total_chars ?? extractedText.length;
 
-    if (data.success && data.text) {
-      currentAttachedSupplyBillText = data.text;
+    if (data.success && extractedText.trim()) {
+      currentAttachedSupplyBillText = extractedText;
       currentAttachedSupplyBillName = data.filename || file.name;
       if (badgeStatus) {
         badgeStatus.innerText = `(Factura procesada - ${data.pages || 1} pág.)`;
@@ -473,7 +475,9 @@ async function handleSupplyFileUpload(event) {
       switchSupplyModalTab('chat');
 
       // Añadir aviso en el chat
-      appendSupplyChatNotice(`📄 **${escapeHtml(file.name)}** cargada correctamente (${data.chars_extracted} caracteres extraídos). Haz clic en enviar o pregúntame: *"Compara esta factura con mis recibos anteriores y dime si hay algún sobrecoste o error."*`);
+      appendSupplyChatNotice(`📄 **${escapeHtml(file.name)}** cargada correctamente (${charsExtracted} caracteres extraídos). Haz clic en enviar o pregúntame: *"Compara esta factura con mis recibos anteriores y dime si hay algún sobrecoste o error."*`);
+    } else if (data.success && !extractedText.trim()) {
+      throw new Error('El PDF no contiene texto seleccionable (puede ser un documento escaneado como imagen).');
     } else {
       throw new Error(data.error || 'No se pudo extraer texto del archivo');
     }

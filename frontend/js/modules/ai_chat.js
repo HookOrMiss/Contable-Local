@@ -759,9 +759,21 @@ $$C_f = C_0 \\cdot (1 + r)^t$$
     messages.forEach(m => {
       appendChatMessage(m.role, m.content);
     });
+    scrollChatToBottom(container);
   } catch (err) {
     console.warn("No se pudo cargar historial de chat:", err);
   }
+}
+
+function scrollChatToBottom(container) {
+  if (!container) return;
+  container.scrollTop = container.scrollHeight;
+  requestAnimationFrame(() => {
+    container.scrollTop = container.scrollHeight;
+  });
+  setTimeout(() => {
+    container.scrollTop = container.scrollHeight;
+  }, 80);
 }
 
 window.insertPrompt = function(promptText, autoSend = true) {

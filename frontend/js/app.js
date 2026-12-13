@@ -3150,7 +3150,7 @@ function initProfileModal() {
 }
 
 // --- 15. Importador Automático de Cuentas Bancarias (CSV / Excel) ---
-let pendingBankImportData = null;
+window.pendingBankImportData = null;
 
 const BANK_GUIDES = {
   bbva: {
@@ -3296,7 +3296,7 @@ window.closeImportBankModal = function() {
 };
 
 window.resetImportModal = function() {
-  pendingBankImportData = null;
+  window.pendingBankImportData = null;
   const fileInput = document.getElementById('bank-import-file-input');
   if (fileInput) fileInput.value = '';
 
