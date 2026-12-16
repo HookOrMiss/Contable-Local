@@ -61,18 +61,24 @@ def create_app():
     # Registrar todas las rutas modulares por dominio
     register_all_routes(app)
 
-    async def _run_ollama_warmup():
-        try:
-            from routes.shared import ollama_svc
-            loop = asyncio.get_running_loop()
-            await loop.run_in_executor(None, ollama_svc.warmup)
-        except Exception as e:
-            logger.debug(f"Warmup de Ollama en segundo plano omitido: {e}")
+    # Sincronizar cliente de IA Strata desde ajustes persistidos (sin warmup para evitar colisión de VRAM)
+    try:
+        from routes.shared import ollama_svc
+        conn = get_connection()
+        rows = dict(conn.execute("SELECT key, value FROM settings WHERE key IN ('ollama_url', 'ollama_model', 'ai_api_key')").fetchall())
+        conn.close()
+        if rows.get("ollama_url") and "11434" not in rows["ollama_url"]:
+            ollama_svc.base_url = rows["ollama_url"].rstrip("/")
+        if rows.get("ollama_model") and rows["ollama_model"] not in ("aura-finance:8b", "qwen3:8b"):
+            ollama_svc.model = rows["ollama_model"]
+        if rows.get("ai_api_key"):
+            ollama_svc.api_key = rows["ai_api_key"]
+    except Exception as e:
+        logger.debug(f"Sincronización inicial de ajustes IA omitida: {e}")
 
     async def start_background_tasks(application):
         application["reminder_task"] = asyncio.create_task(background_reminder_worker(application))
         application["backup_task"] = asyncio.create_task(background_backup_worker(application))
-        application["ollama_warmup_task"] = asyncio.create_task(_run_ollama_warmup())
 
     async def cleanup_background_tasks(application):
         for task_key in ["reminder_task", "backup_task"]:

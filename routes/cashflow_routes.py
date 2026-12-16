@@ -110,7 +110,7 @@ async def handle_cashflow_ai_audit(request):
 
         events_text = "\n".join(events_summary) if events_summary else "No hay eventos futuribles previstos para los días restantes del mes."
 
-        prompt = f"""Eres el Auditor Forense y Asesor Cuantitativo de Tesorería de Aura-Finance (8B).
+        prompt = f"""Eres el Auditor Forense y Asesor Cuantitativo de Tesorería de Aura-Finance.
 Realiza una auditoría exhaustiva y verificación de la previsión de tesorería y flujo de caja para el mes {month}/{year}.
 
 DATOS CLAVE DE TESORERÍA:

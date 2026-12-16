@@ -1,7 +1,10 @@
+import io
+import json
 import os
 import tempfile
 import unittest
 from datetime import date
+from unittest.mock import patch
 
 import database.db as db_module
 from services.ollama_service import (
@@ -122,6 +125,59 @@ class TestFinancialContextAndTools(unittest.TestCase):
             },
         )
         self.assertTrue(tax_res.get("success"), tax_res)
+
+    def test_strata_openai_client_defaults_and_auth(self):
+        svc = OllamaService()
+        self.assertEqual(svc.base_url, "http://127.0.0.1:18501/v1")
+        self.assertEqual(svc.model, "qwen4-35b-a3b-compact")
+        self.assertEqual(svc.api_key, "strata")
+
+        class _FakeResp:
+            def __init__(self, body_bytes):
+                self._buf = io.BytesIO(body_bytes)
+            def read(self):
+                return self._buf.read()
+            def __iter__(self):
+                return iter(self._buf)
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+
+        captured = {}
+        def _fake_urlopen(req, timeout=None):
+            captured["url"] = req.full_url
+            captured["auth"] = req.headers.get("Authorization")
+            captured["timeout"] = timeout
+            if req.full_url.endswith("/models"):
+                return _FakeResp(json.dumps({"data": [{"id": "qwen4-35b-a3b-compact"}]}).encode())
+            body = json.loads(req.data.decode())
+            if body.get("stream"):
+                sse = (
+                    b'data: {"choices":[{"delta":{"content":"<think>oculto"}}]}\n\n'
+                    b'data: {"choices":[{"delta":{"content":"</think>Hola"}}]}\n\n'
+                    b'data: {"choices":[{"delta":{"content":" Strata"}}]}\n\n'
+                    b'data: [DONE]\n\n'
+                )
+                return _FakeResp(sse)
+            return _FakeResp(json.dumps({
+                "choices": [{"message": {"content": "<think>x</think>Respuesta OK"}}]
+            }).encode())
+
+        with patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+            status = svc.check_connection()
+            self.assertTrue(status["online"])
+            self.assertEqual(status["provider"], "strata")
+            self.assertIn("qwen4-35b-a3b-compact", status["models"])
+            self.assertEqual(captured["auth"], "Bearer strata")
+
+            complete = svc.chat_complete("Hola")
+            self.assertEqual(complete, "Respuesta OK")
+            self.assertTrue(captured["url"].endswith("/v1/chat/completions"))
+            self.assertGreaterEqual(captured["timeout"], 120)
+
+            streamed = "".join(svc.chat_stream([{"role": "user", "content": "Hola"}]))
+            self.assertEqual(streamed, "Hola Strata")
 
 
 if __name__ == "__main__":

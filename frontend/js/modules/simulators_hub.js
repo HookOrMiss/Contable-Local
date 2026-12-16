@@ -16,7 +16,7 @@ export const simChatMessages = {
   housing: [
     {
       role: 'assistant',
-      text: '👋 **Asesor Hipotecario e Inmobiliario IA (Aura-Finance 8B)** activo.\n\nEsta simulación calcula el **desembolso real de caja** (dinero que sale del bolsillo) entre comprar y alquilar en España, desglosando la entrada, el ITP autonómico, los intereses bancarios y el mantenimiento.\n\nPuedes alternar entre **Solo Compra**, **Solo Alquiler** o **Ambos**, o pedirme que calibre las cifras según tu sueldo y comunidad.'
+      text: '👋 **Asesor Hipotecario e Inmobiliario IA (Aura-Finance)** activo.\n\nEsta simulación calcula el **desembolso real de caja** (dinero que sale del bolsillo) entre comprar y alquilar en España, desglosando la entrada, el ITP autonómico, los intereses bancarios y el mantenimiento.\n\nPuedes alternar entre **Solo Compra**, **Solo Alquiler** o **Ambos**, o pedirme que calibre las cifras según tu sueldo y comunidad.'
     }
   ],
   car: [
@@ -40,7 +40,7 @@ export const simChatMessages = {
   irpf: [
     {
       role: 'assistant',
-      text: '👋 **Asesor Fiscal IRPF & Deducción por Alquiler IA (Aura-Finance 8B)** activo.\n\nCalculo tu cuota de IRPF estatal y autonómica, las retenciones esperadas en nómina y si tienes derecho a la **deducción autonómica por alquiler de vivienda habitual**.\n\nPregúntame cualquier duda sobre tramos, límites de edad, optimización con planes de pensiones o deducciones familiares.'
+      text: '👋 **Asesor Fiscal IRPF & Deducción por Alquiler IA (Aura-Finance)** activo.\n\nCalculo tu cuota de IRPF estatal y autonómica, las retenciones esperadas en nómina y si tienes derecho a la **deducción autonómica por alquiler de vivienda habitual**.\n\nPregúntame cualquier duda sobre tramos, límites de edad, optimización con planes de pensiones o deducciones familiares.'
     }
   ],
   fire: [
@@ -1258,7 +1258,7 @@ export async function sendSimChatMessage(simType, promptText = null) {
   typingDiv.className = "flex items-center gap-2 text-xs text-on-surface-variant font-mono p-2";
   typingDiv.innerHTML = `
     <span class="material-symbols-outlined text-[16px] text-secondary animate-spin">sync</span>
-    <span>Aura-Finance 8B analizando parámetros y calculando...</span>
+    <span>Aura-Finance analizando parámetros y calculando...</span>
   `;
   if (container) {
     container.appendChild(typingDiv);
@@ -1619,7 +1619,7 @@ export async function exportSimulationReportPDF(simType = currentSimSubTab) {
           <div class="meta">DOCUMENTO EJECUTIVO DE PERITAJE CUANTITATIVO</div>
         </div>
         <div style="text-align: right;">
-          <span class="badge">Aura-Finance 8B</span>
+          <span class="badge">Aura-Finance • Strata</span>
           <div class="meta" style="margin-top: 4px;">${new Date().toLocaleDateString('es-ES', { day: '2-digit', month: 'long', year: 'numeric' })}</div>
         </div>
       </div>

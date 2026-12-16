@@ -3,13 +3,13 @@
   <h1>AURA VAULT</h1>
   <p><strong>Suite Soberana de Finanzas Personales, Tesorería, Inversión y Peritaje IA 100 % Local</strong></p>
   <p>
-    <a href="https://github.com/HookOrMiss/Contable-Local"><img src="https://img.shields.io/badge/Versi%C3%B3n-v2.3%20%28Pre--Strata%29-10b981?style=for-the-badge" alt="Versión v2.3" /></a>
+    <a href="https://github.com/HookOrMiss/Contable-Local"><img src="https://img.shields.io/badge/Versi%C3%B3n-v3.0%20%28Strata%20Edition%29-10b981?style=for-the-badge" alt="Versión v3.0" /></a>
     <a href="https://github.com/HookOrMiss/Contable-Local/commits/main"><img src="https://img.shields.io/badge/%C3%9Altima%20Actualizaci%C3%B3n-Diciembre%202026-06b6d4?style=for-the-badge" alt="Última Actualización" /></a>
     <a href="requirements.txt"><img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+" /></a>
     <a href="#arquitectura-y-estructura-del-proyecto"><img src="https://img.shields.io/badge/Backend-aiohttp%20%2B%20SQLite%20WAL-0f172a?style=for-the-badge" alt="Backend aiohttp + SQLite" /></a>
     <a href="#instalación-y-puesta-en-marcha"><img src="https://img.shields.io/badge/Desktop-PyWebView%20%28Edge%20WebView2%29-38bdf8?style=for-the-badge" alt="Desktop PyWebView" /></a>
-    <a href="#roadmap--lo-que-está-por-venir"><img src="https://img.shields.io/badge/IA%20Local-Ollama%20%E2%86%92%20Strata-a855f7?style=for-the-badge" alt="IA Local Ollama a Strata" /></a>
-    <a href="#tests-y-verificación"><img src="https://img.shields.io/badge/Tests-25%20Unit%20%26%20API%20Tests-22c55e?style=for-the-badge" alt="25 Tests" /></a>
+    <a href="#comparativa-de-motores-de-ia-ollama-vs-strata"><img src="https://img.shields.io/badge/IA%20Local-Strata%20%E2%80%A2%20Qwen4--35B--A3B-a855f7?style=for-the-badge" alt="IA Local Strata Qwen4-35B-A3B" /></a>
+    <a href="#tests-y-verificación"><img src="https://img.shields.io/badge/Tests-26%20Unit%20%26%20API%20Tests-22c55e?style=for-the-badge" alt="26 Tests" /></a>
   </p>
   <p><em>Cero nube · Cero telemetría · Tus extractos, cartera y consultas fiscales nunca salen de tu PC.</em></p>
   <p>
@@ -41,10 +41,9 @@
 
 **Aura Vault** ([`Contable-Local`](https://github.com/HookOrMiss/Contable-Local)) es una aplicación de escritorio y web local diseñada para controlar patrimonio neto, tesorería bancaria real, cartera de inversión, fiscalidad española (IRPF) e independencia financiera (FIRE), combinando **motores matemáticos deterministas en Python** con un **asistente de IA local** para auditoría e interpretación.
 
-### Versión actual: `v2.3 (Feature Complete · Pre-Strata)`
+### Versión actual: `v3.0 (Strata Edition)`
 
-> En la interfaz base aparece el indicador de generación `v2.0`, sobre el que ya se han completado las integraciones de **Enable Banking PSD2**, el **Planificador IRPF España**, y las **3 Fases de Inteligencia Financiera** (optimización IA + tutor de trading, motor de reglas estilo *Firefly III*, calculadora FIRE estilo *Maybe Finance* y analítica cuantitativa estilo *Ghostfolio*).  
-> El proyecto se encuentra funcionalmente muy maduro a las puertas del siguiente gran salto: **la migración del motor de IA hacia Strata + `Qwen4-35B-A3B`**.
+> Sobre la base `v2.0` ya están integrados **Enable Banking PSD2**, el **Planificador IRPF España**, las **3 Fases de Inteligencia Financiera** (*Reglas Firefly III*, *FIRE Maybe Finance* y *Analítica Ghostfolio*) y ahora el salto completo a **Strata (`127.0.0.1:18501/v1`)** con **`qwen4-35b-a3b-compact` (32K contexto)** sin colisiones de VRAM con Ollama.
 
 ---
 
@@ -100,24 +99,21 @@ Cinco calculadoras previas más la nueva calculadora FIRE ([`frontend/js/modules
 
 | Hito | Descripción | Referencia |
 | :--- | :--- | :--- |
+| **v3.0 · Motor Strata & Qwen4-35B-A3B** | Migración del cliente IA y clasificador bancario al endpoint OpenAI-compatible de Strata (`127.0.0.1:18501/v1`), modelo `qwen4-35b-a3b-compact` (32K) y eliminación del *warmup* de Ollama en arranque | *Actual* |
+| **Estabilidad & Documentación v2.3** | Correcciones en lector PDF de suministros, exportación PDF y chat en Simulaciones, scroll en chats guardados, scope ES module en importador y tolerancia a desfase de reloj JWT | [`8dd2607`](https://github.com/HookOrMiss/Contable-Local/commit/8dd2607) |
 | **Fase 3 · FIRE & Ghostfolio** | Nueva pestaña *Libertad FIRE* en Simulaciones + panel cuantitativo real en Inversiones (TWR, XIRR, Dividendos, HHI, Sharpe) | [`984599e`](https://github.com/HookOrMiss/Contable-Local/commit/984599e) |
 | **Fase 2 · Reglas Automáticas** | Tabla SQLite `categorization_rules`, motor determinista previo a la IA en extractos y Enable Banking, API REST y UI `+ Regla` | [`5b5dda7`](https://github.com/HookOrMiss/Contable-Local/commit/5b5dda7) |
 | **Fase 1 · Cirugía IA & Trading** | Streaming real token a token, contexto por rol, reducción de tokens/`think=false`, ajuste para 8 GB VRAM y rol *Tutor de Trading* | [`71c19e9`](https://github.com/HookOrMiss/Contable-Local/commit/71c19e9) |
 | **Enable Banking PSD2** | Conexión bancaria real con JWT RS256, deduplicación frente a Excel/CSV y detección en pantalla de arranque | [`d392738`](https://github.com/HookOrMiss/Contable-Local/commit/d392738) · [`d615e52`](https://github.com/HookOrMiss/Contable-Local/commit/d615e52) |
-| **Pull / Push Estabilidad** | Correcciones locales de PDF en suministros, preview/exportación PDF y chat IA en Simulaciones, scroll al final en chats, scope ES module en importador y tolerancia a desfase de reloj en JWT | *En árbol de trabajo* |
 
 ---
 
 ## Roadmap · Lo que está por venir
 
-El foco principal de la próxima iteración (**`v3.0 — Strata Edition`**) es la migración del motor de inferencia local para aprovechar modelos MoE de última generación sin colisiones de memoria:
+Con el núcleo financiero y la migración a **Strata (`v3.0`)** ya completados, los siguientes pasos se centran en experiencia visual avanzada y control presupuestario:
 
-- [ ] **Migración de Ollama (`11434`) a Strata (`127.0.0.1:18500/v1`)**:
-  - Sustitución de llamadas nativas `/api/chat` por esquema estándar compatible con OpenAI (`/v1/chat/completions` con streaming `choices[0].delta.content` y timeouts >= 120 s para carga en frío).
-  - Autenticación dinámica mediante lectura del archivo más reciente `%LOCALAPPDATA%\Strata\runtime\*.ready.json` (`Bearer <api_key>`).
-  - Desactivación de `_run_ollama_warmup()` al arrancar [`server.py`](server.py) para delegar la precarga al vigilante externo de Strata y evitar competencia por la VRAM en GPUs de 8 GB.
-  - Migración simultánea de la clasificación en lote de [`services/bank_import_service.py`](services/bank_import_service.py) hacia el mismo endpoint de Strata.
-- [ ] **Salto a `Qwen4-35B-A3B` (MoE · ~3B activos)**: mayor comprensión de PDFs extensos, fiscalidad española y análisis multi-paso hasta 32K de contexto.
+- [x] **Migración de Ollama (`11434`) a Strata (`127.0.0.1:18501/v1`)** con `qwen4-35b-a3b-compact` (32K), streaming SSE OpenAI y desactivación de `_run_ollama_warmup()` para evitar colisiones en 8 GB de VRAM.
+- [ ] **Modernización Estética & Micro-interacciones UI**: transiciones fluidas entre vistas (*View Transitions*), efectos *spotlight/glow* reactivos, contadores numéricos animados y animaciones escalonadas de tarjetas y modales.
 - [ ] **Presupuestos Mensuales por Categoría (opcional)**: topes de gasto mensual con barras de alerta en *Cuentas & Gastos* (estilo *Firefly III* / *Actual Budget*).
 
 ---
@@ -131,7 +127,7 @@ Aura Vault por sí sola (Python + `aiohttp` + SQLite + PyWebView) consume muy po
 | **Sin IA / Uso Contable Puro** | Dual-core moderno | 4 GB | Integrada (iGPU) | *Ninguno* | Reglas + cálculos Python | Todo el dashboard, PSD2, reglas, IRPF, FIRE y Ghostfolio funcionan al 100 %. |
 | **Mínimo IA Fluida** | 6 núcleos (Ryzen 5 / Core i5) | 16 GB | **4 GB VRAM** (GTX 1650 / RTX 3050 4G) | **Ollama** | Modelos 3B–4B (`qwen3:4b`) | Respuestas rápidas; menor profundidad en documentos largos. |
 | **Recomendado (Punto Dulce)** | 6+ núcleos | 16–32 GB | **8 GB VRAM** (RTX 4060 / **RTX 5060**) | **Ollama** | **`aura-finance:8b` (`qwen3:8b`, Q4)** | **100 % en VRAM (~5.2 GB)**, respuestas casi instantáneas y JSON/tools muy estables. |
-| **Híbrido Alta Calidad (Tu PC)** | Ryzen 5 7600X+ (DDR5) | **32 GB RAM** *(crítico)* | **8 GB VRAM** (RTX 5060) | **Strata** | **`Qwen4-35B-A3B` (MoE)** | Gran salto en análisis fiscal y PDFs largos (32K) haciendo *offload* a DDR5, con menor velocidad por token (~8–15 t/s). |
+| **Híbrido Alta Calidad (Tu PC)** | Ryzen 5 7600X+ (DDR5) | **32 GB RAM** *(crítico)* | **8 GB VRAM** (RTX 5060) | **Strata (Activo)** | **`qwen4-35b-a3b-compact` (MoE)** | Gran salto en análisis fiscal y PDFs largos (32K) con ~30 t/s en generación una vez cargado en memoria. |
 | **Entusiasta / Máximo** | 8+ núcleos | 32–64 GB | **16–24 GB VRAM** (RTX 4080 / 4090 / 5090) | **Ollama o Strata** | `Qwen4-35B-A3B` / `14B–32B` densos | Máxima calidad y alta velocidad sin cuellos de botella en RAM. |
 
 ---
@@ -146,7 +142,7 @@ Aura Vault por sí sola (Python + `aiohttp` + SQLite + PyWebView) consume muy po
 | **Velocidad en chat y `Alt+Q`** | **Excelente** (inferencia pura en GPU) | **Moderada** (dependiente del ancho de banda DDR5 en capas en RAM) |
 | **Arranque en frío** | Muy rápido (segundos) | Más lento (requiere precarga en frío o timeout de ~60–120 s) |
 | **Calidad en PDFs y fiscalidad** | Muy buena dentro de la gama 8B | **Superior** (razonamiento 35B MoE y ventana útil de hasta 32K) |
-| **Compatibilidad actual** | **Nativa** en el proyecto actual ([`Modelfile`](Modelfile)) | Pendiente de migración a API OpenAI + Bearer dinámico (`.ready.json`) |
+| **Compatibilidad actual** | Legado ([`Modelfile`](Modelfile)) | **Nativa por defecto** (`127.0.0.1:18501/v1` · API OpenAI + Bearer) |
 | **¿Cuándo elegirlo?** | Si priorizas **inmediatez** en consultas rápidas y clasificación masiva | Si priorizas **profundidad analítica** y quieres unificar servidor con Open WebUI |
 
 > **Regla de oro en 8 GB VRAM:** nunca mantengas ambos modelos precargados a la vez en GPU. Si migras a Strata, desactiva el *warmup* de Ollama en [`server.py`](server.py).
@@ -158,8 +154,8 @@ Aura Vault por sí sola (Python + `aiohttp` + SQLite + PyWebView) consume muy po
 ```text
 Contable/
 ├── app.py                          # Lanzador nativo PyWebView (127.0.0.1:5892) y ciclo de servidor
-├── server.py                       # App aiohttp, CORS, workers de backup, recordatorios y warmup IA
-├── Modelfile                       # Definición de aura-finance:8b sobre qwen3:8b (Ollama)
+├── server.py                       # App aiohttp, CORS, workers de backup y recordatorios
+├── Modelfile                       # Definición histórica de aura-finance:8b sobre qwen3:8b (Ollama)
 ├── requirements.txt                # Dependencias Python exactas
 ├── database/
 │   └── db.py                       # SQLite WAL, cuentas, tx, inversiones, metas, reglas y backups
@@ -172,7 +168,7 @@ Contable/
 │   ├── simulations_routes.py       # Hub simulaciones, IRPF, FIRE y generación/descarga PDF
 │   └── system_routes.py            # Autenticación bóveda, perfil, noticias y ajustes
 ├── services/
-│   ├── ollama_service.py           # Orquestación IA, roles especializados y streaming
+│   ├── ollama_service.py           # Cliente IA OpenAI-compatible (Strata), roles especializados y streaming
 │   ├── tool_service.py             # Ejecución determinista de [[TOOL:...]] sobre SQLite
 │   ├── bank_import_service.py      # Parser XLS/CSV, motor de reglas y enriquecimiento por lotes
 │   ├── enable_banking_service.py   # Cliente PSD2 RS256 JWT y deduplicación bancaria
@@ -197,7 +193,7 @@ Contable/
 
 ### Requisitos previos
 - **Python 3.11+** instalado en el sistema (con **Microsoft Edge / WebView2** en Windows para la ventana nativa y la exportación de informes PDF).
-- **Ollama** (motor actual por defecto) o **Strata** (para la futura configuración `Qwen4-35B-A3B`).
+- **Strata** sirviendo `qwen4-35b-a3b-compact` en `http://127.0.0.1:18501/v1` (o cualquier servidor compatible con OpenAI `/v1/chat/completions` configurable en `settings`).
 
 ### 1. Clonar e instalar dependencias
 ```powershell
@@ -206,11 +202,8 @@ cd Contable-Local
 pip install -r requirements.txt
 ```
 
-### 2. Preparar el modelo IA local (Ollama por defecto)
-```powershell
-ollama pull qwen3:8b
-ollama create aura-finance:8b -f Modelfile
-```
+### 2. Verificar el motor IA local (Strata por defecto)
+Asegúrate de tener tu instancia local de **Strata** activa en `http://127.0.0.1:18501/v1` con el modelo `qwen4-35b-a3b-compact` (el vigilante externo precarga automáticamente el modelo al detectar el puerto `5892`).
 
 ### 3. Iniciar Aura Vault
 - **Ventana de escritorio con consola:** ejecuta `iniciar.bat` o `python app.py`
@@ -221,7 +214,7 @@ ollama create aura-finance:8b -f Modelfile
 
 ## Tests y Verificación
 
-El proyecto cuenta con **25 tests automáticos** (`unittest` y `AioHTTPTestCase`) sobre bases de datos temporales aisladas en [`tests/`](tests/):
+El proyecto cuenta con **26 tests automáticos** (`unittest` y `AioHTTPTestCase`) sobre bases de datos temporales aisladas en [`tests/`](tests/):
 
 ```powershell
 python -m unittest discover -s tests -v
@@ -230,7 +223,7 @@ python -m unittest discover -s tests -v
 | Archivo de Test | Cobertura |
 | :--- | :--- |
 | [`tests/test_db_and_api.py`](tests/test_db_and_api.py) | Esquema SQLite, cabeceras estáticas, endpoints core y flujo de PIN/autenticación |
-| [`tests/test_ai_and_tools.py`](tests/test_ai_and_tools.py) | Contexto financiero, enrutamiento de roles IA, *Think-tag stripping* y herramientas |
+| [`tests/test_ai_and_tools.py`](tests/test_ai_and_tools.py) | Cliente Strata OpenAI (`/v1/models`, streaming SSE, auth Bearer), roles IA, *Think-tag stripping* y herramientas |
 | [`tests/test_banksync.py`](tests/test_banksync.py) | Enable Banking JWT, sincronización de saldos y deduplicación frente a `.xls` |
 | [`tests/test_rules.py`](tests/test_rules.py) | Reglas de categorización (*Firefly III*), prioridades, tipos de match y salto de IA |
 | [`tests/test_phase3_analytics.py`](tests/test_phase3_analytics.py) | Calculadora FIRE (*Lean/Regular/Fat/Coast*) y analítica *Ghostfolio* (TWR, XIRR, HHI, Yield) |

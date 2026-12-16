@@ -205,6 +205,19 @@ def init_db():
         cursor.execute("INSERT INTO chat_projects (id, name, folder_path) VALUES ('proj_reportes', 'Auditoría Mensual', '');")
         cursor.execute("INSERT INTO chat_projects (id, name, folder_path) VALUES ('proj_noticias', 'Noticias & Macro', '');")
 
+    # Migración automática de ajustes heredados de Ollama hacia Strata (18501/v1)
+    cursor.execute("""
+        UPDATE settings SET value = 'http://127.0.0.1:18501/v1'
+        WHERE key = 'ollama_url' AND (value LIKE '%11434%' OR value = '');
+    """)
+    cursor.execute("""
+        UPDATE settings SET value = 'qwen4-35b-a3b-compact'
+        WHERE key = 'ollama_model' AND (value IN ('aura-finance:8b', 'qwen3:8b', '') OR value IS NULL);
+    """)
+    cursor.execute("""
+        INSERT OR IGNORE INTO settings (key, value) VALUES ('ai_api_key', 'strata');
+    """)
+
     conn.commit()
     conn.close()
 
@@ -277,8 +290,9 @@ def seed_if_empty(force=False):
 
         # Ajustes iniciales
         settings_data = [
-            ("ollama_url", "http://localhost:11434"),
-            ("ollama_model", "aura-finance:8b"),
+            ("ollama_url", "http://127.0.0.1:18501/v1"),
+            ("ollama_model", "qwen4-35b-a3b-compact"),
+            ("ai_api_key", "strata"),
             ("user_name", "Alejandro"),
             ("currency", "EUR"),
             ("emergency_months", "6"),

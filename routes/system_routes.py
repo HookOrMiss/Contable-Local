@@ -63,6 +63,12 @@ async def handle_update_settings(request):
     data = await request.json()
     for k, v in data.items():
         set_setting(k, str(v))
+    if data.get("ollama_url"):
+        ollama_svc.base_url = str(data["ollama_url"]).rstrip("/")
+    if data.get("ollama_model"):
+        ollama_svc.model = str(data["ollama_model"])
+    if data.get("ai_api_key"):
+        ollama_svc.api_key = str(data["ai_api_key"])
     return web.json_response({"success": True})
 
 async def handle_reset_database(request):

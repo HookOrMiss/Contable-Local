@@ -42,7 +42,7 @@ function initQuickAI() {
       appendQuickAIMessage('user', query);
       input.value = '';
 
-      const loadingId = appendQuickAIMessage('assistant', '<span class="animate-pulse">Consultando Aura-Finance 8B...</span>');
+      const loadingId = appendQuickAIMessage('assistant', '<span class="animate-pulse">Consultando Strata IA...</span>');
 
       try {
         const res = await fetch('/api/quick-ai', {
@@ -737,7 +737,7 @@ async function loadChatHistory() {
     container.innerHTML = '';
 
     if (messages.length === 0) {
-      appendChatMessage('assistant', '¡Hola! Soy tu asistente financiero y patrimonial local con motor **Aura-Finance 8B**.\n\nTengo acceso a tus cuentas, inversiones y objetivos para ayudarte a planificar tu futuro económico con total privacidad y rigor.');
+      appendChatMessage('assistant', '¡Hola! Soy tu asistente financiero y patrimonial local con motor **Aura-Finance IA (Strata)**.\n\nTengo acceso a tus cuentas, inversiones y objetivos para ayudarte a planificar tu futuro económico con total privacidad y rigor.');
       if (new URLSearchParams(window.location.search).get('demo_chat_widgets') === '1') {
         appendChatMessage('assistant', `## Análisis Comparativo & Generative UI
 
@@ -1057,7 +1057,7 @@ function appendChatMessage(role, content, customId = null) {
         </div>
         <div class="chat-msg-meta px-1">
           <span class="text-[10px] font-mono text-on-surface-variant">
-            <strong class="text-primary font-semibold">Aura-Finance 8B</strong> • RTX 5060 8GB
+            <strong class="text-primary font-semibold">Aura-Finance IA</strong> • Strata Local
           </span>
         </div>
       </div>

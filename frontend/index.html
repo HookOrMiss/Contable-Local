@@ -211,7 +211,7 @@
           <span id="ollama-privacy-badge" class="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 rounded-full font-medium border border-primary/20">Privado</span>
         </div>
         <div class="flex flex-col">
-          <span id="ollama-model-name" class="text-xs font-mono text-on-surface truncate font-semibold">aura-finance:8b</span>
+          <span id="ollama-model-name" class="text-xs font-mono text-on-surface truncate font-semibold">qwen4-35b-a3b-compact</span>
           <span class="text-[11px] text-on-surface-variant">RTX 5060 8GB VRAM</span>
         </div>
       </div>
@@ -276,14 +276,14 @@
         <div id="top-ollama-pill" class="relative">
           <button onclick="toggleOllamaDropdown(event)" class="flex items-center gap-2 px-2.5 py-1 rounded-full bg-surface-container-low hover:bg-surface-container border border-outline-variant/50 text-xs transition-colors cursor-pointer shadow-sm group">
             <span id="top-ollama-dot" class="h-2 w-2 rounded-full bg-primary animate-pulse"></span>
-            <span class="text-[11px] font-mono font-medium text-on-surface" id="top-ollama-model-name">aura-finance:8b</span>
+            <span class="text-[11px] font-mono font-medium text-on-surface" id="top-ollama-model-name">qwen4-35b-a3b-compact</span>
             <span class="material-symbols-outlined text-[13px] text-on-surface-variant group-hover:text-primary transition-colors">expand_more</span>
           </button>
           
           <!-- Dropdown Popover para cambiar modelo y ver estado -->
           <div id="top-ollama-dropdown" class="hidden absolute right-0 mt-1.5 w-64 bg-surface-container border border-outline-variant/60 rounded-2xl shadow-xl p-3 z-50 flex flex-col gap-2.5 text-xs">
             <div class="flex items-center justify-between pb-2 border-b border-outline-variant/40">
-              <span class="font-bold text-on-surface text-xs">Motor Ollama Local</span>
+              <span class="font-bold text-on-surface text-xs">Motor Strata Local</span>
               <span id="top-ollama-badge" class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-primary/20 text-primary border border-primary/30 font-bold">ONLINE</span>
             </div>
             <div class="flex flex-col gap-1">
@@ -293,7 +293,7 @@
               </select>
             </div>
             <div class="flex items-center justify-between pt-1">
-              <span class="text-[10px] text-on-surface-variant font-mono">127.0.0.1:11434</span>
+              <span class="text-[10px] text-on-surface-variant font-mono">127.0.0.1:18501/v1</span>
               <button onclick="recheckOllamaStatus()" class="flex items-center gap-1 text-[11px] text-primary hover:underline cursor-pointer">
                 <span class="material-symbols-outlined text-[13px]">refresh</span>
                 <span>Comprobar</span>
@@ -793,7 +793,7 @@
                   <span class="text-sm font-bold text-on-surface">Auditoría & Chat IA Dedicado</span>
                   <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-secondary/15 text-secondary border border-secondary/30" id="inv-chat-folder-badge">Estrategia Inversión</span>
                 </div>
-                <span class="text-xs text-on-surface-variant">Lanza un diagnóstico forense con Aura-Finance 8B y mantén un hilo histórico de seguimiento en la pestaña Chat.</span>
+                <span class="text-xs text-on-surface-variant">Lanza un diagnóstico forense con Aura-Finance IA y mantén un hilo histórico de seguimiento en la pestaña Chat.</span>
               </div>
             </div>
 
@@ -1684,7 +1684,7 @@
               <span class="material-symbols-outlined text-[15px]">add</span>
               <span>Añadir Evento</span>
             </button>
-            <button onclick="auditCashflowWithAi()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary/15 hover:bg-secondary/25 text-secondary border border-secondary/40 font-semibold text-xs shadow-sm transition-all cursor-pointer" title="Comprobar y auditar eventos futuribles con Aura-Finance 8B">
+            <button onclick="auditCashflowWithAi()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary/15 hover:bg-secondary/25 text-secondary border border-secondary/40 font-semibold text-xs shadow-sm transition-all cursor-pointer" title="Comprobar y auditar eventos futuribles con Aura-Finance IA">
               <span class="material-symbols-outlined text-[15px]">psychology</span>
               <span>Comprobar con IA</span>
             </button>
@@ -1974,7 +1974,7 @@
                 </div>
                 <div>
                   <h3 class="text-xs font-bold text-on-surface leading-tight flex items-center gap-1.5">
-                    Aura-Finance 8B • Peritaje Inmobiliario
+                    Aura-Finance IA • Peritaje Inmobiliario
                     <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-secondary/15 text-secondary font-medium">Local</span>
                   </h3>
                   <p class="text-[10px] text-on-surface-variant leading-none">Análisis de costes reales de caja, ITP y amortización</p>
@@ -2176,7 +2176,7 @@
                 </div>
                 <div>
                   <h3 class="text-xs font-bold text-on-surface leading-tight flex items-center gap-1.5">
-                    Aura-Finance 8B • Peritaje de Automoción
+                    Aura-Finance IA • Peritaje de Automoción
                     <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-secondary/15 text-secondary font-medium">Financiación</span>
                   </h3>
                   <p class="text-[10px] text-on-surface-variant leading-none">Compra financiada con balloon vs renting todo incluido</p>
@@ -2322,7 +2322,7 @@
                 </div>
                 <div>
                   <h3 class="text-xs font-bold text-on-surface leading-tight flex items-center gap-1.5">
-                    Aura-Finance 8B • Viabilidad de Proyectos
+                    Aura-Finance IA • Viabilidad de Proyectos
                     <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-secondary/15 text-secondary font-medium">Metas</span>
                   </h3>
                   <p class="text-[10px] text-on-surface-variant leading-none">Integración con presupuesto mensual y protección de liquidez</p>
@@ -2471,7 +2471,7 @@
                 </div>
                 <div>
                   <h3 class="text-xs font-bold text-on-surface leading-tight flex items-center gap-1.5">
-                    Aura-Finance 8B • Estrategia Cuantitativa
+                    Aura-Finance IA • Estrategia Cuantitativa
                     <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-secondary/15 text-secondary font-medium">Bogleheads</span>
                   </h3>
                   <p class="text-[10px] text-on-surface-variant leading-none">Análisis de rentabilidad real, inflación y drawdowns históricos</p>
@@ -2642,7 +2642,7 @@
                 </div>
                 <div>
                   <h3 class="text-xs font-bold text-on-surface leading-tight flex items-center gap-1.5">
-                    Aura-Finance 8B • Peritaje Fiscal IRPF
+                    Aura-Finance IA • Peritaje Fiscal IRPF
                     <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-secondary/15 text-secondary font-medium">LIRPF</span>
                   </h3>
                   <p class="text-[10px] text-on-surface-variant leading-none">Dictamen de optimización de tramos, deducción de alquiler y retenciones</p>
@@ -2776,7 +2776,7 @@
                 </div>
                 <div>
                   <h3 class="text-xs font-bold text-on-surface leading-tight flex items-center gap-1.5">
-                    Aura-Finance 8B • Estratega FIRE
+                    Aura-Finance IA • Estratega FIRE
                     <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 font-medium">Regla 4%</span>
                   </h3>
                   <p class="text-[10px] text-on-surface-variant leading-none">Auditoría de independencia financiera, Coast FIRE y secuencia de retornos</p>
@@ -3097,7 +3097,7 @@
             <div class="p-2.5 rounded-xl bg-surface-container border border-outline-variant/40 flex flex-col gap-1">
               <div class="flex items-center justify-between text-[10px] font-mono">
                 <span class="text-on-surface-variant">Modelo:</span>
-                <span class="text-primary font-semibold truncate max-w-[120px]" id="chat-right-model">aura-finance:8b</span>
+                <span class="text-primary font-semibold truncate max-w-[120px]" id="chat-right-model">qwen4-35b-a3b-compact</span>
               </div>
               <div class="flex items-center justify-between text-[10px] font-mono">
                 <span class="text-on-surface-variant">Hardware:</span>
@@ -3308,24 +3308,23 @@
                 </div>
                 <div class="flex flex-col">
                   <h3 class="text-xs font-bold text-on-surface">Motor Local de Inteligencia Artificial</h3>
-                  <span class="text-[10px] font-mono text-on-surface-variant">Ollama local • localhost:11434</span>
+                  <span class="text-[10px] font-mono text-on-surface-variant">Strata Local • 127.0.0.1:18501/v1</span>
                 </div>
               </div>
               <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">100% Privado</span>
             </div>
 
             <div class="flex flex-col gap-1.5 pt-2 border-t border-outline-variant/40">
-              <label class="text-[10px] font-mono text-on-surface-variant uppercase">Modelo Activo de Ollama</label>
+              <label class="text-[10px] font-mono text-on-surface-variant uppercase">Modelo Activo de Strata</label>
               <div class="flex gap-2">
                 <select id="setting-model-select" class="flex-1 bg-surface-container border border-outline-variant/60 rounded-xl px-3 py-1.5 text-xs text-on-surface focus:outline-none focus:border-primary font-mono">
-                  <option value="aura-finance:8b">aura-finance:8b (Especialista Finanzas)</option>
-                  <option value="qwen3:8b">qwen3:8b (Base Alibaba)</option>
+                  <option value="qwen4-35b-a3b-compact">qwen4-35b-a3b-compact (Strata MoE 32K)</option>
                 </select>
                 <button id="btn-save-model" class="px-4 py-1.5 rounded-xl bg-primary text-on-primary hover:bg-primary/90 text-xs font-semibold transition-all cursor-pointer shrink-0">
                   Activar
                 </button>
               </div>
-              <span class="text-[11px] text-on-surface-variant">Recomendado: <strong class="text-on-surface">aura-finance:8b</strong> para mayor rigor fiscal y Generative UI.</span>
+              <span class="text-[11px] text-on-surface-variant">Recomendado: <strong class="text-on-surface">qwen4-35b-a3b-compact</strong> vía Strata (32K contexto).</span>
             </div>
 
             <div class="grid grid-cols-2 gap-2 pt-1 shrink-0">
@@ -5040,7 +5039,7 @@
             <div class="flex items-center justify-between">
               <span class="font-semibold text-secondary text-[11px] uppercase tracking-wider font-mono flex items-center gap-1.5">
                 <span>Diagnóstico de IA Local</span>
-                <span class="text-[9px] font-mono text-on-surface-variant bg-surface-container-high px-1.5 py-0.5 rounded border border-outline-variant/40" id="bank-ai-model-badge">aura-finance:8b</span>
+                <span class="text-[9px] font-mono text-on-surface-variant bg-surface-container-high px-1.5 py-0.5 rounded border border-outline-variant/40" id="bank-ai-model-badge">qwen4-35b-a3b-compact</span>
               </span>
               <button type="button" onclick="document.getElementById('bank-ai-insight-banner').classList.add('hidden')" class="text-on-surface-variant hover:text-on-surface cursor-pointer text-xs">✕</button>
             </div>

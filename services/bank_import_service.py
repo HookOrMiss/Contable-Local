@@ -910,17 +910,27 @@ class BankImportService:
                 "recurrent_count": sum(1 for x in items if x.get("is_recurring")),
             }
 
-        # FASE 2: BATCH PROMPTING A LA IA (1 ÚNICA LLAMADA PARA TODOS LOS COMERCIOS ÚNICOS)
-        # Obtener ajustes de conexión a Ollama
+        # FASE 2: BATCH PROMPTING A LA IA (Strata OpenAI-compatible)
         conn = get_connection()
         cursor = conn.cursor()
         cursor.execute("SELECT value FROM settings WHERE key = 'ollama_url';")
         r_url = cursor.fetchone()
-        ollama_url = r_url[0] if r_url else "http://localhost:11434"
+        ai_url = (r_url[0] if r_url else "http://127.0.0.1:18501/v1").rstrip("/")
         cursor.execute("SELECT value FROM settings WHERE key = 'ollama_model';")
         r_mod = cursor.fetchone()
-        ollama_model = r_mod[0] if r_mod else "aura-finance:8b"
+        ai_model = r_mod[0] if r_mod else "qwen4-35b-a3b-compact"
+        cursor.execute("SELECT value FROM settings WHERE key = 'ai_api_key';")
+        r_key = cursor.fetchone()
+        ai_api_key = r_key[0] if r_key and r_key[0] else "strata"
         conn.close()
+
+        # Migración al vuelo si la BD aún conservaba los valores antiguos de Ollama
+        if "11434" in ai_url:
+            ai_url = "http://127.0.0.1:18501/v1"
+        elif not ai_url.endswith("/v1"):
+            ai_url = f"{ai_url}/v1"
+        if ai_model in ("aura-finance:8b", "qwen3:8b"):
+            ai_model = "qwen4-35b-a3b-compact"
 
         resolved_merchants_map: Dict[str, Dict[str, Any]] = {}
         ai_summary = ""
@@ -963,7 +973,7 @@ class BankImportService:
         )
 
         payload = {
-            "model": ollama_model,
+            "model": ai_model,
             "messages": [
                 {
                     "role": "system",
@@ -974,25 +984,38 @@ class BankImportService:
                     "content": prompt_user
                 }
             ],
-            "format": "json",
             "stream": False,
-            "options": {
-                "temperature": 0.1,
-                "top_p": 0.9,
-                "num_ctx": 4096
-            }
+            "temperature": 0.1,
+            "top_p": 0.9,
+            "max_tokens": 2048,
         }
 
         try:
             import urllib.request
+            from services.ollama_service import strip_think_tags
+
             req = urllib.request.Request(
-                f"{ollama_url}/api/chat",
+                f"{ai_url}/chat/completions",
                 data=json.dumps(payload).encode("utf-8"),
-                headers={"Content-Type": "application/json"}
+                headers={
+                    "Authorization": f"Bearer {ai_api_key}",
+                    "Content-Type": "application/json",
+                }
             )
-            with urllib.request.urlopen(req, timeout=40) as resp:
+            with urllib.request.urlopen(req, timeout=120) as resp:
                 resp_data = json.loads(resp.read().decode("utf-8"))
-                content_str = resp_data.get("message", {}).get("content", "")
+                choices = resp_data.get("choices") or []
+                content_str = choices[0].get("message", {}).get("content", "") if choices else ""
+                content_str = strip_think_tags(content_str).strip()
+                if "```" in content_str:
+                    m_json = re.search(r"```(?:json)?\s*([\s\S]*?)```", content_str)
+                    if m_json:
+                        content_str = m_json.group(1).strip()
+                if not content_str.startswith("{"):
+                    first_brace = content_str.find("{")
+                    last_brace = content_str.rfind("}")
+                    if first_brace != -1 and last_brace > first_brace:
+                        content_str = content_str[first_brace:last_brace + 1]
                 parsed = json.loads(content_str)
 
                 raw_summary = parsed.get("summary")

@@ -7,9 +7,12 @@ from services.knowledge_service import knowledge_service
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_OLLAMA_URL = "http://localhost:11434"
-DEFAULT_MODEL = "aura-finance:8b"
-DEFAULT_KEEP_ALIVE = "30m"
+DEFAULT_STRATA_URL = "http://127.0.0.1:18501/v1"
+DEFAULT_OLLAMA_URL = DEFAULT_STRATA_URL  # Alias de compatibilidad
+DEFAULT_MODEL = "qwen4-35b-a3b-compact"
+DEFAULT_API_KEY = "strata"
+DEFAULT_AI_TIMEOUT = 150
+DEFAULT_MAX_CONTEXT_TOKENS = 32768
 
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>\s*", re.DOTALL | re.IGNORECASE)
 
@@ -177,28 +180,47 @@ def query_wants_ui_widgets(query: str) -> bool:
     return any(t in q for t in triggers)
 
 class OllamaService:
-    def __init__(self, base_url: str = DEFAULT_OLLAMA_URL, model: str = DEFAULT_MODEL):
+    def __init__(
+        self,
+        base_url: str = DEFAULT_STRATA_URL,
+        model: str = DEFAULT_MODEL,
+        api_key: str = DEFAULT_API_KEY,
+    ):
         self.base_url = base_url.rstrip("/")
         self.model = model
+        self.api_key = api_key
+
+    def _headers(self) -> Dict[str, str]:
+        return {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
 
     def check_connection(self) -> Dict[str, Any]:
-        """Verifica si Ollama está corriendo y qué modelos tiene disponibles."""
+        """Verifica si el servidor Strata (OpenAI-compatible) está activo y qué modelos sirve."""
         try:
-            req = urllib.request.Request(f"{self.base_url}/api/tags")
-            with urllib.request.urlopen(req, timeout=3) as resp:
-                data = json.loads(resp.read().decode())
-                models = [m.get("name") for m in data.get("models", [])]
+            req = urllib.request.Request(f"{self.base_url}/models", headers=self._headers())
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                models = [
+                    m.get("id")
+                    for m in data.get("data", [])
+                    if isinstance(m, dict) and m.get("id")
+                ]
                 return {
                     "online": True,
+                    "provider": "strata",
                     "models": models,
-                    "active_model": self.model
+                    "active_model": self.model,
                 }
         except Exception as e:
             return {
                 "online": False,
+                "provider": "strata",
                 "error": str(e),
                 "models": [],
-                "active_model": self.model
+                "active_model": self.model,
             }
 
     def build_system_prompt(
@@ -289,15 +311,14 @@ class OllamaService:
         return "\n\n".join(sections)
 
     def chat_stream(
-        self, 
-        messages: List[Dict[str, str]], 
-        persona: str = "general", 
-        financial_context: str = "", 
+        self,
+        messages: List[Dict[str, str]],
+        persona: str = "general",
+        financial_context: str = "",
         knowledge_context: str = "",
         document_context: str = ""
     ) -> Generator[str, None, None]:
-        """Generador de streaming para respuestas en tiempo real de Ollama."""
-        # Si la persona es auto, inferir de la última consulta del usuario
+        """Generador de streaming SSE compatible con OpenAI (/v1/chat/completions en Strata)."""
         resolved_persona = persona
         if persona == "auto" and messages:
             last_user_query = messages[-1].get("content", "")
@@ -322,47 +343,56 @@ class OllamaService:
             "model": self.model,
             "messages": all_messages,
             "stream": True,
-            "think": False,
-            "keep_alive": DEFAULT_KEEP_ALIVE,
-            "options": {
-                "temperature": 0.15,
-                "top_p": 0.85,
-                "num_ctx": 3072 if is_compact else 4096,
-                "num_predict": 768 if is_compact else 2200,
-            }
+            "temperature": 0.15,
+            "top_p": 0.85,
+            "max_tokens": 1024 if is_compact else 3072,
         }
 
         req = urllib.request.Request(
-            f"{self.base_url}/api/chat",
+            f"{self.base_url}/chat/completions",
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"}
+            headers=self._headers(),
         )
 
         think_filter = _ThinkTagStreamFilter()
-        with urllib.request.urlopen(req, timeout=90) as resp:
-            for line in resp:
-                if line:
-                    chunk = json.loads(line.decode("utf-8"))
-                    content = chunk.get("message", {}).get("content", "")
-                    if content:
-                        cleaned = think_filter.feed(content)
-                        if cleaned:
-                            yield cleaned
-                    if chunk.get("done", False):
-                        rem = think_filter.flush()
-                        if rem:
-                            yield rem
-                        break
+        with urllib.request.urlopen(req, timeout=DEFAULT_AI_TIMEOUT) as resp:
+            for raw_line in resp:
+                if not raw_line:
+                    continue
+                line = raw_line.decode("utf-8", errors="ignore").strip()
+                if not line or line.startswith(":"):
+                    continue
+                if line.startswith("data:"):
+                    line = line[5:].strip()
+                if line == "[DONE]":
+                    break
+                try:
+                    chunk = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                choices = chunk.get("choices") or []
+                if not choices:
+                    continue
+                delta = choices[0].get("delta") or {}
+                content = delta.get("content") or choices[0].get("message", {}).get("content") or ""
+                if content:
+                    cleaned = think_filter.feed(content)
+                    if cleaned:
+                        yield cleaned
+
+        rem = think_filter.flush()
+        if rem:
+            yield rem
 
     def chat_complete(
-        self, 
-        messages: Any, 
-        persona: str = "general", 
-        financial_context: str = "", 
+        self,
+        messages: Any,
+        persona: str = "general",
+        financial_context: str = "",
         knowledge_context: str = "",
         document_context: str = ""
     ) -> str:
-        """Llamada síncrona completa a Ollama."""
+        """Llamada síncrona completa a Strata (/v1/chat/completions)."""
         if isinstance(messages, str):
             messages = [{"role": "user", "content": messages}]
 
@@ -390,47 +420,26 @@ class OllamaService:
             "model": self.model,
             "messages": all_messages,
             "stream": False,
-            "think": False,
-            "keep_alive": DEFAULT_KEEP_ALIVE,
-            "options": {
-                "temperature": 0.15,
-                "top_p": 0.85,
-                "num_ctx": 3072 if is_compact else 4096,
-                "num_predict": 768 if is_compact else 2200,
-            }
+            "temperature": 0.15,
+            "top_p": 0.85,
+            "max_tokens": 1024 if is_compact else 3072,
         }
 
         req = urllib.request.Request(
-            f"{self.base_url}/api/chat",
+            f"{self.base_url}/chat/completions",
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"}
+            headers=self._headers(),
         )
 
-        with urllib.request.urlopen(req, timeout=90) as resp:
+        with urllib.request.urlopen(req, timeout=DEFAULT_AI_TIMEOUT) as resp:
             res = json.loads(resp.read().decode("utf-8"))
-            return strip_think_tags(res.get("message", {}).get("content", ""))
+            choices = res.get("choices") or []
+            raw_content = choices[0].get("message", {}).get("content", "") if choices else ""
+            return strip_think_tags(raw_content)
 
     def warmup(self) -> bool:
-        """Precarga el modelo en VRAM/RAM con keep_alive extendido para minimizar la latencia del primer mensaje."""
-        try:
-            payload = {
-                "model": self.model,
-                "messages": [{"role": "user", "content": "ok"}],
-                "stream": False,
-                "think": False,
-                "keep_alive": DEFAULT_KEEP_ALIVE,
-                "options": {"num_predict": 1},
-            }
-            req = urllib.request.Request(
-                f"{self.base_url}/api/chat",
-                data=json.dumps(payload).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-            )
-            with urllib.request.urlopen(req, timeout=5):
-                return True
-        except Exception as e:
-            logger.debug(f"Ollama warmup omitido (servidor no disponible o ocupado): {e}")
-            return False
+        """Warmup desactivado en Aura Vault: el servicio externo de Strata gestiona la precarga para evitar colisiones de VRAM."""
+        return True
 
     def generate(self, prompt: str, temperature: float = 0.2, persona: str = "general") -> str:
         """Alias de compatibilidad para generar respuestas directas de texto (utilizado en simuladores)."""

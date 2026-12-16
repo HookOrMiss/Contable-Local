@@ -329,8 +329,6 @@ window.submitVaultUnlock = async function(e) {
       resetBootLoaderProgress('Desbloqueando bóveda...');
       await new Promise(r => requestAnimationFrame(r));
       await startUnlockedVault();
-      // Precargar modelo IA en GPU en segundo plano al entrar en la app
-      fetch('/api/ai/warmup', { method: 'POST' }).catch(() => {});
     } else {
       if (errEl) {
         errEl.innerText = data.error || 'Contraseña o PIN incorrecto';
@@ -688,7 +686,7 @@ function updateHardwareStatus(status) {
   const topBadge = document.getElementById('top-ollama-badge');
   const topSelect = document.getElementById('top-ollama-select');
 
-  const activeModel = status.active_model || 'aura-finance:8b';
+  const activeModel = status.active_model || 'qwen4-35b-a3b-compact';
 
   if (topDot) topDot.className = status.online ? "h-2 w-2 rounded-full bg-primary animate-pulse" : "h-2 w-2 rounded-full bg-error";
   if (topModel) topModel.innerText = status.online ? activeModel : "Desconectado";
@@ -719,7 +717,7 @@ function updateHardwareStatus(status) {
     populateSelect(topSelect);
   } else {
     if (dot) dot.className = "h-2 w-2 rounded-full bg-error";
-    if (modelName) modelName.innerText = "Ollama: Desconectado";
+    if (modelName) modelName.innerText = "Strata: Desconectado";
     if (badge) {
       badge.className = "text-[10px] font-mono text-error bg-error/15 px-2 py-0.5 rounded-full border border-error/30";
       badge.innerText = "Reconectar";

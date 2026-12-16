@@ -444,13 +444,8 @@ async def handle_execute_tool(request):
 
 
 async def handle_ai_warmup(request):
-    """Precarga el modelo de Ollama en VRAM al entrar en la aplicación."""
-    try:
-        loop = asyncio.get_running_loop()
-        warmed = await loop.run_in_executor(None, ollama_svc.warmup)
-        return web.json_response({"success": True, "warmed": bool(warmed)})
-    except Exception as e:
-        return web.json_response({"success": False, "warmed": False, "error": str(e)})
+    """No-op seguro: el vigilante externo de Strata precarga el modelo al detectar el puerto 5892."""
+    return web.json_response({"success": True, "warmed": True, "managed_externally": True})
 
 
 def register_routes(app):
